@@ -276,7 +276,7 @@
                 </TabItem>
                 <TabItem Header="Pictures and download">
                     <StackPanel Margin="0,4,0,0" IsEnabled="{Binding CanEdit}">
-                        <!-- Pictures and download -->
+                        <!-- Default global provider & automatic fallback -->
                         <Border Style="{StaticResource RowCard}">
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -285,12 +285,127 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
                                     <TextBlock Text="Where the pictures come from" />
-                                    <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,0" Text="Bing has the sharpest pictures in most places; Esri (ArcGIS) can be newer or clearer in some regions. The second one fills the gaps." />
+                                    <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,0"
+                                               Text="Used globally as your primary source, and as the automatic fallback for any region not listed below." />
                                 </StackPanel>
                                 <ComboBox Grid.Column="1" Width="300" VerticalAlignment="Center" ItemsSource="{Binding Providers}" DisplayMemberPath="Label"
                                           SelectedItem="{Binding Provider}" AutomationProperties.Name="Where the pictures come from" />
                             </Grid>
                         </Border>
+
+                        <!-- Custom map sources -->
+                        <Border Style="{StaticResource RowCard}">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                                        <TextBlock Text="Custom map sources" />
+                                        <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,0"
+                                                   Text="Add custom XYZ or quadkey tile URLs ({z}, {x}, {y}, {q}, {s}) to use globally or in regional overrides." />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="+ Add source" Command="{Binding BeginAddSource}"
+                                            Style="{DynamicResource AccentButtonStyle}" Padding="14,6" VerticalAlignment="Center" />
+                                </Grid>
+
+                                <!-- Inline add source form -->
+                                <Border Margin="0,12,0,0" Padding="14,12" CornerRadius="6"
+                                        Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+                                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+                                        Visibility="{Binding IsAddingSource, Converter={StaticResource Visible}}">
+                                    <StackPanel>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="220" />
+                                                <ColumnDefinition Width="12" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel>
+                                                <TextBlock Text="Source name" Style="{StaticResource Caption}" Margin="0,0,0,4" />
+                                                <TextBox Text="{Binding NewSourceName, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Custom source name" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2">
+                                                <TextBlock Text="Tile URL template" Style="{StaticResource Caption}" Margin="0,0,0,4" />
+                                                <TextBox Text="{Binding NewSourceUrl, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Custom source URL template"
+                                                         ToolTip="Example: https://server.example.com/tiles/{z}/{x}/{y}.jpg" />
+                                            </StackPanel>
+                                        </Grid>
+                                        <TextBlock Text="{Binding NewSourceError}" Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                                                   FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
+                                                   Visibility="{Binding NewSourceError, Converter={StaticResource Visible}}" />
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+                                            <Button Content="Add" Command="{Binding ConfirmAddSource}" Style="{DynamicResource AccentButtonStyle}" Padding="14,4" />
+                                            <Button Content="Cancel" Command="{Binding CancelAddSource}" Margin="8,0,0,0" Padding="12,4" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Saved custom sources list -->
+                                <ItemsControl ItemsSource="{Binding CustomSources}" Focusable="False" Margin="0,6,0,0"
+                                              Visibility="{Binding CustomSources.Count, Converter={StaticResource Visible}}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Margin="0,6,0,0" Padding="12,10" CornerRadius="6"
+                                                    Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+                                                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                                        <TextBlock Text="{Binding UrlTemplate}" Style="{StaticResource Caption}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding UrlTemplate}" />
+                                                        <TextBlock Text="{Binding TestStatus}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                                                   Visibility="{Binding TestStatus, Converter={StaticResource Visible}}">
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding TestOk}" Value="True">
+                                                                            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding IsTesting}" Value="True">
+                                                                            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Button Content="{Binding TestButtonText}" Command="{Binding TestCommand}" Padding="12,4" />
+                                                        <Button Command="{Binding RemoveCommand}" Margin="8,0,0,0" Padding="8,5" ToolTip="Remove source" AutomationProperties.Name="Remove custom source">
+                                                            <TextBlock Style="{StaticResource Icon}" Text="&#xE74D;" FontSize="14" />
+                                                        </Button>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Hybrid Map Editor shortcut -->
+                        <Border Style="{StaticResource RowCard}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                                    <TextBlock Text="Regional map layers (Hybrid mode)" />
+                                    <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,0"
+                                               Text="Assign countries, regions or painted 1° tiles to different map providers in the dedicated Hybrid Map Editor." />
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="Open Hybrid Map Editor →" Command="{Binding OpenHybridMap}"
+                                        Padding="14,6" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+
                         <Border Style="{StaticResource RowCard}">
                             <Grid>
                                 <Grid.ColumnDefinitions>

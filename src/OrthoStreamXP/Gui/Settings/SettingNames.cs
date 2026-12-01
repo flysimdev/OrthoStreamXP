@@ -16,6 +16,8 @@ internal static class SettingNames
         [SkippedPackages.Setting] = "Scenery packages switched off",
         ["cache"] = "Cache folder",
         ["texture-provider"] = "Where the pictures come from",
+        [CustomMapSources.SourcesKey] = "Custom map sources",
+        [CustomMapSources.OverridesKey] = "Hybrid Map",
         ["download-workers"] = "Downloads at once",
         ["seasons"] = "Seasons",
         ["season"] = "Seasons",

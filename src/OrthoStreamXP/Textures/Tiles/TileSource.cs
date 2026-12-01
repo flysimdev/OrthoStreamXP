@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Net;
+using OrthoGlobalXP.Geo;
 
 namespace OrthoStreamXP.Textures;
 
@@ -19,12 +20,12 @@ internal sealed class TileStats
     public void AddDownload(TimeSpan elapsed) => Interlocked.Add(ref _downloadTicks, elapsed.Ticks);
 }
 
-/// <summary>A source of 256x256 XYZ imagery tiles: its name and URL template.</summary>
-internal sealed record ImageryProvider(string Name, string Template)
+/// <summary>A source of 256x256 XYZ imagery tiles: its name, URL template and optional regional tile bounds.</summary>
+internal sealed record ImageryProvider(string Name, string Template, IReadOnlySet<TileCoordinate>? AllowedTiles = null)
 {
     public const string Synthetic = "synthetic";
 
-    /// <summary>The providers known by name; any other name takes its template from --texture-url (--url).</summary>
+    /// <summary>The providers known by name; any other name takes its template from --texture-url or custom-sources.</summary>
     public static readonly IReadOnlyDictionary<string, string> BuiltIn = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
         ["bing"] = "https://ecn.t{s}.tiles.virtualearth.net/tiles/a{q}.jpeg?g=1",
@@ -44,21 +45,35 @@ internal sealed record ImageryProvider(string Name, string Template)
         ["geoportal"] = (49.0, 14.1, 54.9, 24.2),
     };
 
-    /// <summary>Whether the provider may have the tile: always, except a national provider for a tile outside its country's box.</summary>
+    /// <summary>Whether the provider may have the tile: always, except a regional or national provider outside its area.</summary>
     public bool Covers(int x, int y, int zoom)
     {
+        if (AllowedTiles is not null)
+        {
+            var (north, west) = Tiles.TileToLatLon(x, y, zoom);
+            var (south, east) = Tiles.TileToLatLon(x + 1, y + 1, zoom);
+            int minLat = (int)Math.Floor(south);
+            int maxLat = Math.Max(minLat, (int)Math.Floor(north - 1e-9));
+            int minLon = (int)Math.Floor(west);
+            int maxLon = Math.Max(minLon, (int)Math.Floor(east - 1e-9));
+            for (int lat = minLat; lat <= maxLat; lat++)
+                for (int lon = minLon; lon <= maxLon; lon++)
+                    if (AllowedTiles.Contains(new TileCoordinate(lat, lon))) return true;
+            return false;
+        }
         if (!Areas.TryGetValue(Name, out var area)) return true;
-        var (north, west) = Tiles.TileToLatLon(x, y, zoom);
-        var (south, east) = Tiles.TileToLatLon(x + 1, y + 1, zoom);
-        return south < area.North && north > area.South && west < area.East && east > area.West;
+        var (n, w) = Tiles.TileToLatLon(x, y, zoom);
+        var (s, e) = Tiles.TileToLatLon(x + 1, y + 1, zoom);
+        return s < area.North && n > area.South && w < area.East && e > area.West;
     }
 
     /// <summary>
     /// Reads a comma-separated list of providers in the order they are tried, e.g. "esri,bing". Built-in names,
-    /// plus at most one other name, which uses <paramref name="customTemplate"/> (so does a lone name, built in or
-    /// not). "synthetic" (generated test pattern, no internet) stands alone.
+    /// named custom sources from custom-sources, plus at most one other name using <paramref name="customTemplate"/>.
+    /// "synthetic" (generated test pattern, no internet) stands alone.
     /// </summary>
-    public static IReadOnlyList<ImageryProvider> ParseList(string list, string? customTemplate)
+    public static IReadOnlyList<ImageryProvider> ParseList(
+        string list, string? customTemplate, IReadOnlyDictionary<string, string>? customSources = null)
     {
         string[] names = list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (names.Length == 0) throw new ArgumentException("no texture provider named");
@@ -69,14 +84,22 @@ internal sealed record ImageryProvider(string Name, string Template)
                 : throw new ArgumentException("the synthetic texture provider cannot be combined with others");
         if (names.Length == 1 && customTemplate is not null) return [new ImageryProvider(names[0], customTemplate)];
 
-        string[] custom = names.Where(name => !BuiltIn.ContainsKey(name)).ToArray();
-        if (custom.Length > 1)
-            throw new ArgumentException($"only one provider can use the URL template; {string.Join(" and ", custom)} are not built in ({string.Join(", ", BuiltIn.Keys)})");
-        if (custom.Length == 1 && customTemplate is null)
-            throw new ArgumentException($"the texture provider '{custom[0]}' is not built in ({string.Join(", ", BuiltIn.Keys)}), so it needs a URL template");
-        if (custom.Length == 0 && customTemplate is not null)
+        string[] unmapped = names
+            .Where(name => !BuiltIn.ContainsKey(name) && !(customSources?.ContainsKey(name) ?? false))
+            .ToArray();
+        if (unmapped.Length > 1)
+            throw new ArgumentException($"only one provider can use the URL template; {string.Join(" and ", unmapped)} are not built in ({string.Join(", ", BuiltIn.Keys)})");
+        if (unmapped.Length == 1 && customTemplate is null)
+            throw new ArgumentException($"the texture provider '{unmapped[0]}' is not built in ({string.Join(", ", BuiltIn.Keys)}), so it needs a URL template");
+        if (unmapped.Length == 0 && customTemplate is not null)
             throw new ArgumentException("a URL template is given, but every provider in the list is built in; add a name for it to the list");
-        return names.Select(name => new ImageryProvider(name, BuiltIn.TryGetValue(name, out string? template) ? template : customTemplate!)).ToArray();
+
+        return names.Select(name =>
+        {
+            if (BuiltIn.TryGetValue(name, out string? template)) return new ImageryProvider(name, template);
+            if (customSources is not null && customSources.TryGetValue(name, out string? namedTemplate)) return new ImageryProvider(name, namedTemplate);
+            return new ImageryProvider(name, customTemplate!);
+        }).ToArray();
     }
 }
 
@@ -219,12 +242,14 @@ internal sealed class TileSource : IDisposable
     {
         if (IsSynthetic) return;
         var urls = new List<string>();
+        var seenTemplates = new HashSet<string>(StringComparer.Ordinal);
         for (int p = 0; p < _providers.Count; p++)
         {
-            string template = _providers[p].Template;
-            int hosts = template.Contains("{s}", StringComparison.Ordinal) ? 8 : 1;
-            int perHost = p == 0 ? Math.Clamp(DownloadWorkers / 8, 1, 8) : 1;
-            for (int i = 0; i < hosts * perHost; i++) urls.Add(Url(template, 0, 0, 1, i % hosts));
+            ImageryProvider provider = _providers[p];
+            if (!seenTemplates.Add(provider.Template)) continue;
+            int hosts = provider.Template.Contains("{s}", StringComparison.Ordinal) ? 8 : 1;
+            int perHost = provider.AllowedTiles is null && p == 0 ? Math.Clamp(DownloadWorkers / 8, 1, 8) : 1;
+            for (int i = 0; i < hosts * perHost; i++) urls.Add(Url(provider.Template, 0, 0, 1, i % hosts));
         }
         await Parallel.ForEachAsync(urls, new ParallelOptions { MaxDegreeOfParallelism = 32 }, async (url, ct) =>
         {
