@@ -11,6 +11,7 @@ namespace OrthoStreamXP.Gui;
 internal sealed class ConnectionTestViewModel : ObservableObject
 {
     private readonly Func<string> _providers;
+    private readonly Func<IReadOnlyDictionary<string, string>>? _customSources;
     private readonly Func<bool> _canRun;
     private readonly Action<ConnectionResult> _measured;
     private readonly Action<int>? _use;
@@ -24,9 +25,17 @@ internal sealed class ConnectionTestViewModel : ObservableObject
     /// <param name="measured">Called with each result, after it is saved.</param>
     /// <param name="use">Sets downloads at once to the suggestion (null: the page sets it itself).</param>
     /// <param name="current">Downloads at once now, so the suggestion is offered only when it differs.</param>
-    public ConnectionTestViewModel(Func<string> providers, Func<bool> canRun, Action<ConnectionResult> measured, Action<int>? use = null, Func<int>? current = null)
+    /// <param name="customSources">Optional custom source URL map for resolving named user providers.</param>
+    public ConnectionTestViewModel(
+        Func<string> providers,
+        Func<bool> canRun,
+        Action<ConnectionResult> measured,
+        Action<int>? use = null,
+        Func<int>? current = null,
+        Func<IReadOnlyDictionary<string, string>>? customSources = null)
     {
         _providers = providers;
+        _customSources = customSources;
         _canRun = canRun;
         _measured = measured;
         _use = use;
@@ -102,7 +111,7 @@ internal sealed class ConnectionTestViewModel : ObservableObject
         Status = "Opening the connection…";
         try
         {
-            ImageryProvider provider = ImageryProvider.ParseList(_providers(), null)[0];
+            ImageryProvider provider = ImageryProvider.ParseList(_providers(), null, _customSources?.Invoke())[0];
             ConnectionResult result = await ConnectionTest.RunAsync(provider, new Progress<string>(line => Status = line)).ConfigureAwait(true);
             result.Save(ConnectionResult.PathFor(SettingsDocument.DefaultPath));
             _result = result;

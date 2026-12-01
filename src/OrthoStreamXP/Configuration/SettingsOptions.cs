@@ -22,6 +22,8 @@ internal static class SettingsOptions
         .Add("lazy-texture-store", "Optional folder of ready-made DDS files (a textures folder's contents), served when no downloaded version is available")
         .Add("texture-provider", "Generate missing DDS textures from bing, esri, geoportal (Poland's national orthophoto, asked only for tiles in Poland) or synthetic (or any name with texture-url). Several, comma-separated, are tried in order for each tile: esri,bing")
         .Add("texture-url", "XYZ URL template for the provider that is not built in; supports {x}, {y}, {z}, {q}, {s}")
+        .Add(CustomMapSources.SourcesKey, "User-defined custom map sources as 'Name|UrlTemplate' separated by semicolons (;); each URL supports {x}, {y}, {z}, {q}, {s}")
+        .Add(CustomMapSources.OverridesKey, "Regional provider overrides (hybrid map) as 'Kind|Name|Parent|Providers' separated by semicolons (;); tried before the global texture-provider")
         .Add("download-workers", "Parallel source-image downloads, shared by all DDS builds (default: 8)")
         .Add("download-timeout", $"Seconds one tile download attempt may take before it is retried on another server (default: {TileSource.DefaultTimeoutSeconds})")
         .Add("download-attempts", $"Tries per tile before its texture fails, 1-10 (default: {TileSource.DefaultAttempts})")

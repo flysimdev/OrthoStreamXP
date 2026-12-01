@@ -156,7 +156,12 @@ internal sealed record MountSettings
         if (downloadWorkers < 1) throw new SettingsException("download-workers must be at least 1");
         if (downloadTimeout is < 1 or > 120) throw new SettingsException("download-timeout must be between 1 and 120 seconds");
         if (downloadAttempts is < 1 or > 10) throw new SettingsException("download-attempts must be between 1 and 10");
-        IReadOnlyList<ImageryProvider>? providers = provider is null ? null : ParseProviders(provider, values.String("texture-url"));
+        IReadOnlyList<CustomMapSource> customSources = CustomMapSources.ParseSources(values.String(CustomMapSources.SourcesKey));
+        IReadOnlyDictionary<string, string> customLookup = CustomMapSources.ToLookup(customSources);
+        IReadOnlyList<HybridLayer> regionalOverrides = CustomMapSources.ParseLayers(values.String(CustomMapSources.OverridesKey));
+        IReadOnlyList<ImageryProvider>? providers = provider is null
+            ? null
+            : BuildProviders(provider, values.String("texture-url"), customLookup, regionalOverrides);
         if (encoderWorkers is < 1 or > 16) throw new SettingsException("encoder-workers must be between 1 and 16");
         if (ddsBuildWorkers < 1) throw new SettingsException("dds-build-workers must be at least 1");
         if (fileSystemThreads is < 2 or > 512) throw new SettingsException("filesystem-threads must be between 2 and 512");
@@ -292,16 +297,39 @@ internal sealed record MountSettings
     }
 
     /// <summary>The provider list of texture-provider, with its errors as usage errors.</summary>
-    public static IReadOnlyList<ImageryProvider> ParseProviders(string list, string? customTemplate)
+    public static IReadOnlyList<ImageryProvider> ParseProviders(
+        string list, string? customTemplate, IReadOnlyDictionary<string, string>? customSources = null)
     {
         try
         {
-            return ImageryProvider.ParseList(list, customTemplate);
+            return ImageryProvider.ParseList(list, customTemplate, customSources);
         }
         catch (ArgumentException ex)
         {
             throw new SettingsException(ex.Message);
         }
+    }
+
+    private static IReadOnlyList<ImageryProvider> BuildProviders(
+        string globalList,
+        string? customTemplate,
+        IReadOnlyDictionary<string, string> customLookup,
+        IReadOnlyList<HybridLayer> overrides)
+    {
+        IReadOnlyList<ImageryProvider> globalProviders = ParseProviders(globalList, customTemplate, customLookup);
+        if (overrides.Count == 0 || globalProviders[0].Name == ImageryProvider.Synthetic)
+            return globalProviders;
+
+        var combined = new List<ImageryProvider>();
+        foreach (HybridLayer rule in overrides)
+        {
+            if (!rule.IsVisible || rule.Tiles.Count == 0) continue;
+            IReadOnlyList<ImageryProvider> ruleProviders = ParseProviders(rule.Providers, null, customLookup);
+            foreach (ImageryProvider rp in ruleProviders)
+                combined.Add(rp with { AllowedTiles = rule.Tiles });
+        }
+        combined.AddRange(globalProviders);
+        return combined;
     }
 
     internal static SeasonOptions ParseSeasons(SettingValues values)
@@ -316,7 +344,6 @@ internal sealed record MountSettings
         return new SeasonOptions(on, strength / 100, choice);
     }
 
-    /// <summary>Dynamic quality's steps, or null when it is off.</summary>
     /// <summary>The resolution of the preset the settings are at (resolution-&lt;preset&gt;); Full for a level no preset has.</summary>
     private static TextureResolution ParseResolution(SettingValues values, Setup.QualityPreset? preset)
     {

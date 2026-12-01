@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows.Input;
 using OrthoStreamXP.Setup;
@@ -9,6 +10,14 @@ namespace OrthoStreamXP.Gui;
 /// <summary>The Settings page: everything in orthostreamxp.ini, in plain words, saved as soon as it changes.</summary>
 internal sealed class SettingsViewModel : ObservableObject, IPage
 {
+    private static readonly IReadOnlyList<Choice> BuiltInProviders =
+    [
+        new Choice("Bing, then Esri where Bing has no picture (recommended)", "bing,esri"),
+        new Choice("Esri (ArcGIS), then Bing where Esri has no picture", "esri,bing"),
+        new Choice("Bing only", "bing"),
+        new Choice("Geoportal in Poland (national orthophoto), Bing and Esri elsewhere", "geoportal,bing,esri"),
+    ];
+
     private readonly MainViewModel _main;
     private SettingsDocument _document = SettingsDocument.Load(SettingsDocument.DefaultPath);
     private DateTime _loadedWrite;
@@ -21,17 +30,32 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
     private string? _customLevelNote;
     private bool _confirmingReset;
 
+    private IReadOnlyList<Choice> _providers = BuiltInProviders;
+    private bool _isAddingSource;
+    private string _newSourceName = "";
+    private string _newSourceUrl = "";
+    private string? _newSourceError;
+
     public SettingsViewModel(MainViewModel main)
     {
         _main = main;
         Presets = [.. QualityPreset.Choices.Select(p => new PresetOption(p, ChoosePreset, SaveResolution, ChooseDynamicBase))];
-        Providers =
-        [
-            new Choice("Bing, then Esri where Bing has no picture (recommended)", "bing,esri"),
-            new Choice("Esri (ArcGIS), then Bing where Esri has no picture", "esri,bing"),
-            new Choice("Bing only", "bing"),
-            new Choice("Geoportal in Poland (national orthophoto), Bing and Esri elsewhere", "geoportal,bing,esri"),
-        ];
+
+        BeginAddSource = new RelayCommand(() =>
+        {
+            NewSourceName = $"Custom Source {CustomSources.Count + 1}";
+            NewSourceUrl = "";
+            NewSourceError = null;
+            IsAddingSource = true;
+        }, () => CanEdit && !IsAddingSource);
+        CancelAddSource = new RelayCommand(() =>
+        {
+            IsAddingSource = false;
+            NewSourceError = null;
+        });
+        ConfirmAddSource = new RelayCommand(AddCustomSource);
+        OpenHybridMap = new RelayCommand(() => _main.Show(_main.HybridMap));
+
         BrowseXPlane = new RelayCommand(() =>
         {
             if (Shell.PickFolder("Choose the X-Plane folder", XPlaneFolder) is { } folder) XPlaneFolder = folder;
@@ -70,12 +94,12 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
             () => _main.Mount.State == MountState.Stopped,
             _ =>
             {
-                // The recommended preset follows the measured speed until a flight says more.
                 PresetMemory.Load(_document.Get("cache"));
                 foreach (PresetOption option in Presets) option.RefreshMemory();
             },
             workers => DownloadWorkers = workers,
-            () => (int)DownloadWorkers);
+            () => (int)DownloadWorkers,
+            () => CustomMapSources.ToLookup(CustomSources.Select(s => s.Source)));
         _main.Mount.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName != nameof(MountController.State)) return;
@@ -86,25 +110,60 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
         Reload();
     }
 
-    /// <summary>The connection test beside "Downloads at once".</summary>
     public ConnectionTestViewModel ConnectionTest { get; }
-
-    /// <summary>The Colours tab's before and after pictures.</summary>
     public ColourPreviewViewModel ColourPreview { get; }
 
-    /// <summary>The colour settings as the page shows them, for the preview.</summary>
     private ColourAdjustments ColourSettings => new(
         new Scenery.SeasonOptions(SeasonsOn, SeasonStrength / 100, SeasonModel.Names.GetValueOrDefault(Season?.Value ?? "auto", SeasonChoice.Auto)), Exposure);
 
     public IReadOnlyList<PresetOption> Presets { get; }
-    public IReadOnlyList<Choice> Providers { get; }
+
+    public IReadOnlyList<Choice> Providers
+    {
+        get => _providers;
+        private set => Set(ref _providers, value);
+    }
+
+    public ObservableCollection<CustomSourceRow> CustomSources { get; } = [];
+
+    public ICommand BeginAddSource { get; }
+    public ICommand CancelAddSource { get; }
+    public ICommand ConfirmAddSource { get; }
+    public ICommand OpenHybridMap { get; }
+
+    public bool IsAddingSource
+    {
+        get => _isAddingSource;
+        set
+        {
+            if (Set(ref _isAddingSource, value)) RelayCommand.Refresh();
+        }
+    }
+
+    public string NewSourceName
+    {
+        get => _newSourceName;
+        set => Set(ref _newSourceName, value);
+    }
+
+    public string NewSourceUrl
+    {
+        get => _newSourceUrl;
+        set => Set(ref _newSourceUrl, value);
+    }
+
+    public string? NewSourceError
+    {
+        get => _newSourceError;
+        private set => Set(ref _newSourceError, value);
+    }
+
     public IReadOnlyList<SettingField> Other { get; }
     public ICommand BrowseXPlane { get; }
     public ICommand BrowsePackages { get; }
     public ICommand BrowseCache { get; }
     public ICommand OpenFile { get; }
     public ICommand RunSetup { get; }
-    /// <summary>Stops the streaming, so the settings can be changed.</summary>
     public ICommand StopStreaming { get; }
     public ICommand AskReset { get; }
     public ICommand CancelReset { get; }
@@ -112,13 +171,10 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
 
     public string FilePath => _document.Path;
 
-    /// <summary>The index of the Folders tab (SettingsView.xaml).</summary>
     public const int FoldersTab = 1;
-
-    /// <summary>The index of the Colours tab (SettingsView.xaml).</summary>
+    public const int PicturesTab = 2;
     public const int ColoursTab = 3;
 
-    /// <summary>The tab shown: kept while the window is open, so coming back to Settings shows the same one.</summary>
     public int Tab
     {
         get => _tab;
@@ -130,11 +186,9 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
 
     private int _tab;
 
-    /// <summary>The preset the settings are at, or null for a level set by hand.</summary>
     private QualityPreset? CurrentPreset =>
         QualityPreset.Current(_document.GetInt("level-change") ?? 0, _document.GetBool(QualityPreset.DynamicQualityKey) == true);
 
-    /// <summary>What the flight tuning changed from the preset's own values.</summary>
     public IReadOnlyList<TunedRow> TunedRows => CurrentPreset is { } preset
         ? [.. TunedSettings.Changed(_document, preset).Select(c => new TunedRow(c.Setting.Label, c.Setting.Show(c.Value), $"{preset.Name}: {c.Setting.Show(c.Default)}"))]
         : [];
@@ -145,7 +199,6 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
             ? $"{preset.Name} uses its own settings. After a flight of {Tuner.MinMinutesInFlight:0} minutes or more, Home suggests changes when they would help; nothing changes without your OK."
             : $"Tuned for this PC and connection from your flights. {preset.Name}'s own values are shown beside them.";
 
-    /// <summary>Reset would change something: a tuned value, or a setting edited in the file.</summary>
     public bool CanReset => CurrentPreset is { } preset && TunedSettings.DiffersFromDefaults(_document, preset);
 
     public string ResetQuestion => $"Put every setting back to the {CurrentPreset?.Name} defaults and forget what was tuned for it? The folders, the picture source, the resolutions and Downloads at once stay as they are.";
@@ -156,7 +209,6 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
         set => Set(ref _confirmingReset, value);
     }
 
-    /// <summary>The level change is not one of the presets (set by hand in the file).</summary>
     public string? CustomLevelNote
     {
         get => _customLevelNote;
@@ -165,35 +217,37 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
 
     public Choice? Provider
     {
-        get => Providers.FirstOrDefault(c => c.Value == _document.Get("texture-provider")?.Replace(" ", "", StringComparison.Ordinal));
+        get
+        {
+            string current = _document.Get("texture-provider")?.Replace(" ", "", StringComparison.Ordinal) ?? "bing,esri";
+            return Providers.FirstOrDefault(c => string.Equals(c.Value.Replace(" ", "", StringComparison.Ordinal), current, StringComparison.OrdinalIgnoreCase));
+        }
         set
         {
             if (value is null) return;
             Save("texture-provider", value.Value);
             Raise();
+            ConnectionTest.Refresh();
         }
     }
 
-    /// <summary>A double for the slider; saved as a whole number.</summary>
     public double DownloadWorkers
     {
         get => _document.GetInt("download-workers") ?? 8;
         set
         {
             int workers = Math.Clamp((int)Math.Round(value), 1, 256);
-            // Only a real change is a decision: the slider also reports a value it merely snapped (8 shown as 16).
             bool changed = _document.GetInt("download-workers") is { } before && before != workers;
             Save("download-workers", workers.ToString(CultureInfo.InvariantCulture));
             Raise();
             Raise(nameof(DownloadWorkersText));
-            if (changed) ConnectionTest?.Decide(); // set by hand or by "Use": the test's suggestion has had its answer
+            if (changed) ConnectionTest?.Decide();
             else ConnectionTest?.Refresh();
         }
     }
 
     public string DownloadWorkersText => $"{DownloadWorkers} at once";
 
-    /// <summary>The seasons by hand, or automatic.</summary>
     public IReadOnlyList<Choice> SeasonChoices { get; } =
     [
         new Choice("Automatic: X-Plane's date and the place", "auto"),
@@ -233,7 +287,6 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
         }
     }
 
-    /// <summary>The strength in percent, for the slider; saved as a whole number.</summary>
     public double SeasonStrength
     {
         get => _document.GetDouble("season-strength") ?? Scenery.SeasonOptions.DefaultStrength;
@@ -248,7 +301,6 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
 
     public string SeasonStrengthText => $"{SeasonStrength:0} %";
 
-    /// <summary>The photos' exposure in percent, for the slider; saved as a whole number.</summary>
     public double Exposure
     {
         get => _document.GetDouble("exposure") ?? Textures.Exposure.Full;
@@ -263,7 +315,6 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
 
     public string ExposureText => $"{Exposure:0} %";
 
-    /// <summary>How strong X-Plane's grass and dirt decals are over the photos, in percent, for the slider.</summary>
     public double GroundDetail
     {
         get => Math.Clamp(_document.GetDouble("ground-detail") ?? Scenery.TerrainDecals.Min, Scenery.TerrainDecals.Min, Scenery.TerrainDecals.Full);
@@ -277,7 +328,6 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
 
     public string GroundDetailText => $"{GroundDetail:0} %";
 
-    /// <summary>Street lamps and lit windows on the photo scenery at night.</summary>
     public bool NightLightsOn
     {
         get => _document.GetBool("night-lights") == true;
@@ -291,7 +341,6 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
 
     public string NightLightsOnText => NightLightsOn ? "On" : "Off";
 
-    /// <summary>No detailed photos downloaded at night in X-Plane: the ground under the lights is blurry.</summary>
     public bool SkipPhotosAtNight
     {
         get => _document.GetBool("skip-photos-at-night") == true;
@@ -314,7 +363,7 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
             if (!_loading)
             {
                 Save("xplane", _xplane.Length == 0 ? null : _xplane);
-                SavePackages(); // a packages folder held back until X-Plane was known
+                SavePackages();
             }
             Raise(nameof(XPlaneOk));
             Raise(nameof(XPlaneStatus));
@@ -341,10 +390,6 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
         }
     }
 
-    /// <summary>
-    /// The packages folder can be saved: X-Plane is known and the folder is not in its Custom Scenery. Otherwise the
-    /// settings keep the previous folder (an empty one, which clears the setting, is always saved).
-    /// </summary>
     private bool PackagesAllowed => _packages.Length == 0 || (XPlaneOk && !SystemCheck.IsInCustomScenery(_packages, _xplane));
 
     private void SavePackages()
@@ -385,7 +430,6 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
         ? $"{CacheInventory.FormatBytes(free)} free on this drive. {CacheEstimate}"
         : "Choose a folder on a fast drive with plenty of free space.";
 
-    /// <summary>The disk a newly flown area takes at the chosen texture size (about 3000 textures).</summary>
     public string CacheEstimate
     {
         get
@@ -401,22 +445,13 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
         private set => Set(ref _saveError, value);
     }
 
-    // ---------------------------------------------------------------- locked while streaming
-
-    /// <summary>
-    /// The settings can be changed only while the streaming is stopped: what runs is then always what the page shows,
-    /// and the flight tuning judges the settings a whole session used. While it runs (or starts or stops) they are
-    /// shown, not editable, and a banner offers to stop it.
-    /// </summary>
     public bool CanEdit => _main.Mount.State == MountState.Stopped;
-
     public bool IsLocked => !CanEdit;
 
     public string LockedText => _main.Mount.State == MountState.Running
         ? "Streaming is running. Stop it to change settings."
         : "Streaming is starting or stopping. Settings can be changed once it has stopped.";
 
-    /// <summary>The note that a change was saved, shown for a moment after each change.</summary>
     public string ToastText
     {
         get => _toastText;
@@ -429,7 +464,6 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
         private set => Set(ref _showToast, value);
     }
 
-    /// <summary>A change was saved: a short note says so (the next start uses it).</summary>
     private void Saved()
     {
         ToastText = "Saved";
@@ -448,7 +482,6 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
 
     public void OnShown()
     {
-        // Picks up changes made to the file outside the window.
         if (File.Exists(_document.Path) && File.GetLastWriteTimeUtc(_document.Path) != _loadedWrite) Reload();
         Raise(nameof(PackagesStatus));
         Raise(nameof(CacheStatus));
@@ -456,7 +489,6 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
         if (Tab == ColoursTab) ColourPreview.Show();
     }
 
-    /// <summary>Reads the settings file again and shows its values.</summary>
     public void Reload()
     {
         _document = SettingsDocument.Load(SettingsDocument.DefaultPath);
@@ -467,6 +499,7 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
         XPlaneFolder = _document.Get("xplane") ?? "";
         PackagesFolder = _document.Get("base-packages") ?? _document.Get("source") ?? "";
         CacheFolder = _document.Get("cache") ?? "";
+        LoadCustomSources();
         _loading = false;
         int level = _document.GetInt("level-change") ?? 0;
         QualityPreset? current = CurrentPreset;
@@ -495,6 +528,85 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
         ColourPreview.Refresh();
     }
 
+    private void LoadCustomSources()
+    {
+        CustomSources.Clear();
+        try
+        {
+            foreach (CustomMapSource source in CustomMapSources.ParseSources(_document.Get(CustomMapSources.SourcesKey)))
+                CustomSources.Add(new CustomSourceRow(source, RemoveCustomSource));
+        }
+        catch (SettingsException ex)
+        {
+            SaveError = ex.Message;
+        }
+        RefreshProviderChoices();
+    }
+
+    private void RefreshProviderChoices()
+    {
+        List<Choice> customChoices = [.. CustomSources.Select(s => new Choice(s.Name, s.Name))];
+        Providers = [.. BuiltInProviders, .. customChoices];
+        Raise(nameof(Provider));
+    }
+
+    private void AddCustomSource()
+    {
+        string name = NewSourceName.Trim();
+        string url = NewSourceUrl.Trim();
+        if (CustomMapSources.ValidateSource(name, url) is { } error)
+        {
+            NewSourceError = error;
+            return;
+        }
+        if (CustomSources.Any(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)))
+        {
+            NewSourceError = $"A custom source named '{name}' already exists.";
+            return;
+        }
+
+        CustomSources.Add(new CustomSourceRow(new CustomMapSource(name, url), RemoveCustomSource));
+        RefreshProviderChoices();
+        SaveCustomSources();
+        IsAddingSource = false;
+        NewSourceError = null;
+    }
+
+    private void RemoveCustomSource(CustomSourceRow row)
+    {
+        CustomSources.Remove(row);
+        RefreshProviderChoices();
+        SaveCustomSources();
+
+        if (string.Equals(_document.Get("texture-provider")?.Trim(), row.Name, StringComparison.OrdinalIgnoreCase))
+        {
+            Save("texture-provider", "bing,esri");
+            Raise(nameof(Provider));
+        }
+
+        // Remove layers in orthostreamxp.ini that relied solely on the removed custom source.
+        try
+        {
+            IReadOnlyList<HybridLayer> layers = CustomMapSources.ParseLayers(_document.Get(CustomMapSources.OverridesKey));
+            List<HybridLayer> kept = [.. layers.Where(l => !string.Equals(l.Providers.Trim(), row.Name, StringComparison.OrdinalIgnoreCase))];
+            if (kept.Count != layers.Count)
+            {
+                string formatted = CustomMapSources.FormatLayers(kept);
+                Save(CustomMapSources.OverridesKey, formatted.Length == 0 ? null : formatted);
+            }
+        }
+        catch (SettingsException)
+        {
+            // Keep existing invalid text untouched.
+        }
+    }
+
+    private void SaveCustomSources()
+    {
+        string formatted = CustomMapSources.FormatSources(CustomSources.Select(s => s.Source));
+        Save(CustomMapSources.SourcesKey, formatted.Length == 0 ? null : formatted);
+    }
+
     private void ChoosePreset(QualityPreset preset)
     {
         TunedSettings.ChoosePreset(_document, preset, TunedStore.Load(_document.Path));
@@ -504,17 +616,12 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
         Reload();
     }
 
-    /// <summary>
-    /// Dynamic's base changed on its card: chosen at once while the settings are at Dynamic (its level and that
-    /// preset's values, with what was tuned for it), otherwise kept for when Dynamic is chosen.
-    /// </summary>
     private void ChooseDynamicBase(QualityPreset dynamic)
     {
         if (CurrentPreset is { IsDynamic: true }) ChoosePreset(dynamic);
         else Save(QualityPreset.DynamicBaseKey, dynamic.DynamicBase!.Name.ToLowerInvariant());
     }
 
-    /// <summary>A preset card's resolution changed: kept for that preset, used whenever the settings are at it.</summary>
     private void SaveResolution(QualityPreset preset, TextureResolution resolution)
     {
         Save(preset.ResolutionKey, resolution.Value);
@@ -565,7 +672,6 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
         IReadOnlyList<Choice>? choices = null, string on = "true", string off = "false", string? placeholder = null) =>
         new(key, label, help, kind, Save, min, max, decimals, choices, on, off, placeholder);
 
-    /// <summary>What the program uses when the file does not set a value.</summary>
     private static string Default(string key) => key switch
     {
         "scenery-packs" => "on",

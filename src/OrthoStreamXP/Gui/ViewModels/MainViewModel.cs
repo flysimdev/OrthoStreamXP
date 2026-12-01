@@ -74,6 +74,7 @@ internal sealed class MainViewModel : ObservableObject
         BuildScenery = new BuildSceneryViewModel(Mount, () => SettingsDocument.Load(SettingsDocument.DefaultPath).Get("xplane"), PackagesFolder,
             folder => Settings.PackagesFolder = folder, new SceneryBuildPreferencesStore(SceneryBuildPreferencesStore.DefaultPath));
         PackagesPage = new PackagesPageViewModel(Packages, BuildScenery);
+        HybridMap = new HybridMapViewModel(this);
         Scenery = new SceneryViewModel(Mount, () => SettingsDocument.Load(SettingsDocument.DefaultPath).Get("xplane"));
         Airports = new AirportsViewModel(Mount, () => SettingsDocument.Load(SettingsDocument.DefaultPath).Get("xplane"));
         About = new AboutViewModel();
@@ -83,6 +84,7 @@ internal sealed class MainViewModel : ObservableObject
             new NavItem("Settings", "", Settings),
             new NavItem("Cache", "", Cache),
             new NavItem("Packages", "", PackagesPage),
+            new NavItem("Hybrid Map", "\uE826", HybridMap),
             new NavItem("X-Plane Custom Scenery", "", Scenery),
             new NavItem("Airports", "", Airports),
             new NavItem("Log", "", LogPage),
@@ -113,6 +115,7 @@ internal sealed class MainViewModel : ObservableObject
     public BuildSceneryViewModel BuildScenery { get; }
     /// <summary>The Packages page: its Download and Build tabs.</summary>
     public PackagesPageViewModel PackagesPage { get; }
+    public HybridMapViewModel HybridMap { get; }
     /// <summary>X-Plane's scenery_packs.ini, to switch packages on or off.</summary>
     public SceneryViewModel Scenery { get; }
     /// <summary>Flattens the terrain under an airport, one at a time, and undoes it.</summary>

@@ -9,17 +9,46 @@ using GlobalCity = OrthoGlobalXP.Regions.City;
 
 namespace OrthoStreamXP.Gui;
 
+/// <summary>A coloured 1° tile layer displayed by <see cref="TileMapView"/> in the Hybrid Map Editor.</summary>
+internal sealed record MapColorLayer(IReadOnlySet<TileCoordinate> Tiles, Color Color, bool IsActive);
+
+/// <summary>Mouse tool mode for <see cref="TileMapView"/>.</summary>
+internal enum MapToolMode
+{
+    /// <summary>Click toggles one tile, drag pans, Shift+drag adds a box, Ctrl+drag removes a box.</summary>
+    Navigate,
+    /// <summary>Click or left-drag draws a rectangle to add tiles; right-drag pans.</summary>
+    PaintBox,
+    /// <summary>Click or left-drag draws a rectangle to remove tiles; right-drag pans.</summary>
+    EraseBox,
+}
+
+/// <summary>Event args raised when the user interactively edits tiles in Hybrid Map mode.</summary>
+internal sealed class TileEditEventArgs(IReadOnlyList<TileCoordinate> tiles, bool isAdd, bool isToggleSingle) : EventArgs
+{
+    public IReadOnlyList<TileCoordinate> Tiles { get; } = tiles;
+    public bool IsAdd { get; } = isAdd;
+    public bool IsToggleSingle { get; } = isToggleSingle;
+}
+
 /// <summary>
-/// The Build Scenery map: the world in Web Mercator as a grid of 1° tiles, over OpenStreetMap or plain. Tiles X-Plane's
-/// Global Scenery has are shaded (or, over the street map, those it lacks are veiled). Zoomed in, the runways show, with the
-/// finer textures the airports get. Cities are named, more as the map zooms in. Click picks or drops a tile, drag pans,
-/// Shift+drag picks a rectangle, Ctrl+drag drops one, the wheel zooms. Its colours come from the brushes set on it (the
-/// window's theme), so it follows light and dark.
+/// The Build Scenery &amp; Hybrid Map control: the world in Web Mercator as a grid of 1° tiles, over OpenStreetMap or plain.
+/// Tiles X-Plane's Global Scenery has are shaded (or, over the street map, those it lacks are veiled). Zoomed in, the
+/// runways show, with the finer textures the airports get. Cities are named, more as the map zooms in.
 /// </summary>
 internal sealed class TileMapView : FrameworkElement
 {
     public static readonly DependencyProperty ModelProperty = DependencyProperty.Register(
         nameof(Model), typeof(TileMapModel), typeof(TileMapView), new PropertyMetadata(null, OnModelChanged));
+
+    public static readonly DependencyProperty ColorLayersProperty = DependencyProperty.Register(
+        nameof(ColorLayers), typeof(IReadOnlyList<MapColorLayer>), typeof(TileMapView), new PropertyMetadata(null, OnColorLayersChanged));
+
+    public static readonly DependencyProperty ToolModeProperty = DependencyProperty.Register(
+        nameof(ToolMode), typeof(MapToolMode), typeof(TileMapView), new PropertyMetadata(MapToolMode.Navigate));
+
+    public static readonly DependencyProperty GlobalTintBrushProperty = DependencyProperty.Register(
+        nameof(GlobalTintBrush), typeof(Brush), typeof(TileMapView), new PropertyMetadata(null, OnPaletteChanged));
 
     public static readonly DependencyProperty ShowStreetMapProperty = DependencyProperty.Register(
         nameof(ShowStreetMap), typeof(bool), typeof(TileMapView), new PropertyMetadata(false, OnLookChanged));
@@ -65,11 +94,16 @@ internal sealed class TileMapView : FrameworkElement
     private static readonly Brush StreetCityText = Frozen(new SolidColorBrush(StreetInk));
     private static readonly Pen StreetCityHalo = Frozen(new Pen(new SolidColorBrush(Color.FromArgb(0xE0, 0xFF, 0xFF, 0xFF)), 3) { LineJoin = PenLineJoin.Round });
 
+    private static readonly Brush DropBoxFill = Frozen(new SolidColorBrush(Color.FromArgb(0x35, 0xE0, 0x52, 0x52)));
+    private static readonly Pen DropBoxPen = Frozen(new Pen(Solid(Color.FromRgb(0xE0, 0x52, 0x52)), 1.5) { DashStyle = DashStyles.Dash });
+
     /// <summary>The finer textures: one zoom above the package's, two, three and beyond (the legend's colours).</summary>
     private static readonly Brush[] FinerFills =
         [Solid(Color.FromRgb(0xFF, 0xC8, 0x2E)), Solid(Color.FromRgb(0xE8, 0x4F, 0xD8)), Solid(Color.FromRgb(0xFF, 0x40, 0x40))];
 
     private readonly List<Run>[] _rows = [.. Enumerable.Range(0, 180).Select(_ => new List<Run>())];
+    private readonly List<HybridRun>[] _hybridRows = [.. Enumerable.Range(0, 180).Select(_ => new List<HybridRun>())];
+    private readonly Dictionary<(Color Color, bool IsActive, bool Street), Brush> _hybridBrushes = [];
     private readonly List<Edge> _sceneryEdges = [];
     private readonly Dictionary<TileCoordinate, IReadOnlyList<FinerTexture>> _preview = [];
     private readonly Dictionary<TileCoordinate, List<Runway>> _runwaysByTile = [];
@@ -116,10 +150,31 @@ internal sealed class TileMapView : FrameworkElement
     /// <summary>The tile under the mouse, or null; for the line under the map.</summary>
     public event EventHandler<TileCoordinate?>? HoverChanged;
 
+    /// <summary>Raised instead of mutating <see cref="Model"/> when <see cref="ColorLayers"/> is active.</summary>
+    public event EventHandler<TileEditEventArgs>? TilesEdited;
+
     public TileMapModel? Model
     {
         get => (TileMapModel?)GetValue(ModelProperty);
         set => SetValue(ModelProperty, value);
+    }
+
+    public IReadOnlyList<MapColorLayer>? ColorLayers
+    {
+        get => (IReadOnlyList<MapColorLayer>?)GetValue(ColorLayersProperty);
+        set => SetValue(ColorLayersProperty, value);
+    }
+
+    public MapToolMode ToolMode
+    {
+        get => (MapToolMode)GetValue(ToolModeProperty);
+        set => SetValue(ToolModeProperty, value);
+    }
+
+    public Brush? GlobalTintBrush
+    {
+        get => (Brush?)GetValue(GlobalTintBrushProperty);
+        set => SetValue(GlobalTintBrushProperty, value);
     }
 
     public bool ShowStreetMap
@@ -194,7 +249,7 @@ internal sealed class TileMapView : FrameworkElement
     private double PixelsPerDegree => _scale / 360;
 
     private Palette Colours => _palette ??= new Palette(ColorOf(Background), ColorOf(Foreground), ColorOf(PickedBrush), ColorOf(BuiltBrush),
-        ColorOf(BuildingBrush), ColorOf(FailedBrush));
+        ColorOf(BuildingBrush), ColorOf(FailedBrush), GlobalTintBrush is SolidColorBrush tint ? tint.Color : (Color?)null);
 
     /// <summary>Centres the map on a point at the given zoom, or keeps the zoom when it is null.</summary>
     public void CenterOn(double lat, double lon, double? pixelsPerDegree = null)
@@ -237,13 +292,18 @@ internal sealed class TileMapView : FrameworkElement
         if (ShowStreetMap) DrawStreetMap(drawingContext, width, height);
         else drawingContext.DrawRectangle(colours.Ocean, null, world);
         DrawTiles(drawingContext, width, height);
+        if (ColorLayers is not null) DrawHybridLayers(drawingContext, width, height);
         DrawGrid(drawingContext, width, height);
         DrawSceneryEdges(drawingContext, width, height);
         if (PixelsPerDegree >= FinerTexturesFrom) DrawAirports(drawingContext, width, height);
         if (PixelsPerDegree >= LabelsFrom) DrawLabels(drawingContext, width, height);
         if (ShowCities) DrawCities(drawingContext, width, height);
         if (_drag is DragMode.Pick or DragMode.Drop && _moved)
-            drawingContext.DrawRectangle(colours.RectangleFill, colours.RectanglePen, new Rect(_pressedAt, _lastMouse));
+        {
+            Brush fill = _drag == DragMode.Drop ? DropBoxFill : colours.RectangleFill;
+            Pen pen = _drag == DragMode.Drop ? DropBoxPen : colours.RectanglePen;
+            drawingContext.DrawRectangle(fill, pen, new Rect(_pressedAt, _lastMouse));
+        }
     }
 
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
@@ -252,9 +312,14 @@ internal sealed class TileMapView : FrameworkElement
         Focus();
         _pressedAt = _lastMouse = e.GetPosition(this);
         _moved = false;
-        _drag = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? DragMode.Pick
-            : Keyboard.Modifiers.HasFlag(ModifierKeys.Control) ? DragMode.Drop
-            : DragMode.Pan;
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) _drag = DragMode.Pick;
+        else if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) _drag = DragMode.Drop;
+        else _drag = ToolMode switch
+        {
+            MapToolMode.PaintBox => DragMode.Pick,
+            MapToolMode.EraseBox => DragMode.Drop,
+            _ => DragMode.Pan,
+        };
         CaptureMouse();
         e.Handled = true;
     }
@@ -329,6 +394,22 @@ internal sealed class TileMapView : FrameworkElement
         DragMode drag = _drag;
         _drag = DragMode.None;
         ReleaseMouseCapture();
+
+        if (ColorLayers is not null && TilesEdited is { } edited)
+        {
+            if (!_moved && TileAt(at) is { } single)
+            {
+                bool isToggle = drag == DragMode.Pan;
+                edited.Invoke(this, new TileEditEventArgs([single], drag != DragMode.Drop, isToggle));
+            }
+            else if (drag is DragMode.Pick or DragMode.Drop && _moved)
+            {
+                edited.Invoke(this, new TileEditEventArgs([.. TilesIn(_pressedAt, at)], drag == DragMode.Pick, false));
+            }
+            InvalidateVisual();
+            return;
+        }
+
         if (Model is { } model)
         {
             if (drag == DragMode.Pan && !_moved && TileAt(at) is { } tile) model.Toggle(tile);
@@ -354,6 +435,12 @@ internal sealed class TileMapView : FrameworkElement
         if (e.OldValue is TileMapModel old) old.Changed -= view.OnTilesChanged;
         if (e.NewValue is TileMapModel model) model.Changed += view.OnTilesChanged;
         view.RebuildRows();
+    }
+
+    private static void OnColorLayersChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        var view = (TileMapView)d;
+        view.RebuildHybridRows();
     }
 
     private static void OnLookChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) => ((TileMapView)d).InvalidateVisual();
@@ -417,6 +504,38 @@ internal sealed class TileMapView : FrameworkElement
             }
         }
         RebuildSceneryEdges(model);
+        InvalidateVisual();
+    }
+
+    /// <summary>Precomputes runs of the highest-priority visible hybrid layer colour per row.</summary>
+    private void RebuildHybridRows()
+    {
+        for (int i = 0; i < 180; i++) _hybridRows[i].Clear();
+        if (ColorLayers is { Count: > 0 } layers)
+        {
+            for (int lat = -90; lat < 90; lat++)
+            {
+                List<HybridRun> row = _hybridRows[lat + 90];
+                for (int lon = -180; lon < 180; lon++)
+                {
+                    var coord = new TileCoordinate(lat, lon);
+                    MapColorLayer? winner = null;
+                    for (int k = 0; k < layers.Count; k++)
+                    {
+                        if (layers[k].Tiles.Contains(coord))
+                        {
+                            winner = layers[k];
+                            break;
+                        }
+                    }
+                    if (winner is null) continue;
+                    if (row.Count > 0 && row[^1].Color == winner.Color && row[^1].IsActive == winner.IsActive && row[^1].East == lon - 1)
+                        row[^1] = row[^1] with { East = lon };
+                    else
+                        row.Add(new HybridRun(lon, lon, winner.Color, winner.IsActive));
+                }
+            }
+        }
         InvalidateVisual();
     }
 
@@ -510,6 +629,34 @@ internal sealed class TileMapView : FrameworkElement
                 dc.DrawRectangle(fill, null, new Rect(left, top, right - left, bottom - top));
             }
         }
+    }
+
+    private void DrawHybridLayers(DrawingContext dc, double width, double height)
+    {
+        var (west, north) = ToGeo(new Point(0, 0));
+        var (east, south) = ToGeo(new Point(width, height));
+        int firstLat = Math.Max((int)Math.Floor(south), -86), lastLat = Math.Min((int)Math.Floor(north), 85);
+        bool street = ShowStreetMap;
+        for (int lat = firstLat; lat <= lastLat; lat++)
+        {
+            double top = ToScreen(0, Math.Min(lat + 1, MaxLatitude)).Y, bottom = ToScreen(0, Math.Max(lat, -MaxLatitude)).Y;
+            foreach (HybridRun run in _hybridRows[lat + 90])
+            {
+                if (run.East + 1 < west || run.West > east) continue;
+                double left = ToScreen(Math.Max(run.West, west - 1), 0).X, right = ToScreen(Math.Min(run.East + 1, east + 1), 0).X;
+                dc.DrawRectangle(HybridBrush(run.Color, run.IsActive, street), null, new Rect(left, top, right - left, bottom - top));
+            }
+        }
+    }
+
+    private Brush HybridBrush(Color color, bool isActive, bool street)
+    {
+        var key = (color, isActive, street);
+        if (_hybridBrushes.TryGetValue(key, out Brush? cached)) return cached;
+        byte alpha = (byte)(street ? (isActive ? 0xA8 : 0x72) : (isActive ? 0xC8 : 0x88));
+        Brush brush = Frozen(new SolidColorBrush(Color.FromArgb(alpha, color.R, color.G, color.B)));
+        _hybridBrushes[key] = brush;
+        return brush;
     }
 
     private void DrawGrid(DrawingContext dc, double width, double height)
@@ -742,25 +889,22 @@ internal sealed class TileMapView : FrameworkElement
     /// <summary>Tiles <see cref="West"/> to <see cref="East"/> (inclusive) of one row, all of one shade.</summary>
     private readonly record struct Run(int West, int East, Shade Shade);
 
+    private readonly record struct HybridRun(int West, int East, Color Color, bool IsActive);
+
     /// <summary>One side of a tile, in degrees: west to east along a parallel, or south to north along a meridian.</summary>
     private readonly record struct Edge(int West, int South, int East, int North);
 
-    /// <summary>
-    /// The map's brushes and pens, made from the theme's colours: the plain map draws the land in a wash of the text colour
-    /// over the background, and the picked, built, building and failed tiles in the accent and status colours; over the
-    /// street map the tiles X-Plane has are left clear, the others greyed out and the states translucent. Either way an
-    /// outline goes round the tiles X-Plane has.
-    /// </summary>
     private sealed class Palette
     {
-        public Palette(Color background, Color ink, Color picked, Color built, Color building, Color failed)
+        public Palette(Color background, Color ink, Color picked, Color built, Color building, Color failed, Color? globalTint)
         {
             Color pickedBuilt = Mix(picked, built);
+            Color landPlain = globalTint is { } gt ? WithAlpha(gt, 0x45) : Mix(background, ink, 0.22);
             Outside = Solid(background);
             Ocean = Solid(Mix(background, ink, 0.04));
-            PlainFill = [null, Solid(Mix(background, ink, 0.22)), Solid(picked), Solid(built), Solid(pickedBuilt), Solid(building), Solid(failed)];
-            // The tiles X-Plane lacks are greyed out (a light veil alone vanishes over OpenStreetMap's light colours).
-            StreetFill = [Solid(WithAlpha(Mix(background, ink, 0.15), 0xB0)), null, Solid(WithAlpha(picked, 0x88)), Solid(WithAlpha(built, 0x80)),
+            PlainFill = [null, Solid(landPlain), Solid(picked), Solid(built), Solid(pickedBuilt), Solid(building), Solid(failed)];
+            StreetFill = [Solid(WithAlpha(Mix(background, ink, 0.15), 0xB0)), globalTint is { } st ? Solid(WithAlpha(st, 0x35)) : null,
+                Solid(WithAlpha(picked, 0x88)), Solid(WithAlpha(built, 0x80)),
                 Solid(WithAlpha(pickedBuilt, 0x88)), Solid(WithAlpha(building, 0x90)), Solid(WithAlpha(failed, 0x90))];
             DegreePen = Frozen(new Pen(Solid(WithAlpha(ink, 0x22)), 1));
             TenDegreePen = Frozen(new Pen(Solid(WithAlpha(ink, 0x55)), 1));
