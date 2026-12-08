@@ -116,6 +116,18 @@ internal sealed class TextureStreamer : IDisposable
         return pixels * 3 + pixels * 3 * 5 / 16 + DdsLayout.For(sizePx).ChainLength(0);
     }
 
+    /// <summary>
+    /// The pictures one build of a <paramref name="sizePx"/> level gives back to the build pool, each at its exact size:
+    /// the picture, the two its smaller levels take turns in, and the sharpening's brightness picture (a third of the
+    /// picture's bytes), about 4.9 x size² bytes (79 MB at 4096 px). They are not all held at once: the brightness picture
+    /// goes back before the smaller levels' are taken, so a build still holds no more than <see cref="BuildWeight"/>.
+    /// </summary>
+    public static long PooledBytes(int sizePx)
+    {
+        long pixels = (long)sizePx * sizePx;
+        return pixels * 3 + pixels * 3 * 5 / 16 + pixels;
+    }
+
     public PagingModel Model => _model;
 
     /// <summary>Night in X-Plane with the photos skipped at night: nothing finer than the low-zoom base is fetched now.</summary>
@@ -635,6 +647,9 @@ internal sealed class TextureStreamer : IDisposable
                 {
                     SetReal(t, k, fromBase: k >= t.BaseMip && _builder.Source.Store is not null);
                     SetChain(t, k, chain);
+                    // Built ahead of X-Plane, or after its handles closed: the levels are on disk now, where its next
+                    // open finds them (a complete texture is even served as a plain file then).
+                    if (t.OpenHandles == 0) DropIfOnDisk(t);
                 }
             }
             if (byRead) Interlocked.Increment(ref _readBuilds);
@@ -719,6 +734,79 @@ internal sealed class TextureStreamer : IDisposable
     }
 
     // ---------------------------------------------------------------- RAM
+
+    /// <summary>Builds ahead of X-Plane at most this many at once (null: as many as the budgets allow), for when memory runs short.</summary>
+    public void HoldAhead(int? builds) => _ahead.LimitEntries(builds);
+
+    /// <summary>The builds ahead of X-Plane let in at once now.</summary>
+    public int AheadBuildLimit => _ahead.EntryLimit;
+
+    /// <summary>The texture levels held in RAM for X-Plane's reads (real chains and stand-ins).</summary>
+    public long RamBytes => Interlocked.Read(ref _ramBytes);
+
+    /// <summary>X-Plane opened the texture as a streamed file.</summary>
+    public static void Opened(StreamedTexture t)
+    {
+        lock (t.Gate) t.OpenHandles++;
+    }
+
+    /// <summary>
+    /// X-Plane closed a handle on the texture. With none left, its levels saved on disk leave RAM at once instead of
+    /// waiting for the budget: X-Plane reads most textures once, and a later open reads them again from the cache (the
+    /// system's file cache, which Windows gives back when it needs the memory). Each open handle keeps the very bytes it
+    /// was given (<see cref="ReadCursor"/>), so nothing an open handle reads changes.
+    /// </summary>
+    public void Closed(StreamedTexture t)
+    {
+        lock (t.Gate)
+        {
+            if (--t.OpenHandles <= 0)
+            {
+                t.OpenHandles = 0;
+                DropIfOnDisk(t);
+            }
+        }
+    }
+
+    /// <summary>Drops the texture's real chain from RAM when it is on disk (or stale); call under its gate.</summary>
+    private void DropIfOnDisk(StreamedTexture t)
+    {
+        // As TrimIfNeeded: a chain finer than the base was saved (Save, before the chain is set); the base's is made
+        // again from its stored tiles and stays; one from a provider without a base exists only here and stays too.
+        if (t.Chain is null || (t.ChainFrom == t.RealFrom && (t.RealFromBase || t.ChainFrom >= t.BaseMip))) return;
+        Interlocked.Add(ref _ramBytes, -t.Chain.Length);
+        t.RamBytes -= t.Chain.Length;
+        t.Chain = null;
+    }
+
+    /// <summary>
+    /// For when Windows runs short of memory: drops the RAM copies of every texture X-Plane has no handle open on,
+    /// as <see cref="TrimIfNeeded"/> does past the budget (saved levels are read again from disk, the base's made again
+    /// from its stored tiles, the stand-ins made again), and keeps those only RAM holds. An open handle keeps its own
+    /// bytes (<see cref="ReadCursor"/>), so nothing X-Plane is reading changes. Returns the bytes let go.
+    /// </summary>
+    public long ReleaseUnused()
+    {
+        long before = Interlocked.Read(ref _ramBytes);
+        foreach (StreamedTexture t in _textures.Values)
+        {
+            if (Volatile.Read(ref t.RamBytes) == 0) continue;
+            lock (t.Gate)
+            {
+                if (t.OpenHandles > 0) continue;
+                if (t.RealFromBase || t.ChainFrom < t.BaseMip || t.ChainFrom != t.RealFrom)
+                {
+                    Interlocked.Add(ref _ramBytes, -(t.Chain?.Length ?? 0));
+                    t.Chain = null;
+                }
+                Interlocked.Add(ref _ramBytes, -t.StandIns.Values.Sum(s => (long)s.Bytes.Length));
+                t.StandIns.Clear();
+                t.StandInSource = StreamedTexture.Unknown;
+                t.RamBytes = t.Chain?.Length ?? 0;
+            }
+        }
+        return Math.Max(0, before - Interlocked.Read(ref _ramBytes));
+    }
 
     /// <summary>Drops the RAM copies of the least recently read textures when over budget; they are on disk or made again.</summary>
     private void TrimIfNeeded()

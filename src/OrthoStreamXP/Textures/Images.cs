@@ -1,4 +1,6 @@
 using System.Buffers;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using SkiaSharp;
 
 namespace OrthoStreamXP.Textures;
@@ -38,16 +40,52 @@ internal static class Images
         int width = bitmap.Width, height = bitmap.Height, rowBytes = bitmap.RowBytes;
         ReadOnlySpan<byte> rgba = bitmap.GetPixelSpan();
         for (int y = 0; y < height; y++)
+            RgbaToRgb(rgba.Slice(y * rowBytes, width * 4), rgb.Slice(y * width * 3, width * 3));
+    }
+
+    /// <summary>
+    /// RGBA pixels to RGB (alpha dropped), four pixels per 16-byte shuffle where the hardware has one; the same bytes as
+    /// copying them one by one.
+    /// </summary>
+    internal static void RgbaToRgb(ReadOnlySpan<byte> rgba, Span<byte> rgb)
+    {
+        int pixels = rgba.Length / 4, p = 0;
+        if (Vector128.IsHardwareAccelerated)
         {
-            ReadOnlySpan<byte> row = rgba.Slice(y * rowBytes, width * 4);
-            int o = y * width * 3;
-            for (int x = 0; x < width; x++, o += 3)
+            // Each step writes 16 bytes of which 12 are its pixels: the last 4 are overwritten by the next step, so it
+            // stops while a whole 16 still fit in the destination.
+            Vector128<byte> drop = Vector128.Create((byte)0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14, 255, 255, 255, 255);
+            ref byte source = ref MemoryMarshal.GetReference(rgba);
+            ref byte target = ref MemoryMarshal.GetReference(rgb);
+            for (; p + 4 <= pixels && p * 3 + 16 <= rgb.Length; p += 4)
             {
-                rgb[o] = row[x * 4];
-                rgb[o + 1] = row[x * 4 + 1];
-                rgb[o + 2] = row[x * 4 + 2];
+                Vector128<byte> four = Vector128.LoadUnsafe(ref source, (nuint)(p * 4));
+                Vector128.Shuffle(four, drop).StoreUnsafe(ref target, (nuint)(p * 3));
             }
         }
+        for (; p < pixels; p++)
+        {
+            rgb[p * 3] = rgba[p * 4];
+            rgb[p * 3 + 1] = rgba[p * 4 + 1];
+            rgb[p * 3 + 2] = rgba[p * 4 + 2];
+        }
+    }
+
+    /// <summary>
+    /// The RGBA picture a thread decodes a 256 px tile into, kept for its next tile: a tile's 256 KB of native bitmap per
+    /// decode otherwise, for every tile of every build. Pinned, as the decoder writes through a pointer.
+    /// </summary>
+    [ThreadStatic] private static byte[]? t_tileRgba;
+
+    /// <summary>
+    /// Decodes <paramref name="codec"/>'s picture at <paramref name="info"/> into <paramref name="rgba"/> (pinned, at least
+    /// <paramref name="info"/>'s bytes); throws <see cref="InvalidDataException"/> as <see cref="DecodeBitmap"/> does.
+    /// </summary>
+    private static unsafe void DecodeInto(SKCodec codec, SKImageInfo info, byte[] rgba)
+    {
+        SKCodecResult result;
+        fixed (byte* pixels = rgba) result = codec.GetPixels(info, (IntPtr)pixels);
+        if (result != SKCodecResult.Success) throw new InvalidDataException($"Image decode failed: {result}");
     }
 
     /// <summary>Whether an image has any pixel that is not fully opaque (a JPEG never has; nothing is decoded for one).</summary>
@@ -84,29 +122,46 @@ internal static class Images
     public static void DecodeTileInto(byte[] encoded, Span<byte> rgb)
     {
         if (rgb.Length < Tiles.TileBytes) throw new ArgumentException("The destination is smaller than a tile", nameof(rgb));
-        using SKBitmap bitmap = DecodeBitmap(encoded, 1);
-        if (bitmap.Width == Tiles.TilePx && bitmap.Height == Tiles.TilePx)
+        using (SKData data = SKData.CreateCopy(encoded))
+        using (SKCodec codec = SKCodec.Create(data) ?? throw new InvalidDataException("Not a decodable image"))
         {
-            ToRgb(bitmap, rgb);
-            return;
+            if (codec.Info.Width == Tiles.TilePx && codec.Info.Height == Tiles.TilePx)
+            {
+                // The usual tile: into the thread's own RGBA picture, no bitmap of its own.
+                var info = new SKImageInfo(Tiles.TilePx, Tiles.TilePx, SKColorType.Rgba8888, SKAlphaType.Premul);
+                byte[] rgba = t_tileRgba ??= GC.AllocateUninitializedArray<byte>(Tiles.TilePx * Tiles.TilePx * 4, pinned: true);
+                DecodeInto(codec, info, rgba);
+                RgbaToRgb(rgba, rgb[..Tiles.TileBytes]);
+                return;
+            }
         }
+        using SKBitmap bitmap = DecodeBitmap(encoded, 1);
         byte[] whole = new byte[bitmap.Width * bitmap.Height * 3];
         ToRgb(bitmap, whole);
         Resize(whole, bitmap.Width, bitmap.Height, Tiles.TilePx, Tiles.TilePx, 1).CopyTo(rgb);
     }
 
-    /// <summary>Throws <see cref="InvalidDataException"/> unless the bytes decode as a tile (error pages, truncated data); nothing is kept.</summary>
+    /// <summary>
+    /// Throws <see cref="InvalidDataException"/> unless the bytes decode as a tile (error pages, truncated data); nothing is
+    /// kept. A JPEG is decoded at 1/8 of its size: the decoder still reads and checks every compressed byte (a truncated
+    /// or damaged file fails alike), it only leaves out most of the pixel arithmetic, which the build does when it uses
+    /// the tile. Any other format is decoded whole.
+    /// </summary>
     public static void CheckTile(byte[] encoded)
     {
-        byte[] scratch = ArrayPool<byte>.Shared.Rent(Tiles.TileBytes);
-        try
+        using SKData data = SKData.CreateCopy(encoded);
+        using SKCodec codec = SKCodec.Create(data) ?? throw new InvalidDataException("Not a decodable image");
+        SKSizeI size = codec.EncodedFormat == SKEncodedImageFormat.Jpeg ? codec.GetScaledDimensions(0.125f) : codec.Info.Size;
+        var info = new SKImageInfo(size.Width, size.Height, SKColorType.Rgba8888, SKAlphaType.Premul);
+        if (info.BytesSize <= Tiles.TilePx * Tiles.TilePx * 4)
         {
-            DecodeTileInto(encoded, scratch);
+            DecodeInto(codec, info, t_tileRgba ??= GC.AllocateUninitializedArray<byte>(Tiles.TilePx * Tiles.TilePx * 4, pinned: true));
+            return;
         }
-        finally
-        {
-            ArrayPool<byte>.Shared.Return(scratch);
-        }
+        // A picture larger than a tile (a provider's odd size): decoded whole into a bitmap of its own, as before.
+        using var bitmap = new SKBitmap(info);
+        SKCodecResult result = codec.GetPixels(info, bitmap.GetPixels());
+        if (result != SKCodecResult.Success) throw new InvalidDataException($"Image decode failed: {result}");
     }
 
     /// <summary>Box-halving while at least 2x too large, then bicubic for whatever ratio remains.</summary>
@@ -163,33 +218,56 @@ internal static class Images
         rows = Math.Clamp(rows, 1, dh);
         BicubicWeights(sw, dw, out int[] xi, out float[] xw);
         BicubicWeights(sh, dh, out int[] yi, out float[] yw);
-        int sourceRows = yi[rows * 4 - 1] + 1; // up to the last source row the top rows use: the indices only grow
-        float[] tmp = new float[sourceRows * dw * 3];
-        var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, workers) };
-        Parallel.For(0, sourceRows, options, row =>
-        {
-            int rowS = row * sw * 3, rowT = row * dw * 3;
-            for (int x = 0; x < dw; x++)
-            {
-                int b = x * 4, p0 = rowS + xi[b] * 3, p1 = rowS + xi[b + 1] * 3, p2 = rowS + xi[b + 2] * 3, p3 = rowS + xi[b + 3] * 3, o = rowT + x * 3;
-                float w0 = xw[b], w1 = xw[b + 1], w2 = xw[b + 2], w3 = xw[b + 3];
-                for (int c = 0; c < 3; c++) tmp[o + c] = src[p0 + c] * w0 + src[p1 + c] * w1 + src[p2 + c] * w2 + src[p3 + c] * w3;
-            }
-        });
         byte[] dst = new byte[dw * rows * 3];
-        int stride = dw * 3;
-        Parallel.For(0, rows, options, outRow =>
+        int stride = dw * 3, bands = (rows + BicubicBandRows - 1) / BicubicBandRows;
+
+        // Band by band of output rows, each from the source rows it needs stretched across into a pooled buffer of its
+        // own: a few MB that stay in the CPU's cache instead of one float picture of the whole (over 100 MB for 2048 ->
+        // 4096) through main memory. Every value is the same arithmetic as before, so the result is the same bytes; the
+        // few source rows two bands share are stretched by both.
+        void Band(int band)
         {
-            int b = outRow * 4, r0 = yi[b] * stride, r1 = yi[b + 1] * stride, r2 = yi[b + 2] * stride, r3 = yi[b + 3] * stride, o = outRow * stride;
-            float w0 = yw[b], w1 = yw[b + 1], w2 = yw[b + 2], w3 = yw[b + 3];
-            for (int i = 0; i < stride; i++)
+            int first = band * BicubicBandRows, end = Math.Min(rows, first + BicubicBandRows);
+            int low = yi[first * 4], high = yi[(end - 1) * 4 + 3]; // the indices only grow
+            float[] tmp = ArrayPool<float>.Shared.Rent((high - low + 1) * stride);
+            try
             {
-                float v = tmp[r0 + i] * w0 + tmp[r1 + i] * w1 + tmp[r2 + i] * w2 + tmp[r3 + i] * w3;
-                dst[o + i] = (byte)(v < 0f ? 0 : v > 255f ? 255 : (int)(v + 0.5f));
+                for (int row = low; row <= high; row++)
+                {
+                    int rowS = row * sw * 3, rowT = (row - low) * stride;
+                    for (int x = 0; x < dw; x++)
+                    {
+                        int b = x * 4, p0 = rowS + xi[b] * 3, p1 = rowS + xi[b + 1] * 3, p2 = rowS + xi[b + 2] * 3, p3 = rowS + xi[b + 3] * 3, o = rowT + x * 3;
+                        float w0 = xw[b], w1 = xw[b + 1], w2 = xw[b + 2], w3 = xw[b + 3];
+                        for (int c = 0; c < 3; c++) tmp[o + c] = src[p0 + c] * w0 + src[p1 + c] * w1 + src[p2 + c] * w2 + src[p3 + c] * w3;
+                    }
+                }
+                for (int outRow = first; outRow < end; outRow++)
+                {
+                    int b = outRow * 4, o = outRow * stride;
+                    int r0 = (yi[b] - low) * stride, r1 = (yi[b + 1] - low) * stride, r2 = (yi[b + 2] - low) * stride, r3 = (yi[b + 3] - low) * stride;
+                    float w0 = yw[b], w1 = yw[b + 1], w2 = yw[b + 2], w3 = yw[b + 3];
+                    for (int i = 0; i < stride; i++)
+                    {
+                        float v = tmp[r0 + i] * w0 + tmp[r1 + i] * w1 + tmp[r2 + i] * w2 + tmp[r3 + i] * w3;
+                        dst[o + i] = (byte)(v < 0f ? 0 : v > 255f ? 255 : (int)(v + 0.5f));
+                    }
+                }
             }
-        });
+            finally
+            {
+                ArrayPool<float>.Shared.Return(tmp);
+            }
+        }
+        if (workers <= 1 || bands == 1)
+            for (int band = 0; band < bands; band++) Band(band);
+        else
+            Parallel.For(0, bands, new ParallelOptions { MaxDegreeOfParallelism = workers }, Band);
         return dst;
     }
+
+    /// <summary>Output rows <see cref="ResizeBicubicTop"/> makes at a time from one buffer of stretched source rows.</summary>
+    private const int BicubicBandRows = 64;
 
     private static void BicubicWeights(int srcLen, int dstLen, out int[] idx, out float[] wt)
     {

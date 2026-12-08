@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace OrthoStreamXP.Textures;
 
@@ -70,10 +71,18 @@ internal static unsafe class IspcBc1
     /// </summary>
     private static void ToRgba(byte[] input, int width, int height, int firstY, int rows, byte[] rgba, int paddedWidth)
     {
+        Vector128<byte> spread = Vector128.Create((byte)0, 1, 2, 255, 3, 4, 5, 255, 6, 7, 8, 255, 9, 10, 11, 255);
+        Vector128<byte> opaque = Vector128.Create(0xFF000000u).AsByte();
         for (int y = 0; y < rows; y++)
         {
-            int sourceRow = Math.Min(height - 1, firstY + y) * width * 3, o = y * paddedWidth * 4;
-            for (int x = 0; x < paddedWidth; x++, o += 4)
+            int sourceRow = Math.Min(height - 1, firstY + y) * width * 3, o = y * paddedWidth * 4, x = 0;
+            if (Vector128.IsHardwareAccelerated)
+            {
+                // Four pixels a step: 16 bytes read of which 12 are theirs, so it stops while 16 still lie in the input.
+                for (; x + 4 <= width && sourceRow + x * 3 + 16 <= input.Length; x += 4, o += 16)
+                    (Vector128.Shuffle(Vector128.LoadUnsafe(ref input[sourceRow + x * 3]), spread) | opaque).StoreUnsafe(ref rgba[o]);
+            }
+            for (; x < paddedWidth; x++, o += 4)
             {
                 int i = sourceRow + Math.Min(width - 1, x) * 3;
                 rgba[o] = input[i];

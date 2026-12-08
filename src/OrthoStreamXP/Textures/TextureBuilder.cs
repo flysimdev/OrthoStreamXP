@@ -183,7 +183,7 @@ internal sealed class TextureBuilder(TileSource tiles, int encoderWorkers, Build
     public byte[] PictureAt(byte[] image, int imageSize, int size, TextureName name)
     {
         byte[] picture = ResizeTo(image, imageSize, size);
-        Sharpening.Apply(picture, size, size, EncoderWorkers, Sharpening.StrengthFor(name.Zoom));
+        Sharpening.Apply(picture, size, size, EncoderWorkers, Sharpening.StrengthFor(name.Zoom), Buffers);
         return picture;
     }
 

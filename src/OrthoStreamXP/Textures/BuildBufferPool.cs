@@ -76,6 +76,27 @@ internal sealed class BuildBufferPool(long capacityBytes, TimeProvider? time = n
         }
     }
 
+    /// <summary>
+    /// Lets the kept pictures go (those builds hold now stay theirs): for when Windows runs short of memory. With
+    /// <paramref name="idleFor"/>, only those kept at least that long: while builds follow one another their pictures go
+    /// round and stay, since letting them go would only have the next build allocate the same again (and leave the gaps
+    /// of the old ones in the large-object heap). Returns the bytes let go.
+    /// </summary>
+    public long Trim(TimeSpan? idleFor = null)
+    {
+        lock (_lock)
+        {
+            long freed = 0, now = _time.GetTimestamp();
+            for (int i = _kept.Count - 1; i >= 0; i--)
+            {
+                if (idleFor is { } idle && _time.GetElapsedTime(_kept[i].ReturnedAt, now) < idle) continue;
+                freed += _kept[i].Array.Length;
+                LetGo(i);
+            }
+            return freed;
+        }
+    }
+
     private void LetIdleGo()
     {
         long now = _time.GetTimestamp();

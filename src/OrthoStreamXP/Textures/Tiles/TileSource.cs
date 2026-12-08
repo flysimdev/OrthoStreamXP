@@ -115,9 +115,9 @@ internal sealed class TileSource : IDisposable
     private readonly HttpClient _http;
     private readonly PriorityGate _gate;
     private readonly Lock _cacheLock = new();
-    private readonly Dictionary<string, SourceTile> _cache = [];
-    private readonly Queue<string> _cacheOrder = new();
-    private readonly Dictionary<string, Pending> _inFlight = [];
+    private readonly Dictionary<(int Zoom, int X, int Y), SourceTile> _cache = [];
+    private readonly Queue<(int Zoom, int X, int Y)> _cacheOrder = new();
+    private readonly Dictionary<(int Zoom, int X, int Y), Pending> _inFlight = [];
     private long _cacheBytes;
     private int _activeBuilds;
     private long _tilesDownloaded, _bytesDownloaded, _failedTiles, _attemptsMade, _troubledAttempts, _tileTicks;
@@ -255,7 +255,7 @@ internal sealed class TileSource : IDisposable
     /// </summary>
     public async Task<SourceTile> GetSourceTileAsync(int x, int y, int zoom, FetchTicket ticket, TileStats stats)
     {
-        string key = $"{zoom}/{x}/{y}";
+        var key = (zoom, x, y); // a value: no string per lookup
         Pending? shared;
         var mine = new TaskCompletionSource<SourceTile>(TaskCreationOptions.RunContinuationsAsynchronously);
         var pending = new Pending(ticket) { Task = mine.Task };
@@ -305,7 +305,7 @@ internal sealed class TileSource : IDisposable
     public byte[]? TryGetStored(int x, int y, int zoom)
     {
         lock (_cacheLock)
-            if (_cache.TryGetValue($"{zoom}/{x}/{y}", out SourceTile? cached)) return cached.ToRgb();
+            if (_cache.TryGetValue((zoom, x, y), out SourceTile? cached)) return cached.ToRgb();
         return Stored(x, y, zoom)?.ToRgb();
     }
 
@@ -416,13 +416,38 @@ internal sealed class TileSource : IDisposable
         .Replace("{q}", Tiles.QuadKey(x, y, zoom))
         .Replace("{s}", server.ToString(CultureInfo.InvariantCulture));
 
-    private void AddToCache(string key, SourceTile tile)
+    private void AddToCache((int Zoom, int X, int Y) key, SourceTile tile)
     {
         if (!_cache.TryAdd(key, tile)) return;
         _cacheOrder.Enqueue(key);
         _cacheBytes += tile.Length;
-        while (_cacheBytes > MaxCacheBytes && _cacheOrder.TryDequeue(out string? old))
+        while (_cacheBytes > MaxCacheBytes && _cacheOrder.TryDequeue(out var old))
             if (_cache.Remove(old, out SourceTile? removed)) _cacheBytes -= removed.Length;
+    }
+
+    /// <summary>Bytes of downloaded tiles kept in RAM for the builds running now and next.</summary>
+    public long CachedBytes
+    {
+        get { lock (_cacheLock) return _cacheBytes; }
+    }
+
+    /// <summary>What <see cref="TrimCache"/> keeps when Windows runs short of memory: the newest tiles, those the builds now use.</summary>
+    public const long ShortOfMemoryCacheBytes = 32L * 1024 * 1024;
+
+    /// <summary>
+    /// For when Windows runs short of memory: lets the oldest downloaded tiles go until at most <paramref name="keepBytes"/>
+    /// are kept. Nothing changes in what a build makes: a tile asked for again is read from the low-zoom base or
+    /// downloaded again, the same picture. Returns the bytes let go.
+    /// </summary>
+    public long TrimCache(long keepBytes = ShortOfMemoryCacheBytes)
+    {
+        lock (_cacheLock)
+        {
+            long before = _cacheBytes;
+            while (_cacheBytes > keepBytes && _cacheOrder.TryDequeue(out var old))
+                if (_cache.Remove(old, out SourceTile? removed)) _cacheBytes -= removed.Length;
+            return before - _cacheBytes;
+        }
     }
 
     private void ClearCache()

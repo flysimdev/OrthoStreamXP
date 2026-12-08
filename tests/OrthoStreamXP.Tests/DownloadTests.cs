@@ -22,6 +22,28 @@ public sealed class DownloadTests : IDisposable
     }
 
     [Fact]
+    public async Task Short_of_memory_the_oldest_downloaded_tiles_go_and_come_back_the_same()
+    {
+        var server = new FakeTileServer();
+        using var tiles = new TileSource("test", FakeTileServer.Template, 4, handler: server);
+        using IDisposable build = tiles.BeginBuild();
+        byte[] first = await tiles.GetTileAsync(1, 2, 3, false, new TileStats());
+        await tiles.GetTileAsync(2, 2, 3, false, new TileStats());
+        await tiles.GetTileAsync(3, 2, 3, false, new TileStats());
+        long all = tiles.CachedBytes, one = all / 3;
+        Assert.True(one > 0);
+
+        Assert.Equal(all - one, tiles.TrimCache(keepBytes: one)); // the newest stays
+        Assert.Equal(one, tiles.CachedBytes);
+
+        var stats = new TileStats();
+        Assert.Equal(first, await tiles.GetTileAsync(1, 2, 3, false, stats)); // downloaded again, the same picture
+        Assert.Equal(1, stats.Misses);
+        tiles.TrimCache(keepBytes: 0);
+        Assert.Equal(0, tiles.CachedBytes);
+    }
+
+    [Fact]
     public async Task A_missing_tile_is_not_retried()
     {
         var server = new FakeTileServer(status: _ => HttpStatusCode.NotFound);

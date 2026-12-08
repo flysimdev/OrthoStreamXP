@@ -21,11 +21,33 @@ internal sealed class WeightedPriorityGate(long budget, int maxEntries, long sec
     private readonly Lock _gate = new();
     private readonly List<Waiter> _waiting = [];
     private long _used, _secondUsed, _arrivals;
-    private int _entries;
+    private int _entries, _entryLimit = int.MaxValue;
 
     public long Budget { get; } = Math.Max(1, budget);
     public long SecondBudget { get; } = Math.Max(1, secondBudget);
     public int MaxEntries { get; } = Math.Max(1, maxEntries);
+
+    /// <summary>The places let in now: <see cref="MaxEntries"/>, or fewer while <see cref="LimitEntries"/> holds them back.</summary>
+    public int EntryLimit
+    {
+        get { lock (_gate) return Math.Min(MaxEntries, _entryLimit); }
+    }
+
+    /// <summary>
+    /// Lets in at most <paramref name="entries"/> at once from now on (null: <see cref="MaxEntries"/> again). Entries
+    /// already in keep their places; as they leave, no new ones come in until fewer than the limit run. One is always
+    /// let in when nothing runs, as with an entry bigger than a whole budget.
+    /// </summary>
+    public void LimitEntries(int? entries)
+    {
+        List<Waiter> admitted;
+        lock (_gate)
+        {
+            _entryLimit = entries is { } limit ? Math.Max(1, limit) : int.MaxValue;
+            admitted = Admit();
+        }
+        foreach (Waiter next in admitted) next.Admitted.SetResult();
+    }
 
     /// <summary>Waiters not yet let in.</summary>
     public int Waiting
@@ -54,7 +76,7 @@ internal sealed class WeightedPriorityGate(long budget, int maxEntries, long sec
             {
                 if (_waiting.Count == 0) return GateLimit.None;
                 Waiter next = _waiting.MinBy(w => (w.Priority(), w.Order))!;
-                if (_entries >= MaxEntries) return GateLimit.Entries;
+                if (_entries >= Math.Min(MaxEntries, _entryLimit)) return GateLimit.Entries;
                 if (_used + next.Weight > Budget) return GateLimit.First;
                 return _secondUsed + next.SecondWeight > SecondBudget ? GateLimit.Second : GateLimit.None;
             }
@@ -105,10 +127,11 @@ internal sealed class WeightedPriorityGate(long budget, int maxEntries, long sec
         if (_waiting.Count == 0) return admitted;
         // Priorities can rise while work waits, so they are read now.
         var queue = _waiting.Select(w => (Waiter: w, Priority: w.Priority())).OrderBy(w => w.Priority).ThenBy(w => w.Waiter.Order).ToList();
+        int places = Math.Min(MaxEntries, _entryLimit);
         foreach (var (next, _) in queue)
         {
             bool fits = _entries == 0
-                        || (_entries < MaxEntries && _used + next.Weight <= Budget && _secondUsed + next.SecondWeight <= SecondBudget);
+                        || (_entries < places && _used + next.Weight <= Budget && _secondUsed + next.SecondWeight <= SecondBudget);
             if (!fits) break;
             _used += next.Weight;
             _secondUsed += next.SecondWeight;
