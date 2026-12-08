@@ -167,6 +167,37 @@ public sealed class TextureMemoryTests : IDisposable
     }
 
     [Fact]
+    public void Work_X_Plane_waits_for_is_never_held_by_the_limit()
+    {
+        var gate = new WeightedPriorityGate(budget: 100, maxEntries: 4);
+        gate.LimitEntries(1, heldFrom: FetchPriority.NearWarm);
+        Assert.True(gate.WaitAsync(1, () => FetchPriority.Warm).IsCompleted);
+
+        // Held: built ahead, nobody waits for it.
+        Assert.False(gate.WaitAsync(1, () => FetchPriority.Warm).IsCompleted);
+        // X-Plane waits for these: every place, as without the limit.
+        Assert.True(gate.WaitAsync(1, () => FetchPriority.NearRead).IsCompleted);
+        Assert.True(gate.WaitAsync(1, () => FetchPriority.ForRead(3)).IsCompleted);
+    }
+
+    [Fact]
+    public async Task An_ahead_build_a_read_joins_gets_in_at_once()
+    {
+        var gate = new WeightedPriorityGate(budget: 100, maxEntries: 4);
+        gate.LimitEntries(1, heldFrom: FetchPriority.NearWarm);
+        await gate.WaitAsync(1, () => FetchPriority.Warm);
+        var ticket = new FetchTicket(FetchPriority.Warm);
+        Task joined = gate.WaitAsync(1, ticket);
+        Assert.False(joined.IsCompleted);
+
+        // X-Plane reads the texture this build is for: the build is raised, and nothing else has to leave first.
+        ticket.Raise(FetchPriority.NearRead);
+        gate.Recheck();
+
+        await joined.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
     public void A_limit_never_shuts_the_gate()
     {
         var gate = new WeightedPriorityGate(budget: 100, maxEntries: 8);

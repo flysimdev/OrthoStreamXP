@@ -594,6 +594,8 @@ internal sealed class TextureStreamer : IDisposable
                 if (from <= k)
                 {
                     build.Ticket.Raise(priority);
+                    // Raised to a read's priority, a waiting ahead build may now pass the hold on builds ahead.
+                    _ahead.Recheck();
                     return build.Task;
                 }
             if (_shutdown.IsCancellationRequested) return Task.FromResult(false);
@@ -735,8 +737,12 @@ internal sealed class TextureStreamer : IDisposable
 
     // ---------------------------------------------------------------- RAM
 
-    /// <summary>Builds ahead of X-Plane at most this many at once (null: as many as the budgets allow), for when memory runs short.</summary>
-    public void HoldAhead(int? builds) => _ahead.LimitEntries(builds);
+    /// <summary>
+    /// Builds ahead of X-Plane at most this many at once (null: as many as the budgets allow), for when memory runs short.
+    /// Only work X-Plane has not asked for is held: an ahead build a read joined (raised to a read's priority) takes its
+    /// place as before, so a read never waits longer for the limit.
+    /// </summary>
+    public void HoldAhead(int? builds) => _ahead.LimitEntries(builds, heldFrom: FetchPriority.NearWarm);
 
     /// <summary>The builds ahead of X-Plane let in at once now.</summary>
     public int AheadBuildLimit => _ahead.EntryLimit;
