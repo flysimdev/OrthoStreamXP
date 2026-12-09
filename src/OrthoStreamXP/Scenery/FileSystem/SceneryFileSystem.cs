@@ -140,6 +140,7 @@ internal sealed class SceneryFileSystem(SceneryOverlay overlay, string label, Re
                 SeasonName = streamed.Name, SeasonBlockBytes = Recolours ? 8 : 0,
             };
             fileInfo = Describe(streamed);
+            TextureStreamer.Opened(streamed);
             readLog?.Open(package, path, "streamed");
             return STATUS_SUCCESS;
         }
@@ -185,7 +186,12 @@ internal sealed class SceneryFileSystem(SceneryOverlay overlay, string label, Re
         return STATUS_SUCCESS;
     }
 
-    public override void Close(object fileNode, object fileDesc) => ((Handle)fileNode).File?.Dispose();
+    public override void Close(object fileNode, object fileDesc)
+    {
+        var handle = (Handle)fileNode;
+        handle.File?.Dispose();
+        if (handle.Streamed is { } streamed) overlay.Streamer!.Closed(streamed);
+    }
 
     public override int GetFileInfo(object fileNode, object fileDesc, out FspFileInfo fileInfo)
     {

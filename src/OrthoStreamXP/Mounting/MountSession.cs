@@ -21,6 +21,7 @@ internal sealed class MountSession : IDisposable
     private readonly FlightRecorder _recorder = new();
     private readonly CpuMeter _cpu = new();
     private BuildBufferPool? _buffers;
+    private MemoryPressureMonitor? _memory;
     private readonly SceneryLoads _loads;
     private readonly List<ReportSample> _timeline = [];
     private readonly DateTime _startedUtc = DateTime.UtcNow;
@@ -104,7 +105,7 @@ internal sealed class MountSession : IDisposable
         // Between builds the pool keeps the pictures of one full-size build for the next (295 MB at 8192 px); more builds
         // at once take new ones, given back to the garbage collector when they end. Keeping the whole build memory held
         // up to 1 GB idle that X-Plane could have used.
-        _buffers = new BuildBufferPool(Math.Min(buildMemory, TextureStreamer.BuildWeight(largest)));
+        _buffers = new BuildBufferPool(Math.Min(buildMemory, TextureStreamer.PooledBytes(largest)));
         // One downloader and one encoder for all packages: the tile downloads and the CPU limits are shared.
         TextureBuilder? builder = _tiles is null ? null : new TextureBuilder(_tiles, s.EncoderWorkers, _buffers);
         var textureOptions = new TextureOptions(_tiles?.Provider ?? "", s.Textures, s.DdsBuildWorkers, s.Background, s.ProvisionalLod, s.ProvisionalWait);
@@ -163,6 +164,18 @@ internal sealed class MountSession : IDisposable
                 nightPainting is null ? null : new NightTextures(package.Cache, s.Textures.SizeFor, nightPainting)));
             Log.Info($"Package {package.Name}: read-only from {package.Source}, cache overlay {package.Cache}, mounted at {package.Mountpoint}");
         }
+        // When Windows runs short (X-Plane loading scenery): the kept build pictures are let go at once, not after their
+        // minute, and the builds ahead of X-Plane run fewer at a time, while its own reads go on as ever. The first check
+        // is an interval away, so the handler is in place before it.
+        _memory = new MemoryPressureMonitor(_buffers);
+        TextureStreamer[] streamers = [.. _mounts.Select(m => m.Streamer).OfType<TextureStreamer>()];
+        foreach (TextureStreamer streamer in streamers) _memory.AddRelease(streamer.ReleaseUnused);
+        if (_tiles is { } tileSource) _memory.AddRelease(() => tileSource.TrimCache());
+        _memory.Changed += level =>
+        {
+            int? ahead = MemoryPressureMonitor.AheadBuildsAt(level);
+            foreach (TextureStreamer streamer in streamers) streamer.HoldAhead(ahead);
+        };
         PrefetchTarget[] targets = [.. _mounts.Where(m => m.Catalog is not null)
             .Select(m => new PrefetchTarget(m.Catalog!, m.Warmer is { } warmer ? warmer.Prefetch : m.Scheduler!.Prefetch))];
         if (s.TrackAircraft && targets.Length > 0)
@@ -294,6 +307,7 @@ internal sealed class MountSession : IDisposable
             }
         }
         _listener?.Dispose();
+        _memory?.Dispose();
         foreach (PackageMount mount in _mounts) mount.Dispose();
         _nightPainting?.Dispose();
         _observed?.Dispose();
@@ -537,5 +551,8 @@ internal sealed class MountSession : IDisposable
 
     /// <summary>The CPU and memory line, with the build pictures in it (in use, and kept for the next builds).</summary>
     private string LoadSummary() =>
-        _cpu.Summary() + (_buffers is { } b ? $"; build pictures {b.RentedBytes >> 20} MB in use, {b.KeptBytes >> 20} MB kept" : "");
+        _cpu.Summary() + (_buffers is { } b ? $"; build pictures {b.RentedBytes >> 20} MB in use, {b.KeptBytes >> 20} MB kept" : "") +
+        (_tiles is { } t ? $"; downloaded tiles in RAM {t.CachedBytes >> 20} MB" : "") +
+        (_memory is { FreedBytes: > 0 } m ? $", {m.FreedBytes >> 20} MB let go while Windows was short of memory" : "") +
+        (_memory is { Compactions: > 0 } c ? $", heap compacted {c.Compactions} times" : "");
 }

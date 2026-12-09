@@ -1,0 +1,13 @@
+RAM scenario (dotnet run --project benchmarks/OrthoStreamXP.Benchmarks -c Release -- --ram), 2026-12-07 14:17-14:18
+120 textures of 2048 px per phase, tiles served from memory, pool sized as the app sizes it.
+
+ORIGINAL (main @ 440d815; open/close notices absent)
+  start                                       levels held    0.0 MB  tile cache 0.0 MB  pool kept  0.0 MB  heap after GC   5.0 MB  private  15 MB
+  after 120 built ahead (6.1 s)               levels held  320.0 MB  tile cache 0.0 MB  pool kept 15.8 MB  heap after GC 446.1 MB  private 964 MB
+  after 120 opened, read whole, closed (23.4 s) levels held 509.3 MB tile cache 0.0 MB  pool kept 16.0 MB  heap after GC 543.7 MB  private 850 MB
+
+OPTIMIZED (perf/optimization)
+  start                                       levels held    0.0 MB  tile cache 0.0 MB  pool kept  0.0 MB  heap after GC   5.0 MB  private  16 MB
+  after 120 built ahead (4.8 s)               levels held    0.0 MB  tile cache 0.0 MB  pool kept 15.8 MB  heap after GC  40.0 MB  private 563 MB
+  after 120 opened, read whole, closed (16.1 s) levels held  0.0 MB  tile cache 0.0 MB  pool kept 15.8 MB  heap after GC  37.8 MB  private  83 MB
+  tile cache at its largest while builds ran: 139.0 MB (encoded tiles)

@@ -74,16 +74,4 @@ public sealed class BuildBufferPoolTests
         Assert.NotSame(old, pool.Rent(100));
         Assert.Equal(0, pool.KeptBytes);
     }
-
-    /// <summary>Time that moves only when told.</summary>
-    private sealed class ManualTime : TimeProvider
-    {
-        private long _ticks;
-
-        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
-
-        public override long GetTimestamp() => _ticks;
-
-        public void Advance(TimeSpan by) => _ticks += by.Ticks;
-    }
 }

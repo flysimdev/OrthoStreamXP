@@ -65,6 +65,8 @@ internal sealed class StreamedTexture
     /// <summary>When its latest build failed (0: it did not): reads get stand-ins for a while instead of new attempts.</summary>
     public long FailedAt;
     public long RamBytes;
+    /// <summary>X-Plane's handles open on it as a streamed file: while there are none, its levels saved on disk are not kept in RAM.</summary>
+    public int OpenHandles;
     public long LastUsed;
     public DateTime Version = DateTime.UtcNow;
     /// <summary>The finest level of X-Plane's latest read and when it was, to measure the paging model.</summary>

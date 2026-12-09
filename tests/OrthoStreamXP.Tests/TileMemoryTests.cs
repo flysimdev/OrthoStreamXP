@@ -101,10 +101,16 @@ public sealed class BuildAllocationTests
 
         byte[] chain = await new TextureBuilder(tiles, 2, buffers).BuildChainAsync(name, DdsLayout.For(size), 0, 16, new FetchTicket(FetchPriority.Warm), new TileStats());
 
-        // The picture and the two its smaller levels took turns in, each at its exact size, all given back.
+        // The picture, the two its smaller levels took turns in and the sharpening's brightness picture, each at its exact
+        // size, all given back: what the pool is sized for.
+        long picture = (long)size * size * 3, levels = size / 2 * (size / 2) * 3 + size / 4 * (size / 4) * 3, brightness = (long)size * size;
         Assert.Equal(0, buffers.RentedBytes);
-        Assert.Equal((long)size * size * 3 + size / 2 * (size / 2) * 3 + size / 4 * (size / 4) * 3, buffers.KeptBytes);
-        Assert.True(buffers.KeptBytes + chain.Length <= TextureStreamer.BuildWeight(size),
-            $"The build held {(buffers.KeptBytes + chain.Length) >> 20} MB, more than its weight of {TextureStreamer.BuildWeight(size) >> 20} MB");
+        Assert.Equal(picture + levels + brightness, buffers.KeptBytes);
+        Assert.Equal(TextureStreamer.PooledBytes(size), buffers.KeptBytes);
+        // Never all at once: the brightness picture goes back before the smaller levels' are taken, so the most a build
+        // holds is the picture with its brightness while it is sharpened, or with its smaller levels and the BC1 data after.
+        long held = Math.Max(picture + brightness, picture + levels + chain.Length);
+        Assert.True(held <= TextureStreamer.BuildWeight(size),
+            $"The build held {held >> 20} MB, more than its weight of {TextureStreamer.BuildWeight(size) >> 20} MB");
     }
 }

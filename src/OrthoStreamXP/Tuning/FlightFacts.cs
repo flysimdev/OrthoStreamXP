@@ -117,4 +117,11 @@ internal static partial class SystemMemory
         var status = new MemoryStatusEx { Length = (uint)Marshal.SizeOf<MemoryStatusEx>() };
         return GlobalMemoryStatusEx(ref status) ? ((long)status.TotalPhys, (long)status.AvailPhys) : null;
     }
+
+    /// <summary>Windows' memory load (0-100 % of physical memory in use) and the available bytes, or null if Windows does not say.</summary>
+    public static (int LoadPercent, long Available)? Load()
+    {
+        var status = new MemoryStatusEx { Length = (uint)Marshal.SizeOf<MemoryStatusEx>() };
+        return GlobalMemoryStatusEx(ref status) ? ((int)status.MemoryLoad, (long)status.AvailPhys) : null;
+    }
 }

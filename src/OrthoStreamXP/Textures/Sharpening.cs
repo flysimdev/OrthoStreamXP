@@ -1,4 +1,7 @@
 using System.Buffers;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace OrthoStreamXP.Textures;
 
@@ -32,14 +35,19 @@ internal static class Sharpening
     private const int BandRows = 64;
 
     /// <summary>Sharpens a tightly packed RGB image in place at <paramref name="strength"/> (0 to 1, see <see cref="StrengthFor"/>).</summary>
-    public static void Apply(byte[] rgb, int width, int height, int workers, double strength)
+    /// <param name="buffers">
+    /// Where the brightness picture (a third of the image: 16 MB at 4096 px) comes from: the builds' own pool, held to its
+    /// capacity and let go when idle or when memory runs short. Without it, the shared array pool, which keeps such
+    /// arrays per processor core until a full collection trims them.
+    /// </param>
+    public static void Apply(byte[] rgb, int width, int height, int workers, double strength, BuildBufferPool? buffers = null)
     {
         if (rgb.Length < width * height * 3) throw new ArgumentException("The image is smaller than its size", nameof(rgb));
         ArgumentOutOfRangeException.ThrowIfLessThan(strength, 0);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(strength, 1);
         int amount = (int)Math.Round(FullAmount * strength * 256); // in 1/256: 60 % = 230, 100 % = 384
         if (width < 1 || height < 1 || amount == 0) return;
-        byte[] luma = ArrayPool<byte>.Shared.Rent(width * height);
+        byte[] luma = buffers?.Rent(width * height) ?? ArrayPool<byte>.Shared.Rent(width * height);
         try
         {
             // The brightness of every pixel first: a band changes its own rows while its neighbours still read theirs.
@@ -54,7 +62,8 @@ internal static class Sharpening
         }
         finally
         {
-            ArrayPool<byte>.Shared.Return(luma);
+            if (buffers is not null) buffers.Return(luma);
+            else ArrayPool<byte>.Shared.Return(luma);
         }
     }
 
@@ -95,25 +104,84 @@ internal static class Sharpening
     /// <summary>One row of brightness blurred along the row, in 1/1024; the edges repeat their last pixel.</summary>
     private static void Horizontal(ReadOnlySpan<byte> row, Span<int> blurred)
     {
-        int width = row.Length;
-        for (int x = 0; x < width; x++)
+        int width = row.Length, x = 0;
+        for (; x < Math.Min(Radius, width); x++) blurred[x] = HorizontalAt(row, x);
+        if (Vector256.IsHardwareAccelerated)
         {
-            int sum = 0;
-            if (x >= Radius && x < width - Radius)
-                for (int k = 0; k < Taps; k++) sum += Kernel[k] * row[x - Radius + k];
-            else
-                for (int k = 0; k < Taps; k++) sum += Kernel[k] * row[Math.Clamp(x - Radius + k, 0, width - 1)];
-            blurred[x] = sum;
+            // Eight pixels at a time where all seven taps are inside the row (the kernel is symmetric; integer sums, so
+            // the order they are added in changes nothing).
+            ref byte start = ref MemoryMarshal.GetReference(row);
+            ref int target = ref MemoryMarshal.GetReference(blurred);
+            for (; x + 8 + Radius <= width; x += 8)
+            {
+                ref byte at = ref Unsafe.Add(ref start, x - Radius);
+                Vector256<int> sum = (Eight(ref at) + Eight(ref Unsafe.Add(ref at, 6))) * 5
+                                     + (Eight(ref Unsafe.Add(ref at, 1)) + Eight(ref Unsafe.Add(ref at, 5))) * 55
+                                     + (Eight(ref Unsafe.Add(ref at, 2)) + Eight(ref Unsafe.Add(ref at, 4))) * 248
+                                     + Eight(ref Unsafe.Add(ref at, 3)) * 408;
+                sum.StoreUnsafe(ref target, (nuint)x);
+            }
         }
+        for (; x < width; x++) blurred[x] = HorizontalAt(row, x);
+    }
+
+    /// <summary>The blurred brightness at one pixel of a row, the edges repeating their last pixel.</summary>
+    private static int HorizontalAt(ReadOnlySpan<byte> row, int x)
+    {
+        int width = row.Length, sum = 0;
+        if (x >= Radius && x < width - Radius)
+            for (int k = 0; k < Taps; k++) sum += Kernel[k] * row[x - Radius + k];
+        else
+            for (int k = 0; k < Taps; k++) sum += Kernel[k] * row[Math.Clamp(x - Radius + k, 0, width - 1)];
+        return sum;
+    }
+
+    /// <summary>Eight bytes from <paramref name="source"/> on as eight ints (the caller keeps them within the row).</summary>
+    private static Vector256<int> Eight(ref byte source)
+    {
+        Vector128<ushort> words = Vector128.WidenLower(Vector128.CreateScalarUnsafe(Unsafe.ReadUnaligned<ulong>(ref source)).AsByte());
+        return Vector256.Create(Vector128.WidenLower(words), Vector128.WidenUpper(words)).AsInt32();
     }
 
     /// <summary>Row <paramref name="y"/>: each pixel moved away from its blurred brightness by the amount (in 1/256), red, green and blue alike.</summary>
+    [SkipLocalsInit]
     private static void Sharpen(byte[] rgb, byte[] luma, int[] ring, int width, int height, int y, int amount)
     {
         Span<int> offsets = stackalloc int[Taps];
         for (int d = -Radius; d <= Radius; d++) offsets[d + Radius] = Math.Clamp(y + d, 0, height - 1) % Taps * width;
-        int rowStart = y * width;
-        for (int x = 0; x < width; x++)
+        int rowStart = y * width, x = 0;
+        if (Vector256.IsHardwareAccelerated)
+        {
+            // The vertical blur and the change of eight pixels at a time, then each pixel's change as below. The change
+            // is (difference * amount + 2^27) >> 28, which needs 64 bits; it is made in 32-bit lanes from the
+            // difference's high and low 12 bits: with D = hi * 2^12 + lo (0 <= lo < 2^12), floor((D a + 2^27) / 2^28) =
+            // floor((hi a + floor((lo a + 2^27) / 2^12)) / 2^16), exactly, every term within 32 bits for a < 2^9.
+            Span<int> deltas = stackalloc int[8];
+            ref int ringStart = ref MemoryMarshal.GetArrayDataReference(ring);
+            ref byte lumaRow = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(luma), rowStart);
+            Vector256<int> round = Vector256.Create(1 << (2 * KernelShift + 7)), low = Vector256.Create((1 << 12) - 1);
+            for (; x + 8 <= width; x += 8)
+            {
+                Vector256<int> blurred = (Ring(ref ringStart, offsets[0] + x) + Ring(ref ringStart, offsets[6] + x)) * 5
+                                         + (Ring(ref ringStart, offsets[1] + x) + Ring(ref ringStart, offsets[5] + x)) * 55
+                                         + (Ring(ref ringStart, offsets[2] + x) + Ring(ref ringStart, offsets[4] + x)) * 248
+                                         + Ring(ref ringStart, offsets[3] + x) * 408;
+                Vector256<int> difference = Vector256.ShiftLeft(Eight(ref Unsafe.Add(ref lumaRow, x)), 2 * KernelShift) - blurred;
+                Vector256<int> high = Vector256.ShiftRightArithmetic(difference, 12) * amount;
+                Vector256<int> part = Vector256.ShiftRightArithmetic((difference & low) * amount + round, 12);
+                Vector256.ShiftRightArithmetic(high + part, 16).CopyTo(deltas);
+                for (int i = 0; i < 8; i++)
+                {
+                    int delta = deltas[i];
+                    if (delta == 0) continue;
+                    int at = (rowStart + x + i) * 3;
+                    rgb[at] = Clamp(rgb[at] + delta);
+                    rgb[at + 1] = Clamp(rgb[at + 1] + delta);
+                    rgb[at + 2] = Clamp(rgb[at + 2] + delta);
+                }
+            }
+        }
+        for (; x < width; x++)
         {
             int blurred = 0; // in 1/2^20
             for (int k = 0; k < Taps; k++) blurred += Kernel[k] * ring[offsets[k] + x];
@@ -125,6 +193,8 @@ internal static class Sharpening
             rgb[at + 1] = Clamp(rgb[at + 1] + delta);
             rgb[at + 2] = Clamp(rgb[at + 2] + delta);
         }
+
+        static Vector256<int> Ring(ref int start, int index) => Vector256.LoadUnsafe(ref start, (nuint)index);
     }
 
     private static byte Clamp(int value) => (byte)Math.Clamp(value, 0, 255);
