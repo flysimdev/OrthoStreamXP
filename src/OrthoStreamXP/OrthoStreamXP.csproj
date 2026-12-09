@@ -82,6 +82,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="OrthoStreamXP.Tests" />
+    <InternalsVisibleTo Include="OrthoStreamXP.Benchmarks" />
   </ItemGroup>
 
   <ItemGroup>
