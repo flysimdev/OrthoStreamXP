@@ -39,4 +39,4 @@ OrthoStreamXP never changes an airport's own files. It puts a copy of the airpor
 | **Flattened, but X-Plane uses** *(package)***'s copy** | **OrthoStreamXP Flattened Airports** is below that package in the scenery list, or switched off. Click **Flatten again** to switch it on and move it just above. |
 | *Its scenery package is no longer in the scenery list* | The package the airport came from is gone or switched off, and only the flattened copy is left. Click **Undo** if you no longer want it. |
 
-Next: [Troubleshooting](troubleshooting.md)
+Next: [Add-ons](addons.md)

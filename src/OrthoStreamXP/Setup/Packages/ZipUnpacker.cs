@@ -27,20 +27,7 @@ internal static class ZipUnpacker
             string name = entry.FullName.Replace('\\', '/');
             if (!name.StartsWith(prefix, StringComparison.Ordinal) || name.EndsWith('/')) continue;
             string relative = name[prefix.Length..];
-            // A drive or an NTFS stream (a colon), or characters no path may hold: never a file of the package.
-            if (relative.Contains(':', StringComparison.Ordinal) || relative.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
-                throw new InvalidDataException($"The zip entry {entry.FullName} is not a usable file name");
-            string path;
-            try
-            {
-                path = Path.GetFullPath(Path.Join(root, relative));
-            }
-            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
-            {
-                throw new InvalidDataException($"The zip entry {entry.FullName} is not a usable file name", ex);
-            }
-            if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException($"The zip entry {entry.FullName} points outside the package");
+            string path = PathInside(root, relative, entry.FullName);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             string part = path + ".part";
             entry.ExtractToFile(part, overwrite: true);
@@ -48,6 +35,29 @@ internal static class ZipUnpacker
             written.Add(relative.Replace('/', Path.DirectorySeparatorChar));
         }
         return written;
+    }
+
+    /// <summary>
+    /// Where a zip entry lands under <paramref name="root"/> (a full path ending in a separator): refused when it would land
+    /// outside, or names a drive, an NTFS stream or characters no path may hold.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The entry is not a usable file name, or points outside the folder.</exception>
+    internal static string PathInside(string root, string relative, string entryName)
+    {
+        if (relative.Contains(':', StringComparison.Ordinal) || relative.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
+            throw new InvalidDataException($"The zip entry {entryName} is not a usable file name");
+        string path;
+        try
+        {
+            path = Path.GetFullPath(Path.Join(root, relative));
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            throw new InvalidDataException($"The zip entry {entryName} is not a usable file name", ex);
+        }
+        if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException($"The zip entry {entryName} points outside the package");
+        return path;
     }
 
     /// <summary>The path in the zip of the folder holding Earth nav data ("z_eur_03/", "" at the top), or null when there is none.</summary>

@@ -36,6 +36,7 @@ Traditional photo scenery often requires downloading and building large areas be
 - **See what happened during your flight** — review download performance, scenery loading, and your flight route.
 - **Your scenery list, without Notepad** — switch X-Plane's scenery packages on or off and drag them into order on the X-Plane Custom Scenery page (with a search box for long lists), and leave any of your photo scenery packages out of a flight with one switch on the Home page.
 - **Level airports** — an airport that sits on a bump or in a hollow of the photo scenery's ground can be flattened on the Airports page, one at a time, without changing the airport's own files. Undo puts it back.
+- **Free add-ons in one click** — install, update or remove FlySimDev's free X-Plane plugins and liveries on the Add-ons page, without unpacking zips or looking for the right folder.
 
 ### Designed for everyday flying
 
