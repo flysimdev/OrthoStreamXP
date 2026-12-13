@@ -77,6 +77,7 @@ internal sealed class MainViewModel : ObservableObject
         Scenery = new SceneryViewModel(Mount, () => SettingsDocument.Load(SettingsDocument.DefaultPath).Get("xplane"));
         Airports = new AirportsViewModel(Mount, () => SettingsDocument.Load(SettingsDocument.DefaultPath).Get("xplane"));
         About = new AboutViewModel();
+        Addons = new AddonsViewModel(MeshHttp, () => SettingsDocument.Load(SettingsDocument.DefaultPath).Get("xplane"), Path.Join(AppPaths.Root, "addons"));
         Navigation =
         [
             new NavItem("Home", "", Home),
@@ -85,6 +86,7 @@ internal sealed class MainViewModel : ObservableObject
             new NavItem("Packages", "", PackagesPage),
             new NavItem("X-Plane Custom Scenery", "", Scenery),
             new NavItem("Airports", "", Airports),
+            new NavItem("Add-ons", "\uEA86", Addons),
             new NavItem("Log", "", LogPage),
             new NavItem("About", "", About),
         ];
@@ -117,6 +119,8 @@ internal sealed class MainViewModel : ObservableObject
     public SceneryViewModel Scenery { get; }
     /// <summary>Flattens the terrain under an airport, one at a time, and undoes it.</summary>
     public AirportsViewModel Airports { get; }
+    /// <summary>FlySimDev's plugins and liveries, to install into X-Plane.</summary>
+    public AddonsViewModel Addons { get; }
     public LogViewModel LogPage { get; }
     public AboutViewModel About { get; }
     public IReadOnlyList<NavItem> Navigation { get; }

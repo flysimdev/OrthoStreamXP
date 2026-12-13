@@ -38,7 +38,7 @@ From top to bottom:
 
 ![The Home page while OrthoStreamXP runs, before X-Plane has started](images/home-running.png)
 
-The sidebar on the left leads to the other pages: **Settings**, **Cache**, **Packages**, **X-Plane Custom Scenery**, **Log** and **About**. Near its bottom, **Support the project** opens the project's PayPal donation page.
+The sidebar on the left leads to the other pages: **Settings**, **Cache**, **Packages**, **X-Plane Custom Scenery**, **Airports**, **Add-ons**, **Log** and **About**. Near its bottom, **Support the project** opens the project's PayPal donation page.
 
 ### Leaving a package out
 

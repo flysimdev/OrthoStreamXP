@@ -18,11 +18,58 @@ public sealed class ViewsTests
                 app.ThemeMode = ThemeMode.Light;
 #pragma warning restore WPF0001
                 app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/orthostreamxp;component/Gui/Theme.xaml") });
-                foreach (Type view in new[] { typeof(OrthoStreamXP.Gui.HomeView), typeof(OrthoStreamXP.Gui.SettingsView), typeof(OrthoStreamXP.Gui.CacheView), typeof(OrthoStreamXP.Gui.PackagesView), typeof(OrthoStreamXP.Gui.BuildSceneryView), typeof(OrthoStreamXP.Gui.AirportsView), typeof(OrthoStreamXP.Gui.LogView) })
+                foreach (Type view in new[] { typeof(OrthoStreamXP.Gui.HomeView), typeof(OrthoStreamXP.Gui.SettingsView), typeof(OrthoStreamXP.Gui.CacheView), typeof(OrthoStreamXP.Gui.PackagesView), typeof(OrthoStreamXP.Gui.BuildSceneryView), typeof(OrthoStreamXP.Gui.AirportsView), typeof(OrthoStreamXP.Gui.AddonsView), typeof(OrthoStreamXP.Gui.LogView) })
                 {
                     var page = (FrameworkElement)Activator.CreateInstance(view, nonPublic: true)!;
                     page.Measure(new Size(1200, 900));
                     page.Arrange(new Rect(0, 0, 1200, 900));
+                }
+
+                // The Add-ons page: a plugin installed with an update, a livery without its aircraft, one with two copies of it.
+                using (var tree = new TempTree())
+                {
+                    var model = new OrthoStreamXP.Gui.AddonsViewModel(new HttpClient(), () => tree.Root, tree.PathOf("addons"));
+                    var plugin = new OrthoStreamXP.Gui.AddonCard(model, new OrthoStreamXP.Setup.Addon("p", OrthoStreamXP.Setup.AddonKind.Plugin, "Plugin",
+                        "What it does.", "o/p", "Plugin", null, null))
+                    {
+                        Release = new OrthoStreamXP.Setup.AddonRelease("v2", new OrthoStreamXP.Setup.MeshAsset("p.zip", "https://example.test/p.zip", 1000)),
+                        Confirming = true,
+                    };
+                    plugin.SetPlaces([new OrthoStreamXP.Gui.AddonPlace(tree.PathOf("plugins"), new OrthoStreamXP.Setup.InstalledAddon("v1"))]);
+                    var livery = new OrthoStreamXP.Gui.AddonCard(model, new OrthoStreamXP.Setup.Addon("l", OrthoStreamXP.Setup.AddonKind.Livery, "Livery",
+                        "", "o/l", "Livery", "Laminar Research/Cessna 172 SP", null));
+                    livery.SetPlaces([]);
+                    var copies = new OrthoStreamXP.Gui.AddonCard(model, new OrthoStreamXP.Setup.Addon("c", OrthoStreamXP.Setup.AddonKind.Livery, "Copies",
+                        "", "o/c", "Copies", "Laminar Research/Cessna 172 SP", null, "Cessna_172SP.acf"));
+                    copies.SetPlaces([new OrthoStreamXP.Gui.AddonPlace(tree.PathOf("Cessna 172 SP"), null),
+                        new OrthoStreamXP.Gui.AddonPlace(tree.PathOf("REP - Cessna 172 SP"), new OrthoStreamXP.Setup.InstalledAddon("v2"))]);
+                    model.Plugins.Add(plugin);
+                    model.Liveries.Add(livery);
+                    model.Liveries.Add(copies);
+                    var page = new OrthoStreamXP.Gui.AddonsView { DataContext = model };
+                    page.Measure(new Size(1000, 900));
+                    page.Arrange(new Rect(0, 0, 1000, 900));
+                    page.UpdateLayout();
+                    Assert.Equal("Update", plugin.InstallLabel);
+                    Assert.Equal("Update available: v1 → v2", plugin.Status);
+                    Assert.Equal("Livery · Cessna 172 SP", livery.KindText);
+                    Assert.Contains("Cessna 172 SP aircraft", livery.Status, StringComparison.Ordinal);
+                    // Opened on the copy that has it; the other copy is a choice away.
+                    Assert.True(copies.HasChoice);
+                    Assert.Equal("REP - Cessna 172 SP · installed v2", copies.Place?.Label);
+                    copies.Place = copies.Places[0];
+                    Assert.False(copies.IsInstalled);
+                    Assert.Equal("Cessna 172 SP · not installed", copies.Place?.Label);
+
+                    // The tabs: each kind alone, without its heading; a kind the catalog lacks says so.
+                    Assert.True(model.ShowPluginsHeading && model.ShowLiveriesHeading);
+                    model.Tab = 2;
+                    page.UpdateLayout();
+                    Assert.False(model.ShowPlugins);
+                    Assert.True(model.ShowLiveries && !model.ShowLiveriesHeading);
+                    model.Plugins.Clear();
+                    model.Tab = 1;
+                    Assert.Equal("No plugins yet.", model.EmptyTabText);
                 }
 
                 // The Build Scenery page with its model: its map drawn with picked and built tiles, in light and dark.
