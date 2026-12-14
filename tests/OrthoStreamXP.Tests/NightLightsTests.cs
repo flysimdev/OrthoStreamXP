@@ -412,6 +412,21 @@ public sealed class NightLightsTests : IDisposable
         return buffer;
     }
 
+    /// <summary>
+    /// X-Plane's read as it loads a tile, after the header chunk: from its 64 KB chunk that holds the start of the 512 px
+    /// level, so the last bytes of the level before come with it (seen in its reads of 8192 px textures). Those read
+    /// black; the levels from 512 px are <paramref name="far"/>'s.
+    /// </summary>
+    private static void AssertLoadRead(byte[] far, NightTexture texture, ReadCursor cursor)
+    {
+        int level = 0;
+        while (texture.Layout.SizeOf(level) > MipWarmer.LoadReadPx) level++;
+        int start = (int)texture.Layout.Offset(level), chunk = start / 65536 * 65536;
+        Assert.True(chunk < start, "the chunk starts in the level before");
+        byte[] read = Read(texture, cursor, chunk, far.Length - chunk);
+        Assert.Equal(far[start..], read[(start - chunk)..]);
+    }
+
     /// <summary>The whole night texture of the photos' size, painted at <paramref name="paintSide"/>.</summary>
     private byte[] WholeNightTexture(TextureName name, int paintSide)
     {
@@ -431,15 +446,14 @@ public sealed class NightLightsTests : IDisposable
         byte[] far = WholeNightTexture(Nice, 1024), near = WholeNightTexture(Nice, 2048);
         string file = _tree.PathOf($"cache/night/{Nice.Stem}.lit6");
 
-        // As X-Plane loads a far tile: the header chunk, then the levels from 256 px (the photo's 256 px level with them).
+        // As X-Plane loads a far tile: the header chunk, then the levels from 512 px, with the photo's.
         var cursor = new ReadCursor();
-        int level4 = (int)layout.Offset(4);
         Assert.Equal(far[..65536], Read(texture, cursor, 0, 65536));
-        Assert.Equal(far[level4..], Read(texture, cursor, level4, far.Length - level4));
+        AssertLoadRead(far, texture, cursor);
         Assert.Equal(1, night.Counts.Painted);
-        // Kept compressed: less than half the 64 KB of level 0 and the 43 KB of the levels from 256 px, though this
+        // Kept compressed: less than half the 64 KB of level 0 and the 171 KB of the levels from 512 px, though this
         // town is lit edge to edge.
-        Assert.True(new FileInfo(file).Length < NightStore.Length(layout, 4) / 2, $"{new FileInfo(file).Length} bytes");
+        Assert.True(new FileInfo(file).Length < NightStore.Length(layout, 3) / 2, $"{new FileInfo(file).Length} bytes");
         // Counted and removed with its area, and never taken for a photo (it is not a .dds).
         Assert.Equal(AreaName.Of(Nice), CacheAreas.AreaOf(Path.GetFileName(file)));
 
@@ -455,6 +469,34 @@ public sealed class NightLightsTests : IDisposable
         NightTextures next = Textures(OverlayWithTown());
         Assert.Equal(near, Read(next.Open(NightPath(Nice))!.Value.Night!, new ReadCursor(), 0, near.Length));
         Assert.Equal(0, next.Counts.Painted);
+    }
+
+    [Fact]
+    public void Night_textures_of_a_tile_ahead_are_painted_before_XPlane_loads_it_and_its_load_paints_nothing()
+    {
+        NightTextures night = Textures(OverlayWithTown());
+        TextureName sea = TextureName.At(43.05, 7.95, "BI", 16); // off the coast: no lights in this test's overlay
+
+        Assert.Equal(2, night.PaintAhead([Nice, sea], stop: () => false));
+        Assert.Equal((1, 1), (night.Counts.Painted, night.Counts.Dark));
+        Assert.Equal(0, night.PaintAhead([Nice, sea], stop: () => false)); // kept, or known to be dark
+
+        // X-Plane loads the tile: the header chunk and the levels from 512 px, as painted ahead, with no painting now.
+        NightTexture texture = night.Open(NightPath(Nice))!.Value.Night!;
+        byte[] far = WholeNightTexture(Nice, 1024);
+        var cursor = new ReadCursor();
+        Assert.Equal(far[..65536], Read(texture, cursor, 0, 65536));
+        AssertLoadRead(far, texture, cursor);
+        Assert.Equal(1, night.Counts.Painted);
+    }
+
+    [Fact]
+    public void Painting_ahead_stops_when_asked()
+    {
+        NightTextures night = Textures(OverlayWithTown());
+
+        Assert.Equal(0, night.PaintAhead([Nice], stop: () => true));
+        Assert.Equal(0, night.Counts.Painted);
     }
 
     [Fact]

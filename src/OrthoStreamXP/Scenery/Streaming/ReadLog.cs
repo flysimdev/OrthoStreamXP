@@ -25,14 +25,15 @@ internal sealed record BuildRecord(string Package, VirtualPath Path, int FromMip
 /// <summary>
 /// The logs for calibrating the paging model: every open and read X-Plane makes through the mount
 /// (reads-*.csv), the camera position with the session's downloads so far (camera-*.csv) and every streamed build
-/// with what it downloaded (builds-*.csv), with the same clock, one set of files per session in the log folder; the
+/// with what it downloaded (builds-*.csv), with the same clock; the camera file also has a row of the CPU in use every
+/// few seconds (<see cref="Cpu"/>), its position columns empty, one set of files per session in the log folder; the
 /// last 10 sessions are kept. Lines are written in the background.
 /// </summary>
 internal sealed class ReadLog : IDisposable
 {
     private const int KeepSessions = 10;
     private const string ReadsHeader = "time_s,package,event,path,offset,length,first_mip,last_mip,band,served,wait_ms,distance_m,size_m,full_px,wanted_mip";
-    private const string CameraHeader = "time_s,lat,lon,height_agl_m,elevation_m,ground_speed_kt,track_deg,tiles_downloaded,bytes_downloaded";
+    private const string CameraHeader = "time_s,lat,lon,height_agl_m,elevation_m,ground_speed_kt,track_deg,tiles_downloaded,bytes_downloaded,windows_cpu_pct,orthostreamxp_cpu_pct";
     private const string BuildsHeader = "time_s,package,path,from_mip,size_px,zoom,reason,distance_m,size_m,tiles_downloaded,bytes_downloaded,tiles_reused,seconds,outcome";
 
     private enum Target { Reads, Camera, Builds }
@@ -97,7 +98,16 @@ internal sealed class ReadLog : IDisposable
     /// <param name="bytesDownloaded">Their bytes.</param>
     public void Camera(CameraReport c, long? tilesDownloaded = null, long? bytesDownloaded = null) =>
         Add(Target.Camera, string.Create(CultureInfo.InvariantCulture,
-            $"{Time},{c.Lat:F6},{c.Lon:F6},{c.HeightAglM:F1},{(c.ElevationM is { } e ? e.ToString("F1", CultureInfo.InvariantCulture) : "")},{(c.Motion is { } m ? (m.SpeedMps * 1.943844).ToString("F0", CultureInfo.InvariantCulture) : "")},{(c.Motion is { } t ? t.TrackDeg.ToString("F0", CultureInfo.InvariantCulture) : "")},{tilesDownloaded},{bytesDownloaded}"));
+            $"{Time},{c.Lat:F6},{c.Lon:F6},{c.HeightAglM:F1},{(c.ElevationM is { } e ? e.ToString("F1", CultureInfo.InvariantCulture) : "")},{(c.Motion is { } m ? (m.SpeedMps * 1.943844).ToString("F0", CultureInfo.InvariantCulture) : "")},{(c.Motion is { } t ? t.TrackDeg.ToString("F0", CultureInfo.InvariantCulture) : "")},{tilesDownloaded},{bytesDownloaded},,"));
+
+    /// <summary>
+    /// A camera-file row of the share of every processor (0 to 1) all of Windows and OrthoStreamXP used since the
+    /// previous one, its position columns empty: whose load a busy spell is, next to the camera and the builds.
+    /// </summary>
+    public void Cpu(double? windows, double? process) =>
+        Add(Target.Camera, $"{Time},,,,,,,,,{Percent(windows)},{Percent(process)}");
+
+    private static string Percent(double? share) => share is { } s ? (s * 100).ToString("F1", CultureInfo.InvariantCulture) : "";
 
     public void Build(BuildRecord b) =>
         Add(Target.Builds, string.Create(CultureInfo.InvariantCulture,

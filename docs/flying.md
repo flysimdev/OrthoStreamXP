@@ -54,6 +54,7 @@ To switch any of X-Plane's scenery on or off, or to change its order, use the [X
 ## During the flight
 
 - **Load your flight as usual.** OrthoStreamXP builds the textures X-Plane asks for, and follows your aircraft to build the scenery ahead of it.
+- **The next area is ready before you get there.** A few minutes before X-Plane loads the next area along your route, OrthoStreamXP gets its distant view ready, and its night lights if they are on. When X-Plane loads the area, the real pictures are already there instead of flat colour in the distance.
 - **A new area takes a few minutes the first time.** Until its pictures arrive, X-Plane briefly shows a blurrier version of the ground. The next time you fly there, the area comes straight from the cache.
 - **Sharper presets take longer.** The quality cards in Settings show roughly how long a new area takes to load.
 - **Stopping.** When you finish flying, quit X-Plane first, then click **Stop** in OrthoStreamXP. OrthoStreamXP finishes the textures it is building and removes the photo scenery from X-Plane. If you close the window while OrthoStreamXP runs, it asks first, because X-Plane would lose the photo scenery.

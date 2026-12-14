@@ -30,8 +30,12 @@ internal sealed class NightTextures(string cache, Func<int, int> photoSide, Nigh
     private static readonly string[] OldExtensions = [".lit1", ".lit2", ".lit3", ".lit4", ".lit5"];
     /// <summary>A ZL16 texture painted this wide is about 6.5 m a pixel in Europe: lamps 28-45 m apart stay apart.</summary>
     private const int Reference16 = 1024;
-    /// <summary>The level side X-Plane reads of most night textures, from far: the first painting keeps that much.</summary>
-    private const int FarSide = 256;
+    /// <summary>
+    /// The level side X-Plane reads when it loads a tile, as of the photos (<see cref="MipWarmer.LoadReadPx"/>): the first
+    /// painting keeps that much, or the load would paint each night texture again (it reads from the end of the level
+    /// before, so a finer level than the one kept). Painted at the reference side either way: only more is kept.
+    /// </summary>
+    private const int FarSide = MipWarmer.LoadReadPx;
 
     private readonly ConcurrentDictionary<string, NightTexture> _textures = new(StringComparer.OrdinalIgnoreCase);
     private long _painted, _dark, _paintTicks, _keptBytes;
@@ -48,7 +52,7 @@ internal sealed class NightTextures(string cache, Func<int, int> photoSide, Nigh
     /// <summary>The side a level of <paramref name="levelSide"/> pixels is painted at: the reference side to twice it.</summary>
     public static int PaintSide(int zoom, int levelSide) => Math.Clamp(levelSide, ReferenceSide(zoom), 2 * ReferenceSide(zoom));
 
-    /// <summary>The level of a night texture X-Plane reads from far away (<see cref="FarSide"/>).</summary>
+    /// <summary>The level of a night texture X-Plane reads when it loads the tile (<see cref="FarSide"/>).</summary>
     public static int FarLevel(DdsLayout layout)
     {
         int level = 0;
@@ -90,10 +94,29 @@ internal sealed class NightTextures(string cache, Func<int, int> photoSide, Nigh
     {
         if (path.Parts.Length != 2 || !path.IsUnder(Folder) || !path.Name.EndsWith(Suffix, StringComparison.OrdinalIgnoreCase)
             || !TextureName.TryParseStem(path.Name[..^Suffix.Length], out TextureName name)) return null;
-        NightTexture texture = _textures.GetOrAdd(name.Stem,
-            _ => new NightTexture(this, name, photoSide(name.Zoom), Path.Join(cache, "night", name.Stem + CacheExtension)));
-        return new OverlayEntry(null, null, Night: texture);
+        return new OverlayEntry(null, null, Night: For(name));
     }
+
+    /// <summary>
+    /// Paints, one after another, the levels X-Plane reads far away of the night textures of photo tiles it has yet to
+    /// load (<see cref="UpcomingScenery"/>), so that loading the scenery tile finds them kept instead of painting them
+    /// all at once; those kept already, or known to have no light, are passed over. Stops early when
+    /// <paramref name="stop"/> says so. Returns how many it painted (dark places included).
+    /// </summary>
+    public int PaintAhead(IEnumerable<TextureName> names, Func<bool> stop)
+    {
+        int painted = 0;
+        foreach (TextureName name in names)
+        {
+            if (stop()) break;
+            if (For(name).PaintFar()) painted++;
+        }
+        return painted;
+    }
+
+    /// <summary>The night texture of a photo tile, the same one for every read of it this session.</summary>
+    private NightTexture For(TextureName name) =>
+        _textures.GetOrAdd(name.Stem, _ => new NightTexture(this, name, photoSide(name.Zoom), Path.Join(cache, "night", name.Stem + CacheExtension)));
 
     /// <summary>
     /// Paints <paramref name="texture"/> and keeps it from level <paramref name="from"/>: true when kept, false when it
