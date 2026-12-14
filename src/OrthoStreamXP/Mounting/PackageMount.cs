@@ -29,7 +29,7 @@ internal sealed class PackageMount : IDisposable
             // The flight-path prefetch goes through the warmer too, so detailed builds stay limited.
             Warmer = Catalog is null ? null : new MipWarmer(Catalog, streamer, view, textureOptions.DdsBuildWorkers, warmLoadedScenery: loadAhead);
             // The scenery tiles on the way get the level X-Plane reads when it loads them, before it does.
-            Upcoming = Warmer is null || !loadAhead || !trackAircraft ? null : new UpcomingScenery(roots.Source, view, loads, Warmer);
+            Upcoming = Warmer is null || !loadAhead || !trackAircraft ? null : new UpcomingScenery(roots.Source, view, loads, Warmer, night);
         }
         else
         {

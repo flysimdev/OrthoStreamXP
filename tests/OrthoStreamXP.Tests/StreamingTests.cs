@@ -800,6 +800,24 @@ public sealed class StreamingTests : IDisposable
     }
 
     [Fact]
+    public void A_tile_ahead_gives_the_land_photo_tiles_for_their_night_textures_not_the_water_overlays()
+    {
+        Setup s = Streaming();
+        using var warmer = new MipWarmer(new TextureCatalog(), s.Streamer, s.View, heavy: 2);
+        var tile = new SceneryTile(47, 11);
+        string dsf = Path.Join(s.Roots.Source, tile.DsfPath);
+        Directory.CreateDirectory(Path.GetDirectoryName(dsf)!);
+        // 21904_35840 is a land tile and has a water overlay; 21904_35856 is only an overlay (no night texture).
+        File.WriteAllBytes(dsf, UpcomingSceneryTests.Dsf("terrain_Water", "terrain/21904_35824_BI16.ter", "terrain/21904_35840_BI16.ter",
+            "terrain/21904_35840_BI16_water_overlay.ter", "terrain/21904_35856_BI16_sea_overlay.ter"));
+        using var upcoming = new UpcomingScenery(s.Roots.Source, s.View, new SceneryLoads(s.View), warmer);
+        var nights = new List<TextureName>();
+
+        Assert.Equal(3, upcoming.Ready(tile, nights));
+        Assert.Equal(["21904_35824_BI16", "21904_35840_BI16"], nights.Select(n => n.Stem));
+    }
+
+    [Fact]
     public async Task A_tile_ahead_has_its_textures_fetched_at_the_level_XPlane_reads_at_load_before_it_loads_them()
     {
         Setup s = Streaming();
@@ -819,6 +837,37 @@ public sealed class StreamingTests : IDisposable
         StreamedTexture[] textures = [s.Streamer.Get(Texture())!, s.Streamer.Get(Texture("21904_35840_BI16"))!];
         await Until(() => textures.All(t => s.Streamer.RealFrom(t) <= MipWarmer.LoadMip(t)));
         Assert.Equal(Enumerable.Repeat(13, 8), Zooms(s.Server)); // their 512 px level: four zoom 13 tiles each
+    }
+
+    [Fact]
+    public async Task A_tile_ahead_is_built_a_few_textures_at_a_time_but_what_XPlane_loads_meanwhile_is_not_held()
+    {
+        var downloads = new TaskCompletionSource();
+        Setup s = Streaming(hold: _ => downloads.Task);
+        var catalog = new TextureCatalog();
+        using var warmer = new MipWarmer(catalog, s.Streamer, s.View, heavy: 2, upcoming: 1);
+        var tile = new SceneryTile(47, 11);
+        string dsf = Path.Join(s.Roots.Source, tile.DsfPath);
+        Directory.CreateDirectory(Path.GetDirectoryName(dsf)!);
+        File.WriteAllBytes(dsf, UpcomingSceneryTests.Dsf("terrain_Water", "terrain/21904_35824_BI16.ter", "terrain/21904_35840_BI16.ter",
+            "terrain/21904_35856_BI16.ter"));
+        using var upcoming = new UpcomingScenery(s.Roots.Source, s.View, new SceneryLoads(s.View), warmer);
+        Assert.Equal(3, upcoming.Ready(tile));
+
+        warmer.StartWhatFits();
+        Assert.Equal(1, warmer.Queued); // one at a time, the others wait
+        warmer.StartWhatFits();
+        Assert.Equal(1, warmer.Queued);
+
+        // X-Plane loads the tile before they are done: its textures are queued as loaded scenery, not held.
+        catalog.AddTerrain(VirtualPath.Of("terrain", "21904_35840_BI16.ter"));
+        catalog.AddTerrain(VirtualPath.Of("terrain", "21904_35856_BI16.ter"));
+        warmer.StartWhatFits();
+        Assert.Equal(3, warmer.Queued);
+
+        downloads.SetResult();
+        StreamedTexture[] textures = [.. new[] { "21904_35824_BI16", "21904_35840_BI16", "21904_35856_BI16" }.Select(n => s.Streamer.Get(Texture(n))!)];
+        await Until(() => textures.All(t => s.Streamer.RealFrom(t) <= MipWarmer.LoadMip(t)));
     }
 
     [Fact]
@@ -1270,6 +1319,8 @@ public sealed class StreamingPartsTests : IDisposable
             log.Read(new ReadRecord("My, package", VirtualPath.Of("textures", "a.dds"), 128, 4096, 0, 0, "near", "real", 12, 2500, 6000, 4096));
             log.Camera(new CameraReport(51.1, 16.9, 300, 420, new Motion(60, 90), false, DateTime.UtcNow), 1200, 25_000_000);
             log.Camera(new CameraReport(51.1, 16.9, 300, 420, null, false, DateTime.UtcNow)); // no tile source: no download totals
+            log.Cpu(0.853, 0.29);
+            log.Cpu(null, 0.05); // Windows did not say
             (reads, camera) = (log.ReadsPath, log.CameraPath);
         }
         string[] lines = File.ReadAllLines(reads);
@@ -1277,8 +1328,12 @@ public sealed class StreamingPartsTests : IDisposable
         Assert.EndsWith(",\"My, package\",read,textures/a.dds,128,4096,0,0,near,real,12,2500,6000,4096,", lines[2], StringComparison.Ordinal);
         Assert.Contains(",\"My, package\",open,textures/a.dds,", lines[1], StringComparison.Ordinal);
         string[] cameraLines = File.ReadAllLines(camera);
-        Assert.EndsWith(",51.100000,16.900000,300.0,420.0,117,90,1200,25000000", cameraLines[1], StringComparison.Ordinal);
-        Assert.EndsWith(",51.100000,16.900000,300.0,420.0,,,,", cameraLines[2], StringComparison.Ordinal);
+        Assert.EndsWith(",windows_cpu_pct,orthostreamxp_cpu_pct", cameraLines[0], StringComparison.Ordinal);
+        Assert.EndsWith(",51.100000,16.900000,300.0,420.0,117,90,1200,25000000,,", cameraLines[1], StringComparison.Ordinal);
+        Assert.EndsWith(",51.100000,16.900000,300.0,420.0,,,,,,", cameraLines[2], StringComparison.Ordinal);
+        Assert.EndsWith(",,,,,,,,,85.3,29.0", cameraLines[3], StringComparison.Ordinal);
+        Assert.EndsWith(",,,,,,,,,,5.0", cameraLines[4], StringComparison.Ordinal);
+        Assert.All(cameraLines, line => Assert.Equal(10, line.Count(c => c == ','))); // every row has every column
     }
 
     [Fact]

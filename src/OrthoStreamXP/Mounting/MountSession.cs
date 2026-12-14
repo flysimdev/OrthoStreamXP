@@ -506,7 +506,8 @@ internal sealed class MountSession : IDisposable
         while (true)
         {
             await Task.Delay(FlightRecorder.Interval, stop).ConfigureAwait(false);
-            _cpu.Sample();
+            CpuSample cpu = _cpu.Sample();
+            _readLog?.Cpu(cpu.Windows, cpu.Process);
             bool inFlight = _listener?.Latest is { } aircraft && DateTime.UtcNow - aircraft.ReceivedUtc < TimeSpan.FromSeconds(10);
             GateLimit limit = _mounts.Select(m => m.Streamer?.BuildLimit ?? GateLimit.None).FirstOrDefault(l => l != GateLimit.None);
             _recorder.Add(inFlight, _tiles?.QueuedDownloads > 0, limit, SystemMemory.Now(), Environment.WorkingSet);
