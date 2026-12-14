@@ -47,6 +47,12 @@ internal sealed class MipWarmer : IDisposable
     /// .ter, some 0.3-6 s for each of 400 textures per scenery tile.
     /// </summary>
     internal const int LoadReadPx = 512;
+    /// <summary>
+    /// Builds at once for scenery X-Plane has yet to load (<see cref="PrepareUpcoming"/>), within their kind's places:
+    /// prepared minutes ahead, a 1x1 degree tile's thousand textures need not all come at once. At 64 at a time a tile
+    /// took 10 s of the processor's busiest seconds in the 14 Dec test; at 8 it takes about a minute.
+    /// </summary>
+    internal const int UpcomingInFlight = 8;
 
     /// <summary>The places a load-ahead build takes, each kind with its own limit.</summary>
     internal enum BuildKind { Base, Small, Heavy }
@@ -63,7 +69,7 @@ internal sealed class MipWarmer : IDisposable
     private readonly TextureCatalog _catalog;
     private readonly TextureStreamer _streamer;
     private readonly ViewTracker _view;
-    private readonly int _heavyLimit;
+    private readonly int _heavyLimit, _upcomingLimit;
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Request> _waiting = [];
     private readonly SemaphoreSlim _wake = new(0);
@@ -72,14 +78,17 @@ internal sealed class MipWarmer : IDisposable
     private Task? _loop;
     /// <summary>Builds running, by <see cref="BuildKind"/>.</summary>
     private readonly int[] _running = new int[3];
-    private int _queued, _alreadyHad, _upcoming;
+    private int _queued, _alreadyHad, _upcoming, _upcomingRunning;
     private (int Known, int Waiting, int Queued, int AlreadyHad) _reported;
     private TimeSpan _reportedAt;
 
     /// <param name="heavy">Builds of more than <see cref="SmallTiles"/> tiles at once.</param>
     /// <param name="warmLoadedScenery">Load-ahead: warm every texture X-Plane loads; off, only the flight-path prefetch comes here.</param>
-    public MipWarmer(TextureCatalog catalog, TextureStreamer streamer, ViewTracker view, int heavy, bool warmLoadedScenery = true)
+    /// <param name="upcoming">Builds at once for scenery X-Plane has yet to load.</param>
+    public MipWarmer(TextureCatalog catalog, TextureStreamer streamer, ViewTracker view, int heavy, bool warmLoadedScenery = true,
+        int upcoming = UpcomingInFlight)
     {
+        _upcomingLimit = Math.Max(1, upcoming);
         _catalog = catalog;
         _streamer = streamer;
         _view = view;
@@ -100,7 +109,8 @@ internal sealed class MipWarmer : IDisposable
         _loop = Task.Run(RunAsync);
         if (WarmsLoadedScenery)
             Log.Info($"Load-ahead on: each texture of the scenery X-Plane loads is fetched to the level it will need " +
-                     $"({_heavyLimit} detailed textures, {SmallInFlight} of a few tiles and {BaseInFlight} base tiles at a time)");
+                     $"({_heavyLimit} detailed textures, {SmallInFlight} of a few tiles and {BaseInFlight} base tiles at a time; " +
+                     $"{_upcomingLimit} of them for scenery X-Plane has yet to load)");
     }
 
     private void OnEntryAdded(TextureCatalog.Entry entry) => Add(new Request(entry.Texture));
@@ -146,9 +156,15 @@ internal sealed class MipWarmer : IDisposable
         return mip;
     }
 
+    /// <summary>
+    /// Queues a texture X-Plane has loaded, unless it waits already; it takes the place of a waiting request for scenery
+    /// X-Plane had yet to load, which no longer waits behind the others prepared ahead.
+    /// </summary>
     private void Add(Request request)
     {
-        lock (_gate) _waiting.TryAdd(request.Texture.Key, request);
+        lock (_gate)
+            if (!_waiting.TryGetValue(request.Texture.Key, out Request waiting) || waiting.Upcoming)
+                _waiting[request.Texture.Key] = request;
         Wake();
     }
 
@@ -228,7 +244,7 @@ internal sealed class MipWarmer : IDisposable
                 continue;
             }
             BuildKind kind = KindOf(t.Texture, t.Mip);
-            if (Full(kind)) continue;
+            if (Full(kind) || (request.Upcoming && Volatile.Read(ref _upcomingRunning) >= _upcomingLimit)) continue;
             if (_streamer.RealFrom(t.Texture) <= t.Mip)
             {
                 Remove(request);
@@ -245,9 +261,12 @@ internal sealed class MipWarmer : IDisposable
             if (request.Upcoming) Interlocked.Increment(ref _upcoming);
             if (build.IsCompleted) continue;
             Interlocked.Increment(ref _running[(int)kind]);
+            bool upcoming = request.Upcoming;
+            if (upcoming) Interlocked.Increment(ref _upcomingRunning);
             build.ContinueWith(_ =>
             {
                 Interlocked.Decrement(ref _running[(int)kind]);
+                if (upcoming) Interlocked.Decrement(ref _upcomingRunning);
                 Wake();
             }, TaskScheduler.Default);
         }

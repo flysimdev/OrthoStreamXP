@@ -59,26 +59,32 @@ internal sealed class NightTexture
     }
 
     /// <summary>
-    /// Makes sure level <paramref name="mip"/> and the smaller ones are kept. <paramref name="firstLook"/>: only if
-    /// nothing is kept yet, and then from the level X-Plane reads far away.
+    /// Paints what X-Plane's header chunk would when it loads the tile (the levels it reads far away), unless anything
+    /// is kept already or the place has no light: for a tile X-Plane has yet to load. True when it painted now.
     /// </summary>
-    private void Ensure(int mip, bool firstLook = false)
+    public bool PaintFar() => Ensure(Layout.Levels - 1, firstLook: true);
+
+    /// <summary>
+    /// Makes sure level <paramref name="mip"/> and the smaller ones are kept. <paramref name="firstLook"/>: only if
+    /// nothing is kept yet, and then from the level X-Plane reads far away. True when it painted now.
+    /// </summary>
+    private bool Ensure(int mip, bool firstLook = false)
     {
         lock (_gate)
         {
             if (_from < 0) _from = Probe();
-            if (_dark || (firstLook ? _from < Layout.Levels : _from <= NightStore.Normalize(Layout, mip))) return;
+            if (_dark || (firstLook ? _from < Layout.Levels : _from <= NightStore.Normalize(Layout, mip))) return false;
             int from = NightStore.Normalize(Layout, firstLook ? NightTextures.FarLevel(Layout) : mip);
             switch (_owner.Paint(this, from))
             {
                 case true:
                     _from = from;
-                    break;
+                    return true;
                 case false:
                     _dark = true; // no light here at all: black, and nothing kept
-                    break;
+                    return true;
                 case null:
-                    break; // could not be kept: black for this read, painted again at the next
+                    return false; // could not be kept: black for this read, painted again at the next
             }
         }
     }

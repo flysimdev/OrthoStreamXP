@@ -15,6 +15,9 @@ internal static partial class SystemCpu
     public static (long Idle, long Total)? Now() => GetSystemTimes(out long idle, out long kernel, out long user) ? (idle, kernel + user) : null;
 }
 
+/// <summary>One sample of <see cref="CpuMeter"/>: the share of every processor (0 to 1) this process and all of Windows used, each null if not measured.</summary>
+internal readonly record struct CpuSample(double? Process, double? Windows);
+
 /// <summary>
 /// The CPU this process and all of Windows used, sampled every few seconds, and the memory the process holds. A
 /// scenery load lasts about a minute, so the summary gives the busiest sample next to the average: the average of
@@ -42,8 +45,8 @@ internal sealed class CpuMeter
     /// <summary>The share of every processor all of Windows used in the latest sample (0 to 1), null before one.</summary>
     public double? SystemBusy { get; private set; }
 
-    /// <summary>Notes the CPU used since the previous sample.</summary>
-    public void Sample()
+    /// <summary>Notes the CPU used since the previous sample, and returns it.</summary>
+    public CpuSample Sample()
     {
         _process.Refresh();
         TimeSpan cpu = _process.TotalProcessorTime;
@@ -67,6 +70,7 @@ internal sealed class CpuMeter
                 _systemPeak = Math.Max(_systemPeak, w);
                 SystemBusy = w;
             }
+            return new CpuSample(process, windows);
         }
     }
 
