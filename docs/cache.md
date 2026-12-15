@@ -29,7 +29,7 @@ Areas can be deleted only while OrthoStreamXP is stopped, because X-Plane may be
 
 ## Imagery corrections
 
-Stop streaming and close X-Plane before editing textures. Open **Replace imagery** to select textures on the map. Choose Bing, Esri, or an Esri Wayback release. Use **Live preview** to check the replacement, colour adjustments and blend before selecting **Save replacement**. To use the same source for future downloads across an entire area, select **Use this source for entire selected areas, including future downloads**.
+Stop streaming and close X-Plane before editing textures. Open **Replace imagery** to select textures on the map. Choose Bing, Esri, or an Esri Wayback release. Use **Live preview** to check the replacement, colour adjustments and blend before selecting **Save replacement**. Each selected texture uses the saved source at every level of detail. To use the same source for future downloads across an entire area, select **Use this source for entire selected areas, including future downloads**.
 
 - **Deep imagery correction** searches more Wayback releases for parts of an image covered by clouds or their shadows. On the Cache page it processes selected areas. In **Replace imagery** it processes selected textures. With no selection it checks the cache.
 - **Repair with selected source** tests the Wayback release you picked for cloud and shadow repair.

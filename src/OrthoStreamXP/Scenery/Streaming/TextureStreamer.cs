@@ -457,7 +457,7 @@ internal sealed class TextureStreamer : IDisposable
 
     private bool RequiresProcessedBase(StreamedTexture t) =>
         _builder.CanRepair(t.Name, t.Layout.SizeOf(t.BaseMip)) || _builder.Replacements?.ChoiceFor(t.Name) is { Source: not "auto" }
-        || _builder.Replacements?.OutsideFor(t.Name, t.Layout.SizeOf(t.BaseMip)).Length > 0
+        || _builder.Replacements?.OutsideFor(t.Name).Length > 0
         || _builder.Replacements?.CloudDonorFor(t.Name, t.Layout.SizeOf(t.BaseMip)) is not null
         || _builder.ManualImagery?.Find(t.Name, t.Layout.SizeOf(t.BaseMip)) is not null;
 

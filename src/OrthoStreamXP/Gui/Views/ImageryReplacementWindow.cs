@@ -257,7 +257,7 @@ internal sealed class ImageryReplacementWindow : Window
 
         ImageryChoice? SavedChoice(CachedImageryTexture texture)
         {
-            var choice = _rules.ChoiceFor(texture.Name, texture.Size) ?? _rules.CloudDonorFor(texture.Name, texture.Size);
+            var choice = _rules.ChoiceFor(texture.Name) ?? _rules.CloudDonorFor(texture.Name, texture.Size);
             return choice is null ? null : choice with { Revision = null, MaximumSize = null };
         }
 
@@ -521,8 +521,8 @@ internal sealed class ImageryReplacementWindow : Window
                 var rules = _previewRules.Value.Rules;
                 var selected = Names();
                 var neighbors = _map.VisibleTextures(null, texture => _edits.Find(texture.Name, texture.Size) is null
-                    && (rules.OutsideFor(texture.Name, texture.Size, preview: true).Any(band => selected.Contains(band.Origin))
-                        || _rules.OutsideFor(texture.Name, texture.Size).Any(band => selected.Contains(band.Origin))));
+                    && (rules.OutsideFor(texture.Name, preview: true).Any(band => selected.Contains(band.Origin))
+                        || _rules.OutsideFor(texture.Name).Any(band => selected.Contains(band.Origin))));
                 visible = [.. visible, .. neighbors];
             }
             if (visible.Length == 0) return (null, [], null, null);
@@ -533,19 +533,8 @@ internal sealed class ImageryReplacementWindow : Window
 
     }
 
-    private ImageryReplacements PreviewRules(ImageryChoice choice, IReadOnlySet<AreaName>? areas)
-    {
-        if (areas is not null) return _rules.WithChoice([], choice, areas);
-        return ApplyTextureChoices(_rules, _map.Selected, choice);
-    }
-
-    private static ImageryReplacements ApplyTextureChoices(ImageryReplacements rules,
-        IReadOnlyList<CachedImageryTexture> textures, ImageryChoice choice)
-    {
-        foreach (var group in textures.GroupBy(texture => texture.FirstMip == 0 ? (int?)null : texture.Size))
-            rules = rules.WithChoice(group.Select(texture => texture.Name), choice with { MaximumSize = group.Key });
-        return rules;
-    }
+    private ImageryReplacements PreviewRules(ImageryChoice choice, IReadOnlySet<AreaName>? areas) =>
+        areas is null ? _rules.WithChoice(Names(), choice) : _rules.WithChoice([], choice, areas);
 
     private HashSet<TextureName> Names() => _map.Selected.Select(texture => texture.Name).ToHashSet();
 
@@ -562,7 +551,7 @@ internal sealed class ImageryReplacementWindow : Window
         }
         var donor = new ImageryChoice("wayback", release.Id, 0);
         var eligible = pictures.Where(texture =>
-            !ImageryReplacements.SameImagery(_rules.ChoiceFor(texture.Name, texture.Size), donor)).ToArray();
+            !ImageryReplacements.SameImagery(_rules.ChoiceFor(texture.Name), donor)).ToArray();
         int sameSource = pictures.Length - eligible.Length;
         if (eligible.Length == 0)
         {
@@ -591,7 +580,6 @@ internal sealed class ImageryReplacementWindow : Window
 
     private async Task ChangeSourceAsync(ImageryChoice? choice)
     {
-        var pictures = _map.Selected;
         var names = Names();
         bool whole = _wholeAreas.IsChecked == true;
         IReadOnlySet<AreaName> areas = whole
@@ -608,19 +596,17 @@ internal sealed class ImageryReplacementWindow : Window
             var neighbors = new HashSet<TextureName>();
             await Task.Run(() =>
             {
-                var next = whole || choice is null
-                    ? _rules.WithChoice(names, choice, whole ? areas : null)
-                    : ApplyTextureChoices(_rules, pictures, choice);
+                var next = _rules.WithChoice(names, choice, whole ? areas : null);
                 foreach (var texture in _textures)
                 {
                     if (names.Contains(texture.Name) || whole && areas.Contains(AreaName.Of(texture.Name))
                         || _edits.Find(texture.Name, texture.Size) is not null) continue;
-                    var previous = _rules.OutsideFor(texture.Name, texture.Size);
-                    var updated = next.OutsideFor(texture.Name, texture.Size);
+                    var previous = _rules.OutsideFor(texture.Name);
+                    var updated = next.OutsideFor(texture.Name);
                     if (!previous.SequenceEqual(updated) ||
-                        previous.Any(band => _rules.ReferenceFor(band.Origin, band.Choice, band.Choice.MaximumSize ?? 1)
-                            != next.ReferenceFor(band.Origin, band.Choice, band.Choice.MaximumSize ?? 1)) ||
-                        _rules.ChoiceFor(texture.Name, texture.Size) is { Source: not "auto" }
+                        previous.Any(band => _rules.ReferenceFor(band.Origin, band.Choice)
+                            != next.ReferenceFor(band.Origin, band.Choice)) ||
+                        _rules.ChoiceFor(texture.Name) is { Source: not "auto" }
                             && _rules.SignatureFor(texture.Name, "") != next.SignatureFor(texture.Name, ""))
                         neighbors.Add(texture.Name);
                 }

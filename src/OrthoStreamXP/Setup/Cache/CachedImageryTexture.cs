@@ -56,7 +56,7 @@ internal sealed record CachedImageryTexture(string Path, TextureName Name, Textu
         ImageryEdits ReadEdits(CachedImageryTexture texture)
         {
             string marker = texture.Path + ".imagery";
-            bool replaced = rules.ChoiceFor(texture.Name, texture.Size) is { Source: not "auto" };
+            bool replaced = rules.ChoiceFor(texture.Name) is { Source: not "auto" };
             if ((replaced || hasManual) && File.Exists(marker))
             {
                 try

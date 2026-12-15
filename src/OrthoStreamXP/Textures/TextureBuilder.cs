@@ -208,7 +208,7 @@ internal sealed class TextureBuilder(TileSource tiles, int encoderWorkers, Build
         if (ManualImagery?.Find(name, size) is not null || Replacements is null || ReplacementBuilder is null) return picture;
         try
         {
-            var bands = Replacements.OutsideFor(name, size);
+            var bands = Replacements.OutsideFor(name);
             if (bands.Length == 0) return picture;
             if (CanRepair(name, size)) zoom = Math.Max(zoom, name.Zoom - 6);
             await foreach (var transition in PrepareOutsideAsync(name, zoom, picture.Size, size, bands, ticket, stats))
@@ -232,7 +232,7 @@ internal sealed class TextureBuilder(TileSource tiles, int encoderWorkers, Build
                 throw new InvalidDataException($"Invalid manual imagery for {name.Stem}.");
             return (ResizeTo(image.Rgb, image.Width, size), size, false);
         }
-        ImageryChoice? choice = Replacements?.ChoiceFor(name, ruleSize);
+        ImageryChoice? choice = Replacements?.ChoiceFor(name);
         if (CanRepair(name, ruleSize))
         {
             // Even the smallest output mip needs enough source detail to recognize clouds.
@@ -265,12 +265,12 @@ internal sealed class TextureBuilder(TileSource tiles, int encoderWorkers, Build
         var rules = Replacements!;
         if (entireArea || editing.Contains(name))
         {
-            if (rules.ChoiceFor(name, ruleSize) is not { Source: not "auto" } choice) return null;
+            if (rules.ChoiceFor(name) is not { Source: not "auto" } choice) return null;
             return new(await PrepareReplacementAsync(name, zoom, size, ruleSize, choice, ticket, stats, preview: true).ConfigureAwait(false),
                 [], EditingPicture: true);
         }
         if (ManualImagery?.Find(name, ruleSize) is not null) return null;
-        var bands = rules.OutsideFor(name, ruleSize, preview: true)
+        var bands = rules.OutsideFor(name, preview: true)
             .Where(band => editing.Contains(band.Origin) || band.Choice.TransitionFraction > 0).ToArray();
         var picture = await FetchBasePictureAsync(name, zoom, size, ruleSize, ticket, stats, pool: false).ConfigureAwait(false);
         var transitions = new List<PreparedOutsideTransition>();
@@ -284,8 +284,8 @@ internal sealed class TextureBuilder(TileSource tiles, int encoderWorkers, Build
         OutsideTransition[] bands, FetchTicket ticket, TileStats stats, IReadOnlySet<TextureName>? editing = null)
     {
         foreach (var group in bands.GroupBy(band => (
-            Choice: band.Choice with { MaximumSize = null, Revision = null },
-            Reference: Replacements!.ReferenceFor(band.Origin, band.Choice, band.Choice.MaximumSize ?? 1),
+            Choice: band.Choice with { Revision = null },
+            Reference: Replacements!.ReferenceFor(band.Origin, band.Choice),
             Editing: editing?.Contains(band.Origin) == true)))
         {
             var (choice, reference, isEditing) = group.Key;
@@ -303,7 +303,7 @@ internal sealed class TextureBuilder(TileSource tiles, int encoderWorkers, Build
         TextureBuilder alternate = ReplacementBuilder!(choice);
         using IDisposable scope = alternate.Source.BeginBuild();
         TextureName? reference = choice.Exclusive ? rules.SurroundingReferenceFor(name, choice)
-            : toneReference ?? rules.ReferenceFor(name, choice, choice.BlendOutside ? choice.MaximumSize ?? 1 : ruleSize);
+            : toneReference ?? rules.ReferenceFor(name, choice);
         var match = ImageryMatch.Neutral;
         if (!choice.DisableAutomaticColourCorrection && reference is { } sample)
         {
@@ -327,7 +327,7 @@ internal sealed class TextureBuilder(TileSource tiles, int encoderWorkers, Build
         await RepairCloudsAsync(replacement, replacementSize, name, zoom, ticket, stats, choice.Source, choice.WaybackRelease, ruleSize).ConfigureAwait(false);
         if (choice.Exclusive || choice.BlendOutside)
             return new(replacement, replacementSize, null, null, match, []);
-        var edges = rules.ExposedEdges(name, choice, ruleSize);
+        var edges = rules.ExposedEdges(name, choice);
         byte[]? ordinary = null, protection = null;
         if ((preview || choice.TransitionFraction > 0) && edges.Length > 0)
         {

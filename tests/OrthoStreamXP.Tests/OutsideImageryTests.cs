@@ -110,6 +110,61 @@ public sealed class OutsideImageryTests
     }
 
     [Fact]
+    public async Task Legacy_coarse_only_provider_choice_applies_to_coarse_and_fine_mips()
+    {
+        var texture = new TextureName(21456, 38416, TextureName.CacheCode, 16);
+        var oldChoice = new ImageryChoice("wayback", 14829, 0, MaximumSize: 256, DisableAutomaticColourCorrection: true);
+        var cloudDonor = new ImageryChoice("bing", null, 0, MaximumSize: 256);
+        string cache = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var empty = ImageryReplacements.Load(cache);
+        string folder = Path.GetDirectoryName(empty.RepairRecipePath(texture, 13, 256))!;
+        string savedRules = Path.ChangeExtension(folder, ".json");
+        Directory.CreateDirectory(Path.GetDirectoryName(savedRules)!);
+        File.WriteAllBytes(savedRules, System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
+            new Dictionary<string, ImageryChoice>
+            {
+                ["16/21456/38416"] = oldChoice,
+                ["repair/16/21456/38416"] = cloudDonor,
+            }));
+
+        try
+        {
+            var rules = ImageryReplacements.Load(cache);
+            Assert.Equal(oldChoice with { MaximumSize = null }, rules.ChoiceFor(texture));
+            Assert.Equal(cloudDonor, rules.CloudDonorFor(texture, 256));
+            Assert.Null(rules.CloudDonorFor(texture, 512));
+
+            var baseServer = new TileServer(new SKColor(40, 40, 40));
+            var waybackServer = new TileServer(new SKColor(190, 190, 190));
+            using var baseline = new TileSource([new("esri", "http://base.test/{z}/{x}/{y}")], 4, handler: baseServer);
+            using var wayback = new TileSource([new("wayback", "http://wayback.test/14829/{z}/{x}/{y}")], 4, handler: waybackServer);
+            var alternate = new TextureBuilder(wayback, 1);
+            var builder = new TextureBuilder(baseline, 1)
+            {
+                Replacements = rules.WithCloudDonor([texture], null),
+                AutomaticImageryRepair = false,
+                ReplacementBuilder = choice =>
+                {
+                    Assert.Equal(14829, choice.WaybackRelease);
+                    return alternate;
+                },
+            };
+            DdsLayout layout = DdsLayout.For(512);
+            foreach (var (mip, zoom) in new[] { (1, 13), (0, 14) })
+            {
+                int size = layout.SizeOf(mip);
+                byte[] chain = await builder.BuildChainAsync(texture, layout, mip, zoom, new(FetchPriority.Background), new());
+                byte[] decoded = Dds.DecodeLevel(chain.AsSpan(0, layout.LengthOf(mip)), size, size);
+                Assert.InRange(decoded[0], 175, 205);
+            }
+            Assert.Empty(baseServer.Requests);
+            Assert.Contains(waybackServer.Requests, path => path.StartsWith("/14829/13/", StringComparison.Ordinal));
+            Assert.Contains(waybackServer.Requests, path => path.StartsWith("/14829/14/", StringComparison.Ordinal));
+        }
+        finally { File.Delete(savedRules); }
+    }
+
+    [Fact]
     public async Task Missing_wayback_tile_can_use_its_parent_from_the_same_release()
     {
         var server = new FakeTileServer(status: zoom => zoom == 18 ? System.Net.HttpStatusCode.NotFound : System.Net.HttpStatusCode.OK);
@@ -136,10 +191,10 @@ public sealed class OutsideImageryTests
         var choice = new ImageryChoice("wayback", 3026, .125);
         var rules = ImageryReplacements.Load(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString()))
             .WithChoice([coarse, firstFine, secondFine], choice);
-        var edges = rules.ExposedEdges(coarse, choice, size);
+        var edges = rules.ExposedEdges(coarse, choice);
         Assert.Equal(new TransitionEdge(ImageSide.East, .5, 1),
             Assert.Single(edges, edge => edge.Side == ImageSide.East));
-        var fineEdges = rules.ExposedEdges(firstFine, choice, size);
+        var fineEdges = rules.ExposedEdges(firstFine, choice);
         Assert.DoesNotContain(fineEdges, edge => edge.Side is ImageSide.West or ImageSide.South);
         Assert.NotEqual(rules.SignatureFor(coarse, "esri"), rules.WithChoice([secondFine], null).SignatureFor(coarse, "esri"));
         byte[] replacement = Enumerable.Repeat((byte)180, size * size * 3).ToArray();
@@ -160,14 +215,14 @@ public sealed class OutsideImageryTests
         var rules = ImageryReplacements.Load(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString()))
             .WithChoice([west, east], choice);
 
-        Assert.Empty(rules.OutsideFor(west, 1024));
-        Assert.Empty(rules.OutsideFor(east, 1024));
-        var band = Assert.Single(rules.OutsideFor(detail, 1024));
+        Assert.Empty(rules.OutsideFor(west));
+        Assert.Empty(rules.OutsideFor(east));
+        var band = Assert.Single(rules.OutsideFor(detail));
         Assert.Equal(east, band.Origin);
         Assert.Equal(3026, band.Choice.WaybackRelease);
         Assert.Equal(-2, band.Left);
         Assert.Equal(2, band.Side);
-        Assert.Empty(rules.OutsideFor(coast, 1024));
+        Assert.Empty(rules.OutsideFor(coast));
         Assert.NotNull(rules.SignatureFor(detail, "esri,bing"));
         Assert.Null(rules.WithChoice([east], null).SignatureFor(detail, "esri,bing"));
         Assert.Null(rules.WithChoice([east], choice with { BlendOutside = false }).SignatureFor(detail, "esri,bing"));

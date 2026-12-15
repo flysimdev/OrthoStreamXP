@@ -25,7 +25,7 @@ internal sealed class ImageryReplacements
 {
     private readonly Dictionary<string, ImageryChoice> _choices;
     private readonly string _path;
-    private readonly Dictionary<(TextureName Texture, int Size), TextureName> _references = [];
+    private readonly Dictionary<TextureName, TextureName> _references = [];
     private readonly Dictionary<AreaName, TextureName?> _areaReferences = [];
     private int[] _outsideZooms;
     private int[] _replacementZooms;
@@ -49,7 +49,7 @@ internal sealed class ImageryReplacements
             .Select(parts => int.TryParse(parts[0], out int zoom) ? zoom : 0)
             .Where(zoom => zoom is >= 4 and <= 22).Distinct().Order()];
 
-    public TransitionEdge[] ExposedEdges(TextureName texture, ImageryChoice choice, int size)
+    public TransitionEdge[] ExposedEdges(TextureName texture, ImageryChoice choice)
     {
         int step = Tiles.TextureSpan;
         var zooms = _replacementZooms.Append(texture.Zoom).Distinct().ToArray();
@@ -73,7 +73,7 @@ internal sealed class ImageryReplacements
                     int row = horizontal ? crossTile : tile;
                     int col = ((horizontal ? tile : crossTile) + world) % world;
                     var neighbor = new TextureName(row, col, TextureName.CacheCode, zoom);
-                    if (SameSource(ChoiceFor(neighbor, (int)Math.Ceiling(size / scale)), choice))
+                    if (SameSource(ChoiceFor(neighbor), choice))
                         covered.Add((Math.Max(0, (tile - first) / length), Math.Min(1, (tile + step - first) / length)));
                 }
             }
@@ -88,9 +88,9 @@ internal sealed class ImageryReplacements
         return [.. exposed];
     }
 
-    public OutsideTransition[] OutsideFor(TextureName texture, int size, bool preview = false)
+    public OutsideTransition[] OutsideFor(TextureName texture, bool preview = false)
     {
-        if (_outsideZooms.Length == 0 || ChoiceFor(texture, size) is { BlendOutside: true } or { Exclusive: true })
+        if (_outsideZooms.Length == 0 || ChoiceFor(texture) is { BlendOutside: true } or { Exclusive: true })
             return [];
         int step = Tiles.TextureSpan;
         var result = new List<OutsideTransition>();
@@ -105,7 +105,7 @@ internal sealed class ImageryReplacements
             {
                 var origin = new TextureName(row * step, (col + columns) % columns * step, TextureName.CacheCode, zoom);
                 if (!_choices.TryGetValue(Key(origin), out var choice) || !choice.BlendOutside || choice.Exclusive
-                    || choice.Source == "auto" || !Fits(choice, (int)Math.Ceiling(size / scale))) continue;
+                    || choice.Source == "auto") continue;
                 double left = (col - x) / scale, top = (row - y) / scale, side = 1 / scale;
                 if (left <= 0 && top <= 0 && left + side >= 1 && top + side >= 1) continue;
                 double dx = Math.Max(0, Math.Max(left - 1, -left - side));
@@ -127,17 +127,20 @@ internal sealed class ImageryReplacements
             ? JsonSerializer.Deserialize<Dictionary<string, ImageryChoice>>(File.ReadAllBytes(path))
                 ?? throw new InvalidDataException("Invalid imagery replacement file.")
             : [];
+        // Earlier versions stored a size limit when only a coarse mip was cached.
+        // Keep the selected source and blend for the full texture. Cloud donors have their own scope.
+        foreach (var (key, choice) in choices.Where(entry => entry.Value.MaximumSize is not null
+            && !entry.Key.StartsWith("repair/", StringComparison.Ordinal)).ToArray())
+            choices[key] = choice with { MaximumSize = null };
         return new(path, choices);
     }
 
-    public ImageryChoice? ChoiceFor(TextureName texture) => ChoiceFor(texture, 1);
-
-    public ImageryChoice? ChoiceFor(TextureName texture, int size)
+    public ImageryChoice? ChoiceFor(TextureName texture)
     {
-        if (_choices.TryGetValue(Key(texture), out ImageryChoice? choice) && Fits(choice, size)) return choice;
+        if (_choices.TryGetValue(Key(texture), out ImageryChoice? choice)) return choice;
         ImageryChoice? area = _choices.GetValueOrDefault(AreaKey(AreaName.Of(texture)));
         if (texture.Zoom != 18 || area is { Source: not "auto" }) return area;
-        return _choices.GetValueOrDefault(Key(AreaTexture(texture))) is { } parent && Fits(parent, size) ? parent : area;
+        return _choices.GetValueOrDefault(Key(AreaTexture(texture))) ?? area;
     }
 
     private static bool Fits(ImageryChoice choice, int size) => choice.MaximumSize is null || size <= choice.MaximumSize;
@@ -172,7 +175,7 @@ internal sealed class ImageryReplacements
     }
     public ImageryChoice? CloudDonorFor(TextureName texture, int size) =>
         _choices.GetValueOrDefault("repair/" + Key(texture)) is { } choice && Fits(choice, size)
-            && !SameImagery(ChoiceFor(texture, size), choice) ? choice : null;
+            && !SameImagery(ChoiceFor(texture), choice) ? choice : null;
 
     public void SaveCloudDonor(IEnumerable<TextureName> textures, ImageryChoice? donor)
         => Write(WithCloudDonor(textures, donor)._choices);
@@ -220,14 +223,14 @@ internal sealed class ImageryReplacements
     public static bool SameImagery(ImageryChoice? left, ImageryChoice right) =>
         left is not null && left.Source == right.Source && left.WaybackRelease == right.WaybackRelease;
 
-    public TextureName ReferenceFor(TextureName texture, ImageryChoice choice, int size = 1)
+    public TextureName ReferenceFor(TextureName texture, ImageryChoice choice)
     {
-        if (texture.Zoom == 18 && SameSource(ChoiceFor(AreaTexture(texture), size), choice))
+        if (texture.Zoom == 18 && SameSource(ChoiceFor(AreaTexture(texture)), choice))
             texture = AreaTexture(texture);
         texture = texture with { Code = TextureName.CacheCode };
         lock (_references)
         {
-            if (_references.TryGetValue((texture, size), out TextureName known)) return known;
+            if (_references.TryGetValue(texture, out TextureName known)) return known;
             var group = new HashSet<TextureName> { texture };
             var boundary = new HashSet<TextureName>();
             var pending = new Queue<TextureName>();
@@ -244,13 +247,13 @@ internal sealed class ImageryReplacements
             var samples = boundary.Count == 0 ? group : boundary;
             TextureName reference = samples.OrderBy(tile => Math.Abs(tile.Row - row) + Math.Abs(tile.Col - col))
                 .ThenBy(tile => tile.Row).ThenBy(tile => tile.Col).First();
-            foreach (TextureName tile in group) _references[(tile, size)] = reference;
+            foreach (TextureName tile in group) _references[tile] = reference;
             return reference;
 
             void Add(TextureName tile)
             {
                 if (tile.Row < 0 || tile.Row >= world) return;
-                if (SameSource(ChoiceFor(tile, size), choice))
+                if (SameSource(ChoiceFor(tile), choice))
                 {
                     if (group.Add(tile)) pending.Enqueue(tile);
                 }
@@ -309,15 +312,15 @@ internal sealed class ImageryReplacements
     public string? SignatureFor(TextureName texture, string baselineProviders)
     {
         string? direct = DirectSignature(texture, baselineProviders);
-        var outside = OutsideFor(texture, 1);
+        var outside = OutsideFor(texture);
         if (outside.Length == 0) return direct;
         return JsonSerializer.Serialize(new
         {
-            Version = 11,
+            Version = 12,
             Direct = direct,
             BaselineProviders = baselineProviders,
             Outside = outside.Select(band => new { Origin = Key(band.Origin), band.Choice,
-                Reference = Key(ReferenceFor(band.Origin, band.Choice, band.Choice.MaximumSize ?? 1)) }),
+                Reference = Key(ReferenceFor(band.Origin, band.Choice)) }),
         });
     }
 
@@ -330,7 +333,7 @@ internal sealed class ImageryReplacements
             var neighbor = reference is { } sample ? ChoiceFor(sample) : null;
             return JsonSerializer.Serialize(new
             {
-                Version = 11,
+                Version = 12,
                 BaselineProviders = baselineProviders,
                 Choice = choice,
                 Reference = reference is { } name ? Key(name) : null,
@@ -342,13 +345,13 @@ internal sealed class ImageryReplacements
         var surrounding = ChoiceFor(perimeter);
         return JsonSerializer.Serialize(new
         {
-            Version = 11,
+            Version = 12,
             BaselineProviders = baselineProviders,
             Choice = choice,
             Reference = Key(perimeter),
             ReferenceProvider = surrounding?.Source,
             ReferenceRelease = surrounding?.WaybackRelease,
-            Edges = ExposedEdges(texture, choice, 1),
+            Edges = ExposedEdges(texture, choice),
         });
     }
 
@@ -362,6 +365,7 @@ internal sealed class ImageryReplacements
 
     public ImageryReplacements WithChoice(IEnumerable<TextureName> textures, ImageryChoice? choice, IReadOnlySet<AreaName>? wholeAreas = null)
     {
+        if (choice?.MaximumSize is not null) choice = choice with { MaximumSize = null };
         var updated = new Dictionary<string, ImageryChoice>(_choices);
         if (wholeAreas is not null)
         {
