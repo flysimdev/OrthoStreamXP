@@ -86,12 +86,13 @@ internal sealed class SceneryOverlay
         // X-Plane opens a file in two steps (security check, then open); only the first request is reported.
         bool first = FirstTextureRequest(path);
         if (first) _catalog?.NoteTextureRequested(path);
-        if (_roots.CachedFile(path) is { } cached)
+        if (_streamer.CurrentCachedFile(streamed) is { } cached)
         {
+            _streamer.ReviewCached(streamed);
             if (first) ReportTextureRequest(path, RequestOutcome.ReadyInCache, TimeSpan.Zero);
             return new OverlayEntry(cached, null);
         }
-        if (_roots.FindTexture(path) is { } local)
+        if (!_streamer.UsesImageryRules(streamed) && _roots.FindTexture(path) is { } local)
         {
             if (first) ReportTextureRequest(path, RequestOutcome.LocalCopy, TimeSpan.Zero);
             _streamer.Warm(path, 0, FetchPriority.Background); // the cache's own version for later opens

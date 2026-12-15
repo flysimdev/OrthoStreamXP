@@ -17,8 +17,7 @@ internal sealed record NavItem(string Title, string Glyph, IPage Page);
 /// <summary>The window's own choices, kept in %LOCALAPPDATA%\OrthoStreamXP\window.json (not in the mount settings).</summary>
 internal sealed class WindowPreferences
 {
-    private static readonly string FilePath = Path.Join(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OrthoStreamXP", "window.json");
+    private static readonly string FilePath = Path.Join(AppPaths.Root, "window.json");
 
     /// <summary>Start the mount as soon as the window opens.</summary>
     public bool AutoStart { get; set; }

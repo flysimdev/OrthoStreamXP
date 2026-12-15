@@ -24,7 +24,7 @@ internal sealed record CacheEntry(string Name, string Path, CacheEntryKind Kind,
 
 /// <param name="Zl16Size">Texture size of the ZL16 areas, in pixels.</param>
 /// <param name="Zl18Size">Texture size of the ZL18 (airport) areas, in pixels.</param>
-internal sealed record SetupName(int Level, int Zl16Size, int Zl18Size)
+internal sealed record SetupName(int Level, int Zl16Size, int Zl18Size, int? RouteZoom = null)
 {
     /// <summary>The resolution its textures were built at, from their sizes; null for sizes none gives.</summary>
     public Textures.TextureResolution? Resolution => !Textures.TexturePlan.IsKnownLevel(Level) ? null : Textures.TextureResolution.All.FirstOrDefault(r =>
@@ -42,7 +42,7 @@ internal static partial class CacheInventory
     /// <summary>The land cover earlier versions fetched for the seasons: no longer made, still known as OrthoStreamXP's own.</summary>
     public const string LandCoverFolder = ".orthostreamxp-landcover";
 
-    [GeneratedRegex(@"^(?:level([+-]?\d+)|([A-Za-z]+))_(\d+)-(\d+)$")]
+    [GeneratedRegex(@"^(?:level([+-]?\d+)|([A-Za-z]+))_(\d+)-(\d+)(?:-consistent(16|17))?(?:~[0-9a-f]{16})?$")]
     private static partial Regex SetupPattern();
 
     /// <summary>
@@ -57,7 +57,8 @@ internal static partial class CacheInventory
             ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)
             : QualityPreset.All.FirstOrDefault(p => p.Name.Equals(m.Groups[2].Value, StringComparison.OrdinalIgnoreCase))?.Level;
         return level is { } l
-            ? new SetupName(l, int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture), int.Parse(m.Groups[4].Value, CultureInfo.InvariantCulture))
+            ? new SetupName(l, int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture), int.Parse(m.Groups[4].Value, CultureInfo.InvariantCulture),
+                m.Groups[5].Success ? int.Parse(m.Groups[5].Value, CultureInfo.InvariantCulture) : null)
             : null;
     }
 

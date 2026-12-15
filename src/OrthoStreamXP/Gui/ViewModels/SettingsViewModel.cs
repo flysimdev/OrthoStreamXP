@@ -58,6 +58,8 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
 
         Other =
         [
+            Field("automatic-imagery-repair", "Automatic imagery repair",
+                "Removes clouds and their shadows from imagery at all levels of detail.", FieldKind.Toggle, on: "on", off: "off"),
             Field("scenery-packs", "Keep the photo scenery below airports and overlays",
                 "Moves the packages to the end of X-Plane's scenery_packs.ini at every start. Leave it on unless you order the list yourself.", FieldKind.Toggle, on: "on", off: "off"),
             Field("xplane-address", "X-Plane address", "Only needed when X-Plane runs on another PC.", FieldKind.Text, placeholder: "127.0.0.1:49000"),
@@ -381,6 +383,16 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
         }
     }
 
+    public string ManualCorrectionFolder
+    {
+        get => _document.Get("manual-correction-folder") ?? "";
+        set
+        {
+            Save("manual-correction-folder", string.IsNullOrWhiteSpace(value) ? null : value.Trim());
+            Raise(nameof(ManualCorrectionFolder));
+        }
+    }
+
     public string CacheStatus => SystemCheck.FreeBytes(CacheFolder) is { } free
         ? $"{CacheInventory.FormatBytes(free)} free on this drive. {CacheEstimate}"
         : "Choose a folder on a fast drive with plenty of free space.";
@@ -467,6 +479,7 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
         XPlaneFolder = _document.Get("xplane") ?? "";
         PackagesFolder = _document.Get("base-packages") ?? _document.Get("source") ?? "";
         CacheFolder = _document.Get("cache") ?? "";
+        Raise(nameof(ManualCorrectionFolder));
         _loading = false;
         int level = _document.GetInt("level-change") ?? 0;
         QualityPreset? current = CurrentPreset;
@@ -568,7 +581,7 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
     /// <summary>What the program uses when the file does not set a value.</summary>
     private static string Default(string key) => key switch
     {
-        "scenery-packs" => "on",
+        "scenery-packs" or "automatic-imagery-repair" => "on",
         _ => "",
     };
 }

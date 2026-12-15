@@ -62,6 +62,7 @@ internal sealed class StreamedTexture
     public readonly Dictionary<int, (byte[] Bytes, Served Kind)> StandIns = [];
     public int StandInSource = Unknown;
     public readonly Dictionary<int, (Task<bool> Task, FetchTicket Ticket)> Builds = [];
+    public long ReviewedStamp;
     /// <summary>When its latest build failed (0: it did not): reads get stand-ins for a while instead of new attempts.</summary>
     public long FailedAt;
     public long RamBytes;

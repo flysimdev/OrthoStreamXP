@@ -28,6 +28,8 @@ internal sealed class MountSession : IDisposable
     private AreaUsage? _usage;
     private GraphicsMemoryMeter? _graphics;
     private TileSource? _tiles;
+    private readonly Dictionary<(string Provider, int? WaybackRelease), TextureBuilder> _replacementBuilders = [];
+    private TextureBuilder? _referenceBuilder;
     private AircraftPositionListener? _listener;
     private ReadLog? _readLog;
     private SeasonClock? _seasons;
@@ -95,7 +97,8 @@ internal sealed class MountSession : IDisposable
 
         bool streaming = s.MipStreaming && s.Providers is not null;
         // The low-zoom base far scenery is drawn from: shared by every setup and package, kept when a setup is deleted.
-        TileStore? store = streaming && s.Providers![0].Name != ImageryProvider.Synthetic ? new TileStore(Path.Join(s.Cache, TileStore.FolderName)) : null;
+        TileStore? store = streaming && s.Providers![0].Name != ImageryProvider.Synthetic
+            ? new TileStore(TileStore.FolderFor(s.Cache, s.ImageryCacheKey)) : null;
         _tiles = s.Providers is null ? null : new TileSource(s.Providers, s.DownloadWorkers, s.DownloadTimeout, s.DownloadAttempts) { Store = store };
         // Builds run within two budgets, each counted at its own size: --build-memory for the pictures they hold while their
         // tiles arrive (74 MB at 4096 px; the small levels far scenery needs almost nothing), and --build-tiles for what
@@ -107,7 +110,15 @@ internal sealed class MountSession : IDisposable
         // up to 1 GB idle that X-Plane could have used.
         _buffers = new BuildBufferPool(Math.Min(buildMemory, TextureStreamer.PooledBytes(largest)));
         // One downloader and one encoder for all packages: the tile downloads and the CPU limits are shared.
-        TextureBuilder? builder = _tiles is null ? null : new TextureBuilder(_tiles, s.EncoderWorkers, _buffers);
+        TextureBuilder? builder = _tiles is null ? null : new TextureBuilder(_tiles, s.EncoderWorkers, _buffers)
+        {
+            Replacements = ImageryReplacements.Load(s.Cache),
+            ManualImagery = s.ManualImagery,
+            ReplacementBuilder = GetReplacementBuilder,
+            ReferenceBuilder = GetReferenceBuilder,
+            AutomaticImageryRepair = s.AutomaticImageryRepair,
+        };
+        if (builder is not null && !streaming) RefreshReplacedTextures(builder).GetAwaiter().GetResult();
         var textureOptions = new TextureOptions(_tiles?.Provider ?? "", s.Textures, s.DdsBuildWorkers, s.Background, s.ProvisionalLod, s.ProvisionalWait);
         var model = new PagingModel(s.PagingK);
         long fullTiles = TextureStreamer.BuildTiles(new TextureName(0, 0, "BI", 16), s.Textures.FetchZoom(16));
@@ -312,6 +323,8 @@ internal sealed class MountSession : IDisposable
         _nightPainting?.Dispose();
         _observed?.Dispose();
         _tiles?.Dispose();
+        foreach (TextureBuilder builder in _replacementBuilders.Values) builder.Source.Dispose();
+        _referenceBuilder?.Source.Dispose();
         _readLog?.Dispose();
         _summaries.Dispose();
         // Every file is closed now: the cache can be kept within its limit.
@@ -416,6 +429,219 @@ internal sealed class MountSession : IDisposable
             ? preset.IsDynamic ? $"{preset.Name} quality from {preset.DynamicBase!.Name}" : $"{preset.Name} quality"
             : $"level {s.Textures.LevelChange:+0;-0;0}")
         + (s.Textures.Resolution.IsFull ? "" : $", {s.Textures.Resolution.Label} resolution");
+
+    public static async Task DeepCorrectAsync(MountSettings settings, IReadOnlySet<AreaName> areas, IProgress<string> progress)
+        => await RebuildImageryAsync(settings, areas, null, deep: true, progress).ConfigureAwait(false);
+
+    public static async IAsyncEnumerable<ImageryPreviewResult> PrepareImageryPreviewAsync(
+        MountSettings settings, ImageryReplacements rules, IReadOnlyList<CachedImageryTexture> textures,
+        IReadOnlySet<TextureName> editing, bool entireArea,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        if (settings.Providers is null) throw new InvalidOperationException("Set an imagery provider first.");
+        var session = new MountSession(settings);
+        using var source = new TileSource(settings.Providers, settings.DownloadWorkers, settings.DownloadTimeout, settings.DownloadAttempts);
+        var builder = new TextureBuilder(source, settings.EncoderWorkers)
+        {
+            Replacements = rules,
+            ManualImagery = settings.ManualImagery,
+            ReplacementBuilder = session.GetReplacementBuilder,
+            ReferenceBuilder = session.GetReferenceBuilder,
+            AutomaticImageryRepair = settings.AutomaticImageryRepair,
+            PersistCloudRecipes = false,
+        };
+        try
+        {
+            using var sharedTiles = source.BeginBuild();
+            foreach (var batch in textures.Chunk(3))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var pending = batch.Select(PrepareAsync).ToList();
+                try
+                {
+                    while (pending.Count > 0)
+                    {
+                        var ready = await Task.WhenAny(pending).ConfigureAwait(false);
+                        pending.Remove(ready);
+                        cancellationToken.ThrowIfCancellationRequested();
+                        yield return await ready.ConfigureAwait(false);
+                    }
+                }
+                finally { await Task.WhenAll(pending).ConfigureAwait(false); }
+            }
+        }
+        finally
+        {
+            foreach (var alternate in session._replacementBuilders.Values) alternate.Source.Dispose();
+            session._referenceBuilder?.Source.Dispose();
+            session._summaries.Dispose();
+        }
+
+        async Task<ImageryPreviewResult> PrepareAsync(CachedImageryTexture texture)
+        {
+            try
+            {
+                int size = Math.Min(512, texture.Size);
+                var image = await builder.PreparePreviewAsync(texture.Name, texture.SourceZoom, size, texture.Size,
+                    editing, entireArea, new FetchTicket(FetchPriority.Background), new TileStats()).ConfigureAwait(false);
+                return new(texture.Name, image);
+            }
+            catch (Exception ex) when (ex is IOException or HttpRequestException or TaskCanceledException or InvalidDataException)
+            {
+                Log.Detail($"Could not prepare preview for {texture.Name.Stem}: {ex.Message}");
+                return new(texture.Name, null, ex.Message);
+            }
+        }
+    }
+
+    public static async Task<int> RebuildImageryAsync(MountSettings settings, IReadOnlySet<AreaName> areas,
+        IReadOnlySet<TextureName>? textures, bool deep, IProgress<string> progress, bool selectedRepair = false)
+    {
+        if (settings.Providers is null) throw new InvalidOperationException("Set an imagery provider first.");
+        var session = new MountSession(settings);
+        using var source = new TileSource(settings.Providers, settings.DownloadWorkers, settings.DownloadTimeout, settings.DownloadAttempts)
+        {
+            Store = new TileStore(TileStore.FolderFor(settings.Cache, settings.ImageryCacheKey)),
+        };
+        using var sharedTiles = source.BeginBuild();
+        try
+        {
+            var builder = new TextureBuilder(source, settings.EncoderWorkers)
+            {
+                Replacements = ImageryReplacements.Load(settings.Cache),
+                ManualImagery = settings.ManualImagery,
+                ReplacementBuilder = session.GetReplacementBuilder,
+                ReferenceBuilder = session.GetReferenceBuilder,
+                DeepRepair = deep,
+                RepairWithSelectedOnly = selectedRepair,
+                AutomaticImageryRepair = deep || settings.AutomaticImageryRepair,
+            };
+            return await session.RefreshReplacedTextures(builder, areas, progress, textures).ConfigureAwait(false);
+        }
+        finally
+        {
+            foreach (var alternate in session._replacementBuilders.Values) alternate.Source.Dispose();
+            session._referenceBuilder?.Source.Dispose();
+            session._summaries.Dispose();
+        }
+    }
+
+    private async Task<int> RefreshReplacedTextures(TextureBuilder builder, IReadOnlySet<AreaName>? areas = null,
+        IProgress<string>? progress = null, IReadOnlySet<TextureName>? textures = null)
+    {
+        ImageryReplacements rules = builder.Replacements!;
+        if (areas is null && !rules.HasSavedRules && builder.ManualImagery?.HasApplied != true) return 0;
+        string active = Path.TrimEndingDirectorySeparator(_settings.PlanCache) + Path.DirectorySeparatorChar;
+        var files = CacheAreas.ReplaceableTextures(_settings.Cache, _settings.ImageryCacheKey)
+            .Where(item => builder.DeepRepair && textures is null || item.Path.StartsWith(active, StringComparison.OrdinalIgnoreCase))
+            .Where(item => areas is not { Count: > 0 } || areas.Contains(AreaName.Of(item.Name)))
+            .Where(item => textures is null || textures.Contains(item.Name with { Code = TextureName.CacheCode }))
+            .GroupBy(item => (PackageCache(item.Path, item.Mip), item.Name with { Code = TextureName.CacheCode }))
+            .Select(group => group.MinBy(item => item.Mip))
+            .ToArray();
+        int completed = 0, updated = 0, workers = Math.Clamp(_settings.DownloadWorkers / 8, 2, 4);
+        progress?.Report(builder.DeepRepair ? $"Checking {files.Length} cached textures…" : $"Preparing {files.Length} cached textures…");
+        var budget = new WeightedPriorityGate((long)_settings.BuildMemoryMb << 20, workers);
+        await Parallel.ForEachAsync(files, new ParallelOptions { MaxDegreeOfParallelism = workers }, async (item, stop) =>
+        {
+            stop.ThrowIfCancellationRequested();
+            await RefreshAsync(item.Path, item.Name, item.Plan, item.Mip).ConfigureAwait(false);
+            int done = Interlocked.Increment(ref completed);
+            if (done == files.Length || done % 10 == 0) progress?.Report($"{done} of {files.Length} textures checked");
+        }).ConfigureAwait(false);
+        return updated;
+
+        static string PackageCache(string path, int mip)
+        {
+            var folder = Directory.GetParent(path)!.Parent!;
+            return (mip < 0 ? folder : folder.Parent!).FullName;
+        }
+
+        async Task RefreshAsync(string path, TextureName name, TexturePlan plan, int mip)
+        {
+            string marker = path + ".imagery";
+            string? signature = builder.ImagerySignature(name);
+            if (areas is null && signature is null && !File.Exists(marker)) return;
+            long written = File.GetLastWriteTimeUtc(path).Ticks;
+            if (areas is null && signature is not null && File.Exists(marker) && File.ReadAllText(marker) == $"{written}:{signature}") return;
+
+            var texture = new StreamedTexture(VirtualPath.Of("textures", name.Stem + ".dds"), name, plan, TileStore.DefaultMaxZoom);
+            int first = Math.Max(0, mip);
+            if (first >= texture.Layout.Levels) return;
+            int size = texture.Layout.SizeOf(first), zoom = texture.ZoomFor(first);
+            bool canRepair = builder.CanRepair(name, size);
+            if (builder.RepairWithSelectedOnly && (!canRepair || rules.CloudDonorFor(name, size) is null)) return;
+            string? review = builder.ReviewPath(name, zoom, size);
+            if (builder.DeepRepair)
+            {
+                if (!canRepair) return;
+                bool needsReview = TextureBuilder.ReviewPending(review, written, out bool knownPending);
+                if (!knownPending && (!needsReview || !builder.HasCloudRecipe(name, zoom, size)
+                    && !new CachedImageryTexture(path, name, plan, first).MayContainCloud(builder)))
+                {
+                    if (needsReview) TextureBuilder.RecordReview(review, written, pending: false, exhausted: false);
+                    return;
+                }
+            }
+
+            var stats = new TileStats();
+            var ticket = new FetchTicket(FetchPriority.Warm);
+            long weight = TextureStreamer.BuildWeight(size);
+            await budget.WaitAsync(weight, ticket).ConfigureAwait(false);
+            try
+            {
+                if (SystemCheck.IsXPlaneRunning()) throw new InvalidOperationException("Close X-Plane before refreshing cached imagery.");
+                byte[] data = await builder.BuildChainAsync(name, texture.Layout, first, zoom, ticket, stats).ConfigureAwait(false);
+                if (builder.RepairWithSelectedOnly && stats.NewCloudPatches == 0 && !stats.RemovedSnowPatch)
+                {
+                    builder.RecordImagery(path, name);
+                    return;
+                }
+                if (builder.DeepRepair && stats.CloudSearch && stats.CloudPatches == 0 && !stats.RemovedSnowPatch)
+                {
+                    TextureBuilder.RecordReview(review, written, stats.CloudPending, stats.CloudExhausted);
+                    return;
+                }
+                if (mip < 0) AtomicFile.Write(path, texture.Layout.Header, data);
+                else AtomicFile.Write(path, data);
+                Interlocked.Increment(ref updated);
+
+                builder.RecordImagery(path, name);
+                if (canRepair)
+                    TextureBuilder.RecordReview(review, File.GetLastWriteTimeUtc(path).Ticks, stats.CloudPending,
+                        stats.CloudExhausted, stats.CloudPatches);
+            }
+            finally { budget.Release(weight); }
+        }
+    }
+
+    private TextureBuilder GetReferenceBuilder()
+    {
+        lock (_replacementBuilders)
+        {
+            return _referenceBuilder ??= new TextureBuilder(
+                new TileSource(_settings.Providers!, _settings.DownloadWorkers, _settings.DownloadTimeout, _settings.DownloadAttempts),
+                _settings.EncoderWorkers, _buffers);
+        }
+    }
+
+    private TextureBuilder GetReplacementBuilder(ImageryChoice choice)
+    {
+        lock (_replacementBuilders)
+        {
+            var key = (choice.Source, choice.WaybackRelease);
+            if (_replacementBuilders.TryGetValue(key, out TextureBuilder? builder)) return builder;
+            string? template = choice.Source switch
+            {
+                "bing" or "esri" when choice.WaybackRelease is null => null,
+                "wayback" when choice.WaybackRelease is > 0 =>
+                    FormattableString.Invariant($"https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/{choice.WaybackRelease}/{{z}}/{{y}}/{{x}}"),
+                _ => throw new InvalidDataException("Unknown imagery replacement source."),
+            };
+            TileSource source = new(choice.Source, template, _settings.DownloadWorkers, _settings.DownloadTimeout, _settings.DownloadAttempts);
+            return _replacementBuilders[key] = new TextureBuilder(source, _settings.EncoderWorkers, _buffers);
+        }
+    }
 
     /// <summary>Keeps the cache within --cache-limit, removing the areas flown longest ago.</summary>
     private void TrimCache()
