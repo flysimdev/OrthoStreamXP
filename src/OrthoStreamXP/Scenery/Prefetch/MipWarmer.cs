@@ -194,7 +194,7 @@ internal sealed class MipWarmer : IDisposable
         {
             double bearing = Geo.BearingDeg(camera.Lat, camera.Lon, t.Lat, t.Lon);
             double closing = motion.SpeedMps * Math.Cos((bearing - motion.TrackDeg) * Math.PI / 180);
-            soon = Math.Max(0, distance - Math.Max(0, closing) * LeadSeconds);
+            soon = Math.Max(0, distance - Math.Max(0, closing) * _streamer.CloudPrefetchLeadSeconds);
         }
         int wanted = _streamer.Model.MipFor(soon, t.SizeM, t.Layout.Size);
         // Raised to the load level, X-Plane reads it within seconds whatever the distance: as soon as a middle-distance level.
@@ -247,6 +247,7 @@ internal sealed class MipWarmer : IDisposable
             if (Full(kind) || (request.Upcoming && Volatile.Read(ref _upcomingRunning) >= _upcomingLimit)) continue;
             if (_streamer.RealFrom(t.Texture) <= t.Mip)
             {
+                if (!request.Upcoming) _streamer.ReviewCached(t.Texture);
                 Remove(request);
                 if (!request.Recheck && !request.Upcoming) Interlocked.Increment(ref _alreadyHad);
                 continue;

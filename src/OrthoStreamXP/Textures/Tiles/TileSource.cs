@@ -12,6 +12,12 @@ internal sealed class TileStats
     public int FromParents;
     /// <summary>Bytes of the tiles downloaded for the build (every server answer, as the session's own count).</summary>
     public long Bytes;
+    public bool CloudSearch;
+    public bool CloudPending, CloudExhausted;
+    public int CloudPatches;
+    public int NewCloudPatches;
+    public bool RemovedSnowPatch;
+    public double CloudSeconds;
     private long _downloadTicks;
 
     public double DownloadSeconds => TimeSpan.FromTicks(Interlocked.Read(ref _downloadTicks)).TotalSeconds;
@@ -23,6 +29,14 @@ internal sealed class TileStats
 internal sealed record ImageryProvider(string Name, string Template)
 {
     public const string Synthetic = "synthetic";
+
+    public static string? CacheKey(IReadOnlyList<ImageryProvider>? providers)
+    {
+        if (providers is null || providers.Count == 0 || providers[0].Name == Synthetic) return null;
+        var identity = string.Join("\n", providers.Select(provider => $"{provider.Name.ToLowerInvariant()}\t{provider.Template}"));
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(identity)))[..16].ToLowerInvariant();
+    }
 
     /// <summary>The providers known by name; any other name takes its template from --texture-url (--url).</summary>
     public static readonly IReadOnlyDictionary<string, string> BuiltIn = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)

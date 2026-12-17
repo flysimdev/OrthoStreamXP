@@ -35,7 +35,7 @@ internal static class CacheAreas
                 if (file.LastWriteTimeUtc > written.GetValueOrDefault(area)) written[area] = file.LastWriteTimeUtc;
             }
         }
-        return [.. bytes.Select(b => new CacheArea(b.Key, b.Value, files[b.Key], usage?.LastUsed(b.Key) ?? written[b.Key]))
+        return [.. bytes.Select(b => new CacheArea(b.Key, b.Value, files[b.Key], usage?.LastUsed(b.Key) ?? written[b.Key], written[b.Key]))
             .OrderBy(a => a.Name.Lat).ThenBy(a => a.Name.Lon)];
     }
 
@@ -45,17 +45,58 @@ internal static class CacheAreas
     /// </summary>
     public static AreaName? AreaOf(string fileName, TexturePlan? plan = null) => TextureOf(fileName, plan) is { } name ? AreaName.Of(name) : null;
 
+    /// <summary>Individual cached textures in the selected map areas, deduplicated across quality presets and mip files.</summary>
+    public static IReadOnlyList<TextureName> ScanTextures(string cache, IReadOnlySet<AreaName> areas, CancellationToken cancel = default)
+    {
+        var textures = new HashSet<TextureName>();
+        foreach (var (_, texture, _, _) in ReplaceableTextures(cache))
+        {
+            cancel.ThrowIfCancellationRequested();
+            if (areas.Contains(AreaName.Of(texture))) textures.Add(texture);
+        }
+        return [.. textures.OrderBy(t => t.Zoom).ThenBy(t => t.Row).ThenBy(t => t.Col).ThenBy(t => t.Code, StringComparer.Ordinal)];
+    }
+
     /// <summary>The texture a cache file is of, at its package zoom (see <see cref="AreaOf"/>).</summary>
     private static TextureName? TextureOf(string fileName, TexturePlan? plan)
     {
+        if (fileName.EndsWith(".imagery", StringComparison.OrdinalIgnoreCase)) return null;
         int dot = fileName.IndexOf('.', StringComparison.Ordinal);
         string stem = dot < 0 ? fileName : fileName[..dot];
         return plan?.FromCacheStem(stem) ?? (TextureName.TryParseStem(stem, out TextureName name) ? name : null);
     }
 
+    public static IEnumerable<(string Path, TextureName Name, TexturePlan Plan, int Mip)> ReplaceableTextures(string cache, string? imageryCacheKey = null)
+    {
+        foreach (string setup in SetupFolders(cache))
+        {
+            if (imageryCacheKey is not null && !setup.EndsWith("~" + imageryCacheKey, StringComparison.Ordinal)) continue;
+            TexturePlan plan = PlanOf(setup);
+            foreach (string path in Directory.EnumerateFiles(setup, "*", AllFiles))
+            {
+                if (path.Contains(Path.DirectorySeparatorChar + "provisional" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                string extension = Path.GetExtension(path);
+                int mip = -1;
+                if (!extension.Equals(".dds", StringComparison.OrdinalIgnoreCase) &&
+                    !(extension.StartsWith(".mip", StringComparison.Ordinal) &&
+                      int.TryParse(extension.AsSpan(4), NumberStyles.None, CultureInfo.InvariantCulture, out mip)))
+                    continue;
+                if (TextureOf(Path.GetFileName(path), plan) is { } name)
+                    yield return (path, name, plan, mip);
+            }
+        }
+    }
+
     /// <summary>The texture plan of a setup folder such as level-1_2048-2048.</summary>
-    private static TexturePlan PlanOf(string setup) =>
-        new(CacheInventory.ParseSetupName(Path.GetFileName(setup))?.Level is { } level && TexturePlan.IsKnownLevel(level) ? level : 0);
+    private static TexturePlan PlanOf(string setup)
+    {
+        SetupName? name = CacheInventory.ParseSetupName(Path.GetFileName(setup));
+        if (name is null || !TexturePlan.IsKnownLevel(name.Level)) return new(0);
+        if (name.Resolution is { } resolution) return new(name.Level) { Resolution = resolution };
+        int? limit = name.Zl16Size == name.Zl18Size && name.Zl16Size > 0 ? name.Zl16Size : null;
+        return new(name.Level, limit);
+    }
 
     /// <summary>Deletes the areas' files from every setup folder; returns the bytes freed.</summary>
     public static long Delete(string cache, IReadOnlySet<AreaName> areas, CancellationToken cancel = default)
@@ -111,21 +152,48 @@ internal static class CacheAreas
     /// nothing of it is on this PC), from the low-zoom base and the smallest levels of its finished textures; null when
     /// it has none.
     /// </summary>
-    public static byte[]? Picture(string cache, AreaName area, int size, CancellationToken cancel = default)
+    public static byte[]? Picture(string cache, AreaName area, int size, CancellationToken cancel = default) =>
+        Picture(cache, area, size, null, cancel);
+
+    public static byte[]? Picture(string cache, AreaName area, int size, string? imageryCacheKey, CancellationToken cancel = default)
     {
         var bounds = new GeoBounds(area.Lat, area.Lon, area.Lat + 1, area.Lon + 1);
         byte[] bgra = new byte[size * size * 4];
         // First the low-zoom base: X-Plane's far scenery is drawn from it, so every area flown has it.
-        bool any = PaintBase(bgra, size, size, bounds, cache, cancel);
+        bool any = PaintBase(bgra, size, size, bounds, cache, imageryCacheKey, cancel);
         Span<byte> header = stackalloc byte[Dds.HeaderSize];
         foreach (string setup in SetupFolders(cache).OrderByDescending(s => CacheInventory.ParseSetupName(Path.GetFileName(s))?.Level ?? 0))
         {
+            if (imageryCacheKey is not null && !setup.EndsWith("~" + imageryCacheKey, StringComparison.Ordinal)) continue;
             TexturePlan plan = PlanOf(setup);
+            var tail = DdsLayout.For(8);
+            int tailBytes = Enumerable.Range(0, tail.Levels).Sum(tail.LengthOf);
+            foreach (string file in Directory.EnumerateFiles(setup, "*.mip*", AllFiles))
+            {
+                cancel.ThrowIfCancellationRequested();
+                if (!int.TryParse(Path.GetExtension(file).AsSpan(4), NumberStyles.None, CultureInfo.InvariantCulture, out _)
+                    || TextureOf(Path.GetFileName(file), plan) is not { } name || AreaName.Of(name) != area)
+                    continue;
+                try
+                {
+                    using var handle = File.OpenHandle(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    long offset = RandomAccess.GetLength(handle) - tailBytes;
+                    if (offset < 0) continue;
+                    byte[] blocks = new byte[tail.LengthOf(0)];
+                    if (RandomAccess.Read(handle, blocks, offset) < blocks.Length) continue;
+                    Paint(bgra, size, area, name, Dds.DecodeLevel(blocks, 8, 8));
+                    any = true;
+                }
+                catch (IOException)
+                {
+                    // The next preview can read a chain that is being replaced.
+                }
+            }
             foreach (string file in Directory.EnumerateFiles(setup, "*.dds", AllFiles))
             {
                 cancel.ThrowIfCancellationRequested();
                 string fileName = Path.GetFileName(file);
-                if (TextureOf(fileName, plan) is not { } name || name.Zoom != 16 || AreaName.Of(name) != area
+                if (TextureOf(fileName, plan) is not { } name || AreaName.Of(name) != area
                     || file.Contains(Path.DirectorySeparatorChar + ".xpstream" + Path.DirectorySeparatorChar, StringComparison.Ordinal)) continue;
                 try
                 {
@@ -156,7 +224,7 @@ internal static class CacheAreas
     public static byte[]? BasePicture(string cache, GeoBounds bounds, int width, int height, CancellationToken cancel = default)
     {
         byte[] bgra = new byte[width * height * 4];
-        return PaintBase(bgra, width, height, bounds, cache, cancel) ? bgra : null;
+        return PaintBase(bgra, width, height, bounds, cache, null, cancel) ? bgra : null;
     }
 
     /// <summary>
@@ -164,9 +232,9 @@ internal static class CacheAreas
     /// 1/8 of its size (1/2 when the picture is finer than that); returns whether it had any. Where a zoom 13 tile is
     /// missing, the zoom 12 one of a base made before zoom 13 is painted instead.
     /// </summary>
-    private static bool PaintBase(byte[] bgra, int width, int height, GeoBounds bounds, string cache, CancellationToken cancel)
+    private static bool PaintBase(byte[] bgra, int width, int height, GeoBounds bounds, string cache, string? imageryCacheKey, CancellationToken cancel)
     {
-        var store = new TileStore(Path.Join(cache, TileStore.FolderName));
+        var store = new TileStore(TileStore.FolderFor(cache, imageryCacheKey));
         int zoom = store.MaxZoom;
         double n = 1 << zoom;
         double TileX(double lon) => (lon + 180) / 360 * n;
@@ -252,6 +320,6 @@ internal static class CacheAreas
 
     private static IEnumerable<string> SetupFolders(string cache) =>
         Directory.Exists(cache)
-            ? Directory.EnumerateDirectories(cache).Where(d => CacheInventory.ParseSetupName(Path.GetFileName(d)) is not null)
+            ? Directory.EnumerateDirectories(cache).Where(d => CacheInventory.ParseSetupName(Path.GetFileName(d)) is { RouteZoom: null })
             : [];
 }

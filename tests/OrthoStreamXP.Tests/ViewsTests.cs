@@ -121,6 +121,30 @@ public sealed class ViewsTests
                     }
                 }
 
+                using (var tree = new TempTree())
+                {
+                    var first = OrthoStreamXP.Textures.TextureName.At(52.5, 30.5, "PX", 16);
+                    var second = OrthoStreamXP.Textures.TextureName.At(52.5, 31.5, "PX", 16);
+                    var map = new OrthoStreamXP.Gui.ImageryTextureMap();
+                    map.ShowTextures([new(tree.PathOf("first.dds"), first, new(0), 0),
+                        new(tree.PathOf("second.dds"), second, new(0), 0)]);
+                    map.SelectAll(new HashSet<OrthoStreamXP.Setup.AreaName>());
+                    Assert.Equal(2, map.Selected.Count);
+                    var areas = new HashSet<OrthoStreamXP.Setup.AreaName> { new(52, 30) };
+                    Assert.True(map.CanSelectAll(areas));
+                    map.SelectAll(areas);
+                    Assert.Equal(first, Assert.Single(map.Selected).Name);
+                    Assert.False(map.CanSelectAll(areas));
+
+                    map.ShowTextures([.. Enumerable.Range(0, 10).Select(index =>
+                        new OrthoStreamXP.Setup.CachedImageryTexture(tree.PathOf($"preview-{index}.dds"),
+                            first with { Col = first.Col + index * 16 }, new(0), 0))], new HashSet<OrthoStreamXP.Setup.AreaName>());
+                    map.Measure(new Size(1000, 900));
+                    map.Arrange(new Rect(0, 0, 1000, 900));
+                    map.SelectAll(new HashSet<OrthoStreamXP.Setup.AreaName>());
+                    Assert.Equal(10, map.VisibleTextures(null).Length);
+                }
+
                 // The update window, with notes and without.
                 foreach (string? notes in new[] { "## What's new\n\n- **Feature.** What it does.\n\nA paragraph.", null })
                 {

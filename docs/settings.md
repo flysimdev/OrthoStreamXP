@@ -188,6 +188,7 @@ After flights of 10 minutes or more, Home may suggest settings for your preset (
 
 ![Settings: Other](images/settings-other.png)
 
+- **Automatic imagery repair:** checks imagery for clouds and their shadows as textures are prepared, including distant scenery. When it finds a usable replacement, it blends in the clear portions from another provider or an Esri Wayback release. See [Cache › Imagery corrections](cache.md#imagery-corrections) to review or edit the results.
 - **Keep the photo scenery below airports and overlays:** at every start, moves the packages to the end of X-Plane's `scenery_packs.ini`, so airports and overlays draw on top of the photos. Leave it on unless you order that list yourself. To see and change the list, use the [X-Plane Custom Scenery](custom-scenery.md) page.
 - **X-Plane address:** needed only when X-Plane runs on another PC.
 - **X-Plane start options:** command-line options added when **Start and fly** starts X-Plane, for example `--allow_reshade`. They take effect the next time X-Plane starts.
