@@ -4,7 +4,7 @@ namespace OrthoStreamXP.Scenery;
 
 /// <summary>
 /// X-Plane's roads by 1° tile, read from the overlay packages' DSFs (the roads X-Plane draws over photo scenery) and
-/// kept for the last few tiles asked for. A tile no overlay package has, or has only compressed, has no roads.
+/// kept for the last few tiles asked for. A DSF packed with 7-Zip is unpacked. A tile no overlay package has, has no roads.
 /// </summary>
 internal sealed class RoadNetworks
 {
@@ -15,7 +15,6 @@ internal sealed class RoadNetworks
     private readonly Dictionary<(int South, int West), Lazy<RoadNetwork?>> _tiles = [];
     private readonly LinkedList<(int South, int West)> _recent = new();
     private readonly Lock _lock = new();
-    private int _compressedWarned;
 
     /// <param name="overlayPackages">Package folders with an Earth nav data folder, searched in this order.</param>
     public RoadNetworks(IReadOnlyList<string> overlayPackages) => _packages = overlayPackages;
@@ -90,12 +89,7 @@ internal sealed class RoadNetworks
             try
             {
                 byte[] data = File.ReadAllBytes(file);
-                if (DsfNetworkReader.IsCompressed(data))
-                {
-                    if (Interlocked.Exchange(ref _compressedWarned, 1) == 0)
-                        Log.Info($"Night lights: {file} is compressed, which is not read; such tiles get no night lights");
-                    continue;
-                }
+                if (DsfArchive.IsPacked(data)) data = DsfArchive.Unpack(data);
                 RoadNetwork roads = DsfNetworkReader.Read(data, south, west);
                 Log.Detail($"Night lights: {roads.Count} roads ({roads.PointCount} points) read from {file}");
                 return roads;

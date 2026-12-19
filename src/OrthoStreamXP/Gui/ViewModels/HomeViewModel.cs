@@ -29,7 +29,7 @@ internal sealed class HomeViewModel : ObservableObject, IPage
     private Notice? _tilesNotice;
     private int _tilesPercent = -1;
     private readonly AppUpdates _updates = new();
-    /// <summary>Looks for a new version 10 seconds after the window opens, then every 6 hours.</summary>
+    /// <summary>Looks for a new version, and for news of the add-ons, 10 seconds after the window opens, then every 6 hours.</summary>
     private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromSeconds(10) };
 
     public HomeViewModel(MainViewModel main)
@@ -39,6 +39,7 @@ internal sealed class HomeViewModel : ObservableObject, IPage
         Fly = new RelayCommand(() => _ = FlyAsync(), () => ShowFly);
         ChangeQuality = new RelayCommand(() => _main.Show(_main.Settings));
         OpenLog = new RelayCommand(() => _main.Show(_main.LogPage));
+        OpenAddons = new RelayCommand(() => _main.Show(_main.Addons));
         RestartMount = new RelayCommand(() => _ = Mount.RestartAsync(), () => Mount.IsRunning);
         ApplyReview = new RelayCommand(Apply);
         DismissReview = new RelayCommand(() =>
@@ -52,6 +53,7 @@ internal sealed class HomeViewModel : ObservableObject, IPage
         _updateTimer.Tick += async (_, _) =>
         {
             _updateTimer.Interval = TimeSpan.FromHours(6);
+            _ = _main.Addons.CheckForNewsAsync();
             if (await _updates.CheckAsync().ConfigureAwait(true) == UpdateCheck.Downloaded) Notices = BuildNotices();
         };
         CheckForUpdates = new RelayCommand(() => _ = CheckForUpdatesAsync(), () => !_updates.IsChecking);
@@ -105,6 +107,7 @@ internal sealed class HomeViewModel : ObservableObject, IPage
         : "Start OrthoStreamXP, then X-Plane once the photo scenery is ready";
     public ICommand ChangeQuality { get; }
     public ICommand OpenLog { get; }
+    public ICommand OpenAddons { get; }
     public ICommand RestartMount { get; }
 
     /// <summary>Shows the downloaded version's release notes, to install it from there (only while the streaming is stopped).</summary>
@@ -116,7 +119,7 @@ internal sealed class HomeViewModel : ObservableObject, IPage
     private void OfferUpdate()
     {
         if (_updates.ReadyVersion is not { } version) return;
-        UpdateOffered?.Invoke(this, new UpdateOffer(version, _updates.CurrentVersion, ReleaseNotes.Parse(_updates.ReadyNotes), AppUpdates.ReleasePage(version)));
+        UpdateOffered?.Invoke(this, UpdateOffer.ForApp(version, _updates.CurrentVersion, _updates.ReadyNotes));
     }
 
     /// <summary>Looks for a new version now: one found is shown as the update notice, otherwise the window says why there is none.</summary>
@@ -169,6 +172,29 @@ internal sealed class HomeViewModel : ObservableObject, IPage
                 "If OrthoStreamXP was streaming meanwhile, X-Plane sees them from its next start.");
         Notices = BuildNotices();
     }
+
+    /// <summary>The add-ons' new versions, or the ones new in the catalog, changed: the notices follow.</summary>
+    public void ShowAddonNews() => Notices = BuildNotices();
+
+    /// <summary>Tells of the installed add-ons with a newer version; null for none.</summary>
+    internal static Notice? AddonUpdatesNotice(IReadOnlyList<AddonUpdate> updates, ICommand open) => updates switch
+    {
+        [] => null,
+        [var one] => new Notice(Severity.Info, $"{one.Name} {one.Available} is available",
+            $"A new version of this add-on is out (you have {one.Installed}). Update it on the Add-ons page while X-Plane is closed.", "Open Add-ons", open),
+        _ => new Notice(Severity.Info, $"{updates.Count} add-ons have a new version",
+            $"{string.Join(", ", updates.Select(u => $"{u.Name} {u.Available}"))}. Update them on the Add-ons page while X-Plane is closed.", "Open Add-ons", open),
+    };
+
+    /// <summary>Tells of the add-ons new in the catalog; null for none.</summary>
+    internal static Notice? NewAddonsNotice(IReadOnlyList<Addon> added, ICommand open) => added switch
+    {
+        [] => null,
+        [var one] => new Notice(Severity.Info, $"New {(one.Kind == AddonKind.Plugin ? "plugin" : "livery")}: {one.Name}",
+            one.Summary.Length > 0 ? one.Summary : "See it on the Add-ons page.", "Open Add-ons", open),
+        _ => new Notice(Severity.Info, $"{added.Count} new add-ons", $"{string.Join(", ", added.Select(a => a.Name))}. See them on the Add-ons page.",
+            "Open Add-ons", open),
+    };
 
     /// <summary>Installs the downloaded version and restarts, once confirmed; not while the scenery streams.</summary>
     public void InstallConfirmedUpdate()
@@ -647,6 +673,8 @@ internal sealed class HomeViewModel : ObservableObject, IPage
                     "Update…", InstallUpdate)
                 : new Notice(Severity.Info, $"OrthoStreamXP {version} is ready to install",
                     $"A new version was downloaded (you have {_updates.CurrentVersion}). Stop the streaming when you have finished flying, and install it from here."));
+        if (AddonUpdatesNotice(_main.Addons?.Updates ?? [], OpenAddons) is { } addonUpdates) notices.Add(addonUpdates);
+        if (NewAddonsNotice(_main.Addons?.Added ?? [], OpenAddons) is { } newAddons) notices.Add(newAddons);
         if (_tilesNotice is not null) notices.Add(_tilesNotice);
         if (Mount.State == MountState.Stopped && !ShowReview)
         {

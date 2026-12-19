@@ -29,7 +29,7 @@ From top to bottom:
 
 - **Check for updates.** Looks for a new version straight away (see [Troubleshooting › Updates](troubleshooting.md#updates)).
 - **Status card.** Shows whether OrthoStreamXP is stopped, starting, ready (*Photo scenery is ready*) or in use (*Flying with photo scenery*). The **Start** button becomes **Stop** while it runs. The dot at the bottom of the sidebar shows the same state on every page. Above it, the theme button switches the window between the Windows theme, light and dark.
-- **Notices.** Tuning suggestions, updates and problems appear here, each with a button for the next step.
+- **Notices.** Tuning suggestions, updates, [new add-ons and add-on versions](addons.md#new-versions-and-new-add-ons) and problems appear here, each with a button for the next step.
 - **Last flight.** A report on your most recent flight, shown while OrthoStreamXP is stopped (see below).
 - **Session figures** (*This session* while it runs, *Last session* after it stops): *textures given to X-Plane*, how many were *ready before X-Plane asked*, how many are *being built now*, and the download speed with the picture tiles downloaded a second.
 - **X-Plane.** *Not connected* while OrthoStreamXP is stopped. Once it runs: *Waiting for X-Plane* until X-Plane sends the aircraft position, then *Connected* with the aircraft's position and speed. *Paused or in the menu* means X-Plane has stopped sending it for now. There is nothing to set up in X-Plane: OrthoStreamXP finds it on the same PC by itself.
