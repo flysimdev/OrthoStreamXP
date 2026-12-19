@@ -69,13 +69,47 @@ public sealed class NightLightsTests : IDisposable
     public void A_compressed_or_damaged_DSF_is_refused_in_plain_words()
     {
         byte[] compressed = [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C, 0, 4, .. new byte[40]];
-        Assert.True(DsfNetworkReader.IsCompressed(compressed));
+        Assert.True(DsfArchive.IsPacked(compressed));
         Assert.Contains("compressed", Assert.Throws<InvalidDataException>(() => DsfNetworkReader.Read(compressed, South, West)).Message, StringComparison.Ordinal);
 
         byte[] dsf = new DsfBuilder(South, West).Road(50, (7.1, 43.1), (7.2, 43.2)).Build();
         Assert.Throws<InvalidDataException>(() => DsfNetworkReader.Read(dsf.AsSpan(0, dsf.Length - 40), South, West));
         Assert.Throws<InvalidDataException>(() => DsfNetworkReader.Read("XPLNEDSF"u8, South, West));
     }
+
+    [Fact]
+    public void The_roads_of_a_DSF_packed_with_7Zip_are_read_too()
+    {
+        // XPME's overlay package is packed: with night lights on, its towns stayed dark.
+        byte[] dsf = new DsfBuilder(South, West).Road(50, (7.10, 43.20), (7.11, 43.21)).Road(100, (7.50, 43.50), (7.60, 43.60)).Build();
+        WriteTile("packed", PackedDsf.Of("+43+007.dsf", dsf));
+
+        RoadNetwork? roads = new RoadNetworks([_tree.PathOf("packed")]).For(South, West);
+
+        Assert.NotNull(roads);
+        Assert.Equal(2, roads.Count);
+        Assert.Equal(new[] { RoadClass.Local, RoadClass.Motorway }, new[] { roads.ClassOf(0), roads.ClassOf(1) });
+        Assert.Equal(0.60, roads.Points(1).Lon.Span[1], 5);
+    }
+
+    [Theory]
+    [InlineData(0.5)] // cut short
+    [InlineData(1.0)] // whole, its packed contents overwritten
+    public void A_damaged_packed_DSF_is_passed_over_for_the_next_overlay_package(double kept)
+    {
+        byte[] dsf = new DsfBuilder(South, West).Road(50, (7.10, 43.20), (7.11, 43.21)).Build();
+        byte[] packed = PackedDsf.Of("+43+007.dsf", dsf);
+        byte[] damaged = packed[..(int)(packed.Length * kept)];
+        damaged.AsSpan(40, 60).Fill(0xA5); // after the 32-byte archive header
+        WriteTile("damaged", damaged);
+        WriteTile("good", dsf);
+
+        Assert.Null(new RoadNetworks([_tree.PathOf("damaged")]).For(South, West));
+        Assert.Equal(1, new RoadNetworks([_tree.PathOf("damaged"), _tree.PathOf("good")]).For(South, West)?.Count);
+    }
+
+    private void WriteTile(string package, byte[] file) =>
+        _tree.WriteBytes(package + "/" + RoadNetworks.TileFile(South, West).Replace('\\', '/'), file);
 
     [Theory]
     [InlineData(10, (int)RoadClass.Primary, false)]
