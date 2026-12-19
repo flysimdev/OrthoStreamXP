@@ -119,7 +119,7 @@ internal sealed class HomeViewModel : ObservableObject, IPage
     private void OfferUpdate()
     {
         if (_updates.ReadyVersion is not { } version) return;
-        UpdateOffered?.Invoke(this, new UpdateOffer(version, _updates.CurrentVersion, ReleaseNotes.Parse(_updates.ReadyNotes), AppUpdates.ReleasePage(version)));
+        UpdateOffered?.Invoke(this, UpdateOffer.ForApp(version, _updates.CurrentVersion, _updates.ReadyNotes));
     }
 
     /// <summary>Looks for a new version now: one found is shown as the update notice, otherwise the window says why there is none.</summary>

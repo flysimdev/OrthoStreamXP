@@ -24,7 +24,7 @@ internal sealed class AddonCard : ObservableObject
     {
         _owner = owner;
         Addon = addon;
-        Install = new RelayCommand(() => _ = _owner.InstallAsync(this), () => _owner.CanInstall(this));
+        Install = new RelayCommand(() => _owner.InstallOrOffer(this), () => _owner.CanInstall(this));
         Stop = new RelayCommand(_owner.StopInstall, () => Busy);
         AskRemove = new RelayCommand(() => Confirming = true, () => _owner.CanRemove(this));
         CancelRemove = new RelayCommand(() => Confirming = false);

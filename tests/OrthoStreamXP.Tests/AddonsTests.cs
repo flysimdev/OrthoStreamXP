@@ -139,6 +139,33 @@ public sealed class AddonsTests : IDisposable
     }
 
     [Fact]
+    public async Task A_releases_notes_come_with_it_and_are_kept()
+    {
+        Publish(TrimSpeed.Repository, "v1.1.0", PluginZip("TrimSpeedXP", "two"), "- Fixed: the trim.");
+        var releases = new AddonReleases(_http, _tree.PathOf("addons/releases.json"));
+        Assert.Equal("- Fixed: the trim.", (await releases.LoadAsync([TrimSpeed.Repository], refresh: true, CancellationToken.None))[TrimSpeed.Repository].Notes);
+
+        _server.Files.Clear();
+        Assert.Equal("- Fixed: the trim.", (await releases.LoadAsync([TrimSpeed.Repository], refresh: false, CancellationToken.None))[TrimSpeed.Repository].Notes);
+    }
+
+    [Fact]
+    public async Task Releases_kept_by_a_version_that_kept_no_notes_are_asked_for_again_once()
+    {
+        // 2.2.1 and older: for up to an hour the update window said there were no notes.
+        string file = _tree.WriteText("addons/releases.json", """
+            { "flysimdev/TrimSpeedXP": { "Version": "v1.1.0", "Zip": { "Name": "t.zip", "Url": "https://example.test/t.zip", "Size": 1 } } }
+            """);
+        Publish(TrimSpeed.Repository, "v1.1.0", PluginZip("TrimSpeedXP", "two")); // its notes are empty
+        var releases = new AddonReleases(_http, file);
+
+        Assert.Equal("", (await releases.LoadAsync([TrimSpeed.Repository], refresh: false, CancellationToken.None))[TrimSpeed.Repository].Notes);
+        Assert.Single(_server.Asked);
+        await releases.LoadAsync([TrimSpeed.Repository], refresh: false, CancellationToken.None);
+        Assert.Single(_server.Asked); // a release without notes is not asked for each time
+    }
+
+    [Fact]
     public async Task A_repository_without_releases_has_none()
     {
         IReadOnlyDictionary<string, AddonRelease> found =
@@ -347,6 +374,39 @@ public sealed class AddonsTests : IDisposable
     }
 
     [Fact]
+    public async Task Update_shows_the_release_notes_and_installs_nothing_until_confirmed()
+    {
+        PublishCatalog();
+        Directory.CreateDirectory(Plugins);
+        await Installer().InstallAsync(TrimSpeed, Plugins, Publish(TrimSpeed.Repository, "v1.0.0", PluginZip("TrimSpeedXP", "one")), NoProgress, CancellationToken.None);
+        Publish(TrimSpeed.Repository, "v1.1.0", PluginZip("TrimSpeedXP", "two"), "- Fixed: the trim.");
+        var page = new AddonsViewModel(_http, () => XPlane, _tree.PathOf("addons"));
+        await page.LoadAsync(refresh: false);
+        AddonUpdateOffer? offered = null;
+        page.UpdateOffered += (_, offer) => offered = offer;
+
+        page.Plugins[0].Install.Execute(null);
+
+        Assert.Equal("TrimSpeedXP v1.1.0 is available", offered?.Offer.Heading);
+        Assert.Equal("Fixed: the trim.", Assert.Single(offered!.Offer.Notes).Text);
+        Assert.Equal("https://github.com/flysimdev/TrimSpeedXP/releases/tag/v1.1.0", offered.Offer.ReleasePage);
+        Assert.Equal("v1.0.0", AddonInstaller.Installed(TrimSpeed, Plugins)?.Version);
+
+        await page.InstallAsync(offered.Card); // confirmed
+        Assert.Equal("v1.1.0", AddonInstaller.Installed(TrimSpeed, Plugins)?.Version);
+    }
+
+    [Fact]
+    public void The_update_window_says_which_version_is_there()
+    {
+        var release = new AddonRelease("v2", new MeshAsset("l.zip", "https://example.test/l.zip", 1));
+
+        Assert.StartsWith("You have v1. ", UpdateOffer.ForAddon(Livery, new InstalledAddon("v1"), release).Intro, StringComparison.Ordinal);
+        Assert.StartsWith("The version you have is not known", UpdateOffer.ForAddon(TrimSpeed, new InstalledAddon(null), release).Intro, StringComparison.Ordinal);
+        Assert.Empty(UpdateOffer.ForAddon(TrimSpeed, new InstalledAddon("v1"), release).Notes);
+    }
+
+    [Fact]
     public async Task Looking_for_updates_offline_or_without_an_XPlane_folder_finds_none()
     {
         var offline = new AddonsViewModel(_http, () => XPlane, _tree.PathOf("addons"));
@@ -452,12 +512,12 @@ public sealed class AddonsTests : IDisposable
     }
 
     /// <summary>Publishes the zip as the repository's latest release on the fake GitHub.</summary>
-    private AddonRelease Publish(string repository, string tag, byte[] zip)
+    private AddonRelease Publish(string repository, string tag, byte[] zip, string notes = "")
     {
         string zipUrl = $"https://example.test/{repository}/{tag}.zip";
         _server.Files[zipUrl] = zip;
         _server.Files[$"https://api.github.com/repos/{repository}/releases/latest"] = Encoding.UTF8.GetBytes($$"""
-            { "tag_name": "{{tag}}", "assets": [ { "name": "{{repository.Split('/')[1]}}-{{tag}}.zip", "browser_download_url": "{{zipUrl}}", "size": {{zip.Length}} } ] }
+            { "tag_name": "{{tag}}", "body": "{{notes}}", "assets": [ { "name": "{{repository.Split('/')[1]}}-{{tag}}.zip", "browser_download_url": "{{zipUrl}}", "size": {{zip.Length}} } ] }
             """);
         return AddonReleases.ParseLatest(Encoding.UTF8.GetString(_server.Files[$"https://api.github.com/repos/{repository}/releases/latest"]))!;
     }

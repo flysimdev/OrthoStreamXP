@@ -16,7 +16,7 @@ The **Add-ons** page in the sidebar lists FlySimDev's free plugins and liveries 
 ## Installing and updating
 
 - **Install** downloads the add-on and puts it in place. The card shows the download's progress; **Stop** halts it, and the next **Install** carries on where it stopped.
-- **Update** appears when a newer version is out. A plugin keeps the settings it saved in its folder.
+- **Update** appears when a newer version is out. It first shows what's new in that version; nothing is downloaded until you click **Update** there. A plugin keeps the settings it saved in its folder.
 - **Update** also appears for an add-on that is there but was not installed by OrthoStreamXP, for example one you unpacked by hand (*Installed, not by OrthoStreamXP*), as its version is unknown. It puts the newest version in its place.
 - **A livery needs its aircraft.** If X-Plane does not have it, the card says *Needs the … aircraft, which is not in your X-Plane*. If you have the aircraft more than once, for example X-Plane's own Cessna 172 SP and a copy made by SimCoders' REP, the card has a list of them: choose the aircraft first, and the buttons act on that one.
 

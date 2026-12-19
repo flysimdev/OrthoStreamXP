@@ -148,8 +148,9 @@ public sealed class ViewsTests
                 // The update window, with notes and without.
                 foreach (string? notes in new[] { "## What's new\n\n- **Feature.** What it does.\n\nA paragraph.", null })
                 {
-                    var offer = new OrthoStreamXP.Gui.UpdateOffer("9.9.9", "1.0.0", OrthoStreamXP.Gui.ReleaseNotes.Parse(notes), "https://example.com");
+                    var offer = OrthoStreamXP.Gui.UpdateOffer.ForApp("9.9.9", "1.0.0", notes);
                     var dialog = new OrthoStreamXP.Gui.UpdateDialog(offer);
+                    Assert.Equal("Update OrthoStreamXP", dialog.Title);
                     var content = (FrameworkElement)dialog.Content;
                     content.Measure(new Size(600, 560));
                     content.Arrange(new Rect(0, 0, 600, 560));

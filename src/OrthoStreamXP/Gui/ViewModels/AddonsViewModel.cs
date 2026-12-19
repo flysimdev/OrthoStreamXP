@@ -194,6 +194,19 @@ internal sealed class AddonsViewModel : ObservableObject, IPage
 
     public bool CanRemove(AddonCard card) => !_working && card.IsInstalled && card.Place is not null && !card.Removing;
 
+    /// <summary>The person asked to update an add-on: the window shows the release notes and asks to confirm.</summary>
+    public event EventHandler<AddonUpdateOffer>? UpdateOffered;
+
+    /// <summary>The card's button: installs an add-on not there yet; an update is offered with its release notes first.</summary>
+    public void InstallOrOffer(AddonCard card)
+    {
+        if (!CanInstall(card)) return;
+        if (card.Installed is { } installed)
+            UpdateOffered?.Invoke(this, new AddonUpdateOffer(card, UpdateOffer.ForAddon(card.Addon, installed, card.Release!)));
+        else
+            _ = InstallAsync(card);
+    }
+
     public void StopInstall() => _install?.Cancel();
 
     public async Task InstallAsync(AddonCard card)
