@@ -3,7 +3,7 @@ using SharpCompress.Writers.SevenZip;
 
 namespace OrthoStreamXP.Tests;
 
-/// <summary>Packs DSFs with 7-Zip, as Laminar and XPME ship them.</summary>
+/// <summary>Packs DSFs with 7-Zip, as Laminar and some overlay packages ship them.</summary>
 internal static class PackedDsf
 {
     /// <summary>A 7-Zip archive of one file, LZMA.</summary>

@@ -80,7 +80,7 @@ public sealed class NightLightsTests : IDisposable
     [Fact]
     public void The_roads_of_a_DSF_packed_with_7Zip_are_read_too()
     {
-        // XPME's overlay package is packed: with night lights on, its towns stayed dark.
+        // Some overlay packages are packed: with night lights on, their towns stayed dark.
         byte[] dsf = new DsfBuilder(South, West).Road(50, (7.10, 43.20), (7.11, 43.21)).Road(100, (7.50, 43.50), (7.60, 43.60)).Build();
         WriteTile("packed", PackedDsf.Of("+43+007.dsf", dsf));
 

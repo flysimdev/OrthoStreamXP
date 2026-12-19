@@ -3,7 +3,7 @@ using SharpCompress.Common;
 
 namespace OrthoStreamXP.Scenery;
 
-/// <summary>A DSF packed with 7-Zip, which X-Plane reads like a plain one: as Laminar ships its scenery, and XPME its overlays.</summary>
+/// <summary>A DSF packed with 7-Zip, which X-Plane reads like a plain one: as Laminar ships its scenery, and some packages their overlays.</summary>
 internal static class DsfArchive
 {
     private static ReadOnlySpan<byte> Signature => [(byte)'7', (byte)'z', 0xBC, 0xAF, 0x27, 0x1C];
