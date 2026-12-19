@@ -19,6 +19,9 @@ internal sealed class AddonsViewModel : ObservableObject, IPage
     private bool _working, _loading, _xplaneRunning;
     private int _tab;
     private string? _message;
+    private readonly SeenAddons _seen;
+    private IReadOnlyList<AddonUpdate> _updates = [];
+    private IReadOnlyList<Addon> _added = [];
 
     /// <param name="xplane">The X-Plane folder of the settings; null while there is none.</param>
     /// <param name="files">Where the catalog, the releases, the pictures and the downloads are kept.</param>
@@ -27,6 +30,7 @@ internal sealed class AddonsViewModel : ObservableObject, IPage
         _http = http;
         _xplane = xplane;
         _files = files;
+        _seen = new SeenAddons(Path.Join(files, "seen.json"));
         Refresh = new RelayCommand(() => _ = LoadAsync(refresh: true), () => !Loading);
         OpenPlugins = new RelayCommand(() => Shell.Open(Path.Join(_xplane()!, "Resources", "plugins")),
             () => _xplane() is { } x && Directory.Exists(Path.Join(x, "Resources", "plugins")));
@@ -38,6 +42,23 @@ internal sealed class AddonsViewModel : ObservableObject, IPage
     public ICommand Refresh { get; }
     public ICommand OpenPlugins { get; }
     public ICommand OpenCatalog { get; }
+
+    /// <summary>The installed add-ons with a newer version, as last looked for: Home tells of them.</summary>
+    public IReadOnlyList<AddonUpdate> Updates
+    {
+        get => _updates;
+        private set => Set(ref _updates, value);
+    }
+
+    /// <summary>The add-ons that joined the catalog since this page was last opened: Home tells of them.</summary>
+    public IReadOnlyList<Addon> Added
+    {
+        get => _added;
+        private set => Set(ref _added, value);
+    }
+
+    /// <summary>An update or a new add-on waits: the sidebar marks the page.</summary>
+    public bool HasNews => Updates.Count > 0 || Added.Count > 0;
 
     public bool HasPlugins => Plugins.Count > 0;
     public bool HasLiveries => Liveries.Count > 0;
@@ -106,6 +127,34 @@ internal sealed class AddonsViewModel : ObservableObject, IPage
         _ = LoadAsync(refresh: false);
     }
 
+    /// <summary>
+    /// Looks for new versions of the installed add-ons and for add-ons new in the catalog, without the page being open. A
+    /// failure (offline) is only logged: the next look may find them.
+    /// </summary>
+    public async Task CheckForNewsAsync()
+    {
+        try
+        {
+            IReadOnlyList<AddonUpdate> before = Updates;
+            IReadOnlyList<Addon> addons = await Catalog().LoadAsync(refresh: false, CancellationToken.None).ConfigureAwait(true);
+            IReadOnlyList<AddonUpdate> updates = Installer() is { } installer
+                ? await new AddonUpdates(Releases(), installer).FindAsync(addons, CancellationToken.None).ConfigureAwait(true)
+                : [];
+            // The page found them itself meanwhile (an install ended): what it found is newer.
+            if (ReferenceEquals(before, Updates)) Updates = updates;
+            Added = _seen.NewIn(addons);
+        }
+        catch (IOException ex)
+        {
+            Log.Info($"New add-ons and versions could not be looked for: {ex.Message}");
+        }
+        catch (Exception ex)
+        {
+            // Runs unawaited from a timer: nothing that goes wrong may vanish.
+            Log.Error("New add-ons and versions could not be looked for", ex);
+        }
+    }
+
     /// <summary>The catalog and the newest releases from GitHub (or the ones kept), and what is installed; cards of a running install are kept.</summary>
     public async Task LoadAsync(bool refresh)
     {
@@ -113,10 +162,8 @@ internal sealed class AddonsViewModel : ObservableObject, IPage
         Loading = true;
         try
         {
-            IReadOnlyList<Addon> addons = await new AddonCatalog(_http, Path.Join(_files, "catalog.json"))
-                .LoadAsync(refresh, CancellationToken.None).ConfigureAwait(true);
-            IReadOnlyDictionary<string, AddonRelease> releases = await new AddonReleases(_http, Path.Join(_files, "releases.json"))
-                .LoadAsync([.. addons.Select(a => a.Repository)], refresh, CancellationToken.None).ConfigureAwait(true);
+            IReadOnlyList<Addon> addons = await Catalog().LoadAsync(refresh, CancellationToken.None).ConfigureAwait(true);
+            IReadOnlyDictionary<string, AddonRelease> releases = await Releases().LoadAsync([.. addons.Select(a => a.Repository)], refresh, CancellationToken.None).ConfigureAwait(true);
             if (!_working)
             {
                 Plugins.Clear();
@@ -124,6 +171,8 @@ internal sealed class AddonsViewModel : ObservableObject, IPage
                 foreach (Addon addon in addons)
                     (addon.Kind == AddonKind.Plugin ? Plugins : Liveries).Add(new AddonCard(this, addon));
                 RaiseSections();
+                _seen.Mark(addons);
+                Added = [];
             }
             foreach (AddonCard card in Cards()) card.Release = releases.GetValueOrDefault(card.Addon.Repository);
             Message = addons.Count == 0 ? "The add-ons catalog lists nothing at the moment." : null;
@@ -225,6 +274,10 @@ internal sealed class AddonsViewModel : ObservableObject, IPage
         Raise(nameof(EmptyTabText));
     }
 
+    private AddonCatalog Catalog() => new(_http, Path.Join(_files, "catalog.json"));
+
+    private AddonReleases Releases() => new(_http, Path.Join(_files, "releases.json"));
+
     private AddonInstaller? Installer() =>
         _xplane() is { } xplane ? new AddonInstaller(new AssetDownload(_http), xplane, Path.Join(_files, "downloads")) : null;
 
@@ -236,6 +289,7 @@ internal sealed class AddonsViewModel : ObservableObject, IPage
         List<AddonPlace[]> places = await Task.Run(() => cards.Select(card => installer is null ? []
             : installer.Places(card.Addon).Select(p => new AddonPlace(p, AddonInstaller.Installed(card.Addon, p))).ToArray()).ToList()).ConfigureAwait(true);
         for (int i = 0; i < cards.Count; i++) cards[i].SetPlaces(places[i]);
+        Updates = cards.Select(c => c.Update).OfType<AddonUpdate>().ToList();
         RelayCommand.Refresh();
     }
 

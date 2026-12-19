@@ -112,6 +112,9 @@ internal sealed class AddonCard : ObservableObject
 
     public bool IsInstalled => Installed is not null;
 
+    /// <summary>The update waiting for it in any of its places, or null.</summary>
+    public AddonUpdate? Update => AddonUpdates.Of(Addon, Release, Places.Select(p => p.Installed));
+
     public bool UpToDate => Installed?.Version is { } version && Release is { } release && version == release.Version;
 
     public ImageSource? Picture

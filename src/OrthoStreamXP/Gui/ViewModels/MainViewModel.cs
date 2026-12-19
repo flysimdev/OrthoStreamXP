@@ -12,7 +12,27 @@ internal interface IPage
 }
 
 /// <summary>A sidebar entry.</summary>
-internal sealed record NavItem(string Title, string Glyph, IPage Page);
+internal sealed class NavItem(string title, string glyph, IPage page) : ObservableObject
+{
+    private bool _hasNews;
+
+    public string Title { get; } = title;
+    public string Glyph { get; } = glyph;
+    public IPage Page { get; } = page;
+
+    /// <summary>Something new waits on the page: a dot marks the entry.</summary>
+    public bool HasNews
+    {
+        get => _hasNews;
+        set
+        {
+            if (Set(ref _hasNews, value)) Raise(nameof(SpokenTitle));
+        }
+    }
+
+    /// <summary>The title as a screen reader says it, which does not see the dot.</summary>
+    public string SpokenTitle => HasNews ? $"{Title}, something new" : Title;
+}
 
 /// <summary>The window's own choices, kept in %LOCALAPPDATA%\OrthoStreamXP\window.json (not in the mount settings).</summary>
 internal sealed class WindowPreferences
@@ -91,6 +111,13 @@ internal sealed class MainViewModel : ObservableObject
             new NavItem("About", "", About),
         ];
         _selected = Navigation[0];
+        NavItem addons = Navigation.First(n => n.Page == Addons);
+        Addons.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is not (nameof(AddonsViewModel.Updates) or nameof(AddonsViewModel.Added))) return;
+            addons.HasNews = Addons.HasNews;
+            Home.ShowAddonNews();
+        };
         HandleProblem = new RelayCommand<ProblemAction>(Handle);
         Donate = new RelayCommand(() => Shell.Open(AboutViewModel.DonationPage));
         ChangeTheme = new RelayCommand(() => Theme = Theme.Next(WindowsTheme.AppsUseLight));

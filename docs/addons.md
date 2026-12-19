@@ -20,6 +20,15 @@ The **Add-ons** page in the sidebar lists FlySimDev's free plugins and liveries 
 - **Update** also appears for an add-on that is there but was not installed by OrthoStreamXP, for example one you unpacked by hand (*Installed, not by OrthoStreamXP*), as its version is unknown. It puts the newest version in its place.
 - **A livery needs its aircraft.** If X-Plane does not have it, the card says *Needs the … aircraft, which is not in your X-Plane*. If you have the aircraft more than once, for example X-Plane's own Cessna 172 SP and a copy made by SimCoders' REP, the card has a list of them: choose the aircraft first, and the buttons act on that one.
 
+## New versions and new add-ons
+
+You don't need to open this page to find out what is new. OrthoStreamXP looks shortly after its window opens, and every 6 hours while it stays open. Home then shows a notice with an **Open Add-ons** button, and a blue dot marks **Add-ons** in the sidebar, when:
+
+- **an add-on you installed has a new version.** The notice and the dot go once you have updated it. An add-on you unpacked by hand is not checked, as its version is unknown.
+- **a new plugin or livery was added to the list.** They go once you have opened this page.
+
+Nothing is installed or updated until you click.
+
 ## Removing
 
 The bin button on an installed card asks *Remove …?* on the card itself. **Remove** deletes the add-on's folder; for a plugin, that includes the settings it kept there. **Cancel** keeps it.

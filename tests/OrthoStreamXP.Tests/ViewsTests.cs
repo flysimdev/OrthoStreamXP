@@ -72,6 +72,30 @@ public sealed class ViewsTests
                     Assert.Equal("No plugins yet.", model.EmptyTabText);
                 }
 
+                // The sidebar: a dot marks the page where something new waits, and goes with it.
+                using (var tree = new TempTree())
+                {
+                    var page = new OrthoStreamXP.Gui.AddonsViewModel(new HttpClient(), () => null, tree.PathOf("addons"));
+                    OrthoStreamXP.Gui.NavItem quiet = new("Airports", "\uE709", page), news = new("Add-ons", "\uEA86", page) { HasNews = true };
+                    var entries = new System.Windows.Controls.StackPanel { Width = 220 };
+                    foreach (OrthoStreamXP.Gui.NavItem item in new[] { quiet, news })
+                        entries.Children.Add(new System.Windows.Controls.ListBoxItem { DataContext = item, Style = (Style)app.Resources["NavItem"] });
+                    entries.Measure(new Size(220, 120));
+                    entries.Arrange(new Rect(0, 0, 220, 120));
+                    entries.UpdateLayout();
+                    Visibility Dot(OrthoStreamXP.Gui.NavItem item)
+                    {
+                        var entry = entries.Children.OfType<System.Windows.Controls.ListBoxItem>().Single(e => e.DataContext == item);
+                        return ((UIElement)entry.Template.FindName("News", entry)).Visibility;
+                    }
+                    Assert.Equal(Visibility.Collapsed, Dot(quiet));
+                    Assert.Equal(Visibility.Visible, Dot(news));
+                    Assert.Equal("Add-ons, something new", news.SpokenTitle);
+                    news.HasNews = false;
+                    Assert.Equal(Visibility.Collapsed, Dot(news));
+                    Assert.Equal("Add-ons", news.SpokenTitle);
+                }
+
                 // The Build Scenery page with its model: its map drawn with picked and built tiles, in light and dark.
                 using (var tree = new TempTree())
                 {
