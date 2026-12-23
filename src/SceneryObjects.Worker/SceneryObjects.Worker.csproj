@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    sceneryobjects-build.exe: the Packages page's "Build scenery objects" tab runs the SceneryObjects engine (OrthoLifeXP's) in this
+    process of its own, so it has the memory settings that engine is fast with, which would not suit the window streaming for
+    X-Plane. It lies next to orthostreamxp.exe, a single file of its own (OrthoStreamXP.csproj publishes it there).
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <!-- Not "sceneryobjects": names of assemblies ignore case, and the engine is SceneryObjects. -->
+    <AssemblyName>sceneryobjects-build</AssemblyName>
+    <RootNamespace>OrthoStreamXP.SceneryObjects</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <PublishSingleFile>true</PublishSingleFile>
+    <DebugType>embedded</DebugType>
+    <!-- As OrthoLifeXP's command line: every core makes and drops millions of small things; one heap for all makes them wait. -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <!-- Time matters here, not memory: no shrinking of the heaps while it works. -->
+    <GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Bytes. Arrays above this are only cleaned up with everything else, which stops all threads: at the usual 85 kB that took a third of the time. -->
+    <RuntimeHostConfigurationOption Include="System.GC.LOHThreshold" Value="16777216" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Clipper2" Version="2.0.0" />
+    <Reference Include="SceneryObjects">
+      <HintPath>..\..\lib\SceneryObjects\SceneryObjects.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <!-- The lines it writes, shared with the window that reads them. -->
+    <Compile Include="..\OrthoStreamXP\Setup\Building\WorkerMessage.cs" Link="WorkerMessage.cs" />
+  </ItemGroup>
+
+  <!-- Only the exe beside orthostreamxp.exe: not the engine's documentation (SceneryObjects.xml) or symbols. -->
+  <Target Name="ShapePublishFolder" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb' or '%(Extension)' == '.xml'" />
+    </ItemGroup>
+  </Target>
+
+</Project>

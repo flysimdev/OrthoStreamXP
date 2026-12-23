@@ -63,6 +63,21 @@ internal sealed class SceneryPackList(string customScenery)
         return true;
     });
 
+    /// <summary>
+    /// Adds an enabled entry for <paramref name="path"/> just after the entry at <paramref name="below"/>, so that one keeps priority
+    /// over it; before the first entry when <paramref name="below"/> is not listed. Returns whether the file changed, as
+    /// <see cref="AddAbove"/> does.
+    /// </summary>
+    public bool AddBelow(string path, string below) => Change(lines =>
+    {
+        if (lines.Exists(line => SceneryPackEntry.Parse(line)?.IsAt(path) == true)) return false;
+        int at = lines.FindIndex(line => SceneryPackEntry.Parse(line)?.IsAt(below) == true);
+        if (at >= 0) at++;
+        else at = lines.FindIndex(line => SceneryPackEntry.Parse(line) is not null);
+        lines.Insert(at < 0 ? lines.Count : at, new SceneryPackEntry(path, Enabled: true).ToLine());
+        return true;
+    });
+
     /// <summary>Reads the file's lines, lets <paramref name="edit"/> change them in place, and writes them back if it did.</summary>
     private bool Change(Func<List<string>, bool> edit)
     {

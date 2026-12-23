@@ -119,6 +119,9 @@
         <member name="M:OrthoGlobalXP.Building.PackageBuilder.BuildAsync(System.Collections.Generic.IReadOnlyCollection{OrthoGlobalXP.Geo.TileCoordinate},System.IProgress{OrthoGlobalXP.Building.TileProgress},System.Threading.CancellationToken)">
             <summary>Builds the tiles; cancelling stops the tiles under way and keeps the ones finished.</summary>
         </member>
+        <member name="M:OrthoGlobalXP.Building.PackageBuilder.ReadWaterAsync(OrthoGlobalXP.Geo.TileCoordinate,System.Threading.CancellationToken)">
+            <summary>The map's water for the tile, when it is asked for; without it, why there is none.</summary>
+        </member>
         <member name="M:OrthoGlobalXP.Building.PackageBuilder.RemoveFromOtherContinents(OrthoGlobalXP.Geo.TileCoordinate,OrthoGlobalXP.Regions.Continent)">
             <summary>
             Deletes the tile's DSF from the other continents' packages, where one made with another split of the continents
@@ -144,19 +147,24 @@
         <member name="M:OrthoGlobalXP.Building.PackageManifest.LoadAsync(System.String,System.Threading.CancellationToken)">
             <summary>The manifest of a package folder; empty when there is none yet or it cannot be read (every tile is then built).</summary>
         </member>
+        <member name="M:OrthoGlobalXP.Building.PackageManifest.WaterOf(OrthoGlobalXP.Geo.TileCoordinate)">
+            <summary>The fingerprint of the map's water the tile there was made with; null for X-Plane's own.</summary>
+        </member>
         <member name="M:OrthoGlobalXP.Building.PackageManifest.Save">
             <summary>Writes the manifest through a temporary file. Called after each tile, so a stopped build keeps what it made.</summary>
         </member>
         <member name="T:OrthoGlobalXP.Building.TileRecord">
             <summary>
             What a tile was made from: the Global Scenery file's size and time, and the settings. <see cref="P:OrthoGlobalXP.Building.TileRecord.Zooms"/> fingerprints
-            the finer textures near airports (null when the tile has none), so only the tiles they change are built again.
+            the finer textures near airports (null when the tile has none), so only the tiles they change are built again; <see cref="P:OrthoGlobalXP.Building.TileRecord.Water"/>
+            the map's water (null for X-Plane's own).
             </summary>
         </member>
-        <member name="M:OrthoGlobalXP.Building.TileRecord.#ctor(System.Int64,System.DateTime,System.String,System.Int32,System.Boolean,System.Boolean,System.Int32,System.String)">
+        <member name="M:OrthoGlobalXP.Building.TileRecord.#ctor(System.Int64,System.DateTime,System.String,System.Int32,System.Boolean,System.Boolean,System.Int32,System.String,System.String)">
             <summary>
             What a tile was made from: the Global Scenery file's size and time, and the settings. <see cref="P:OrthoGlobalXP.Building.TileRecord.Zooms"/> fingerprints
-            the finer textures near airports (null when the tile has none), so only the tiles they change are built again.
+            the finer textures near airports (null when the tile has none), so only the tiles they change are built again; <see cref="P:OrthoGlobalXP.Building.TileRecord.Water"/>
+            the map's water (null for X-Plane's own).
             </summary>
         </member>
         <member name="T:OrthoGlobalXP.Building.PackageOptions">
@@ -210,6 +218,13 @@
             so they are needed only to use the package another way.
             </summary>
         </member>
+        <member name="P:OrthoGlobalXP.Building.PackageOptions.WaterFolder">
+            <summary>
+            A folder with the tiles' water by OpenStreetMap (+51+017.water, OrthoLifeXP makes them): the shores are then the map's, the water
+            is levelled and sand lies along it (in the overlay package). A tile without a file, or whose file does not fit it, keeps
+            X-Plane's own water. Null for X-Plane's everywhere.
+            </summary>
+        </member>
         <member name="P:OrthoGlobalXP.Building.PackageOptions.Rebuild">
             <summary>Build every tile again, even those whose DSF is newer than X-Plane's and was made with the same settings.</summary>
         </member>
@@ -243,6 +258,12 @@
         </member>
         <member name="M:OrthoGlobalXP.Building.PackageTiles.Find(OrthoGlobalXP.Building.PackageOptions)">
             <summary>The tiles of every continent's photo package made with these options' folder and prefix.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Building.PackageTiles.FindWithMapWaterAsync(OrthoGlobalXP.Building.PackageOptions,System.Collections.Generic.IReadOnlyCollection{OrthoGlobalXP.Geo.TileCoordinate},System.Threading.CancellationToken)">
+            <summary>
+            The packages whose DSF of a tile has the water of OpenStreetMap (<see cref="P:OrthoGlobalXP.Building.PackageOptions.WaterFolder"/>): the folders by tile, for
+            objects to be placed on that ground rather than X-Plane's own.
+            </summary>
         </member>
         <member name="M:OrthoGlobalXP.Building.PackageTiles.Find(System.String)">
             <summary>The tiles of one package folder.</summary>
@@ -291,6 +312,9 @@
         </member>
         <member name="M:OrthoGlobalXP.Building.TileProgress.#ctor(OrthoGlobalXP.Geo.TileCoordinate,OrthoGlobalXP.Building.TileState,System.String,OrthoGlobalXP.Retexture.RetextureStats,System.TimeSpan)">
             <summary>A tile's state during a build; <see cref="P:OrthoGlobalXP.Building.TileProgress.Stats"/> once it is built.</summary>
+        </member>
+        <member name="P:OrthoGlobalXP.Building.TileProgress.WaterProblem">
+            <summary>Why the tile has X-Plane's own water though the map's was asked for; null otherwise.</summary>
         </member>
         <member name="T:OrthoGlobalXP.Building.BuildSummary">
             <summary>How a build ended.</summary>
@@ -802,9 +826,10 @@
             </list>
             Elevations X-Plane samples from the tile's raster stay sampled, so the relief is X-Plane's own.
             With <paramref name="runways"/>, the textures near airports are of finer zooms (see <see cref="T:OrthoGlobalXP.Imagery.TextureLayout"/>).
+            With <paramref name="fineHeights"/>, heights given in parts of a metre are kept (see <see cref="T:OrthoGlobalXP.Retexture.PhotoPoolLayout"/>).
             </summary>
         </member>
-        <member name="M:OrthoGlobalXP.Retexture.GlobalTileRetexturer.#ctor(OrthoGlobalXP.Imagery.TextureGrid,OrthoGlobalXP.Airports.RunwayZoom)">
+        <member name="M:OrthoGlobalXP.Retexture.GlobalTileRetexturer.#ctor(OrthoGlobalXP.Imagery.TextureGrid,OrthoGlobalXP.Airports.RunwayZoom,System.Boolean)">
             <summary>
             Re-textures one X-Plane Global Scenery tile with photo terrain:
             <list type="number">
@@ -817,6 +842,7 @@
             </list>
             Elevations X-Plane samples from the tile's raster stay sampled, so the relief is X-Plane's own.
             With <paramref name="runways"/>, the textures near airports are of finer zooms (see <see cref="T:OrthoGlobalXP.Imagery.TextureLayout"/>).
+            With <paramref name="fineHeights"/>, heights given in parts of a metre are kept (see <see cref="T:OrthoGlobalXP.Retexture.PhotoPoolLayout"/>).
             </summary>
         </member>
         <member name="M:OrthoGlobalXP.Retexture.GlobalTileRetexturer.Layout(OrthoGlobalXP.Geo.TileCoordinate)">
@@ -861,7 +887,8 @@
             <summary>
             Places the photo terrain's points in pools: each mesh vertex goes to the pool of the 1/16° square it lies in, once per
             texture that uses it (a vertex on a texture edge has other texture coordinates on each side). A square with more points
-            than one pool holds gets more pools with the same extent.
+            than one pool holds gets more pools with the same extent. A pool with sampled elevations can only hold whole metres, so with
+            fine heights the points that have one of their own get pools apart from the sampled ones.
             </summary>
         </member>
         <member name="M:OrthoGlobalXP.Retexture.PhotoPoolLayout.Point(System.Int32,System.Int32,OrthoGlobalXP.Mesh.MeshVertex,System.Double,System.Double)">
@@ -884,6 +911,12 @@
         </member>
         <member name="M:OrthoGlobalXP.Retexture.SourcePools.Vertex(OrthoGlobalXP.Dsf.PoolRef)">
             <summary>A point as a mesh vertex (its first five planes: lon, lat, elevation, normal x, normal y).</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Retexture.SourcePools.PlanesOf(System.Int32)">
+            <summary>How many planes a pool's points have.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Retexture.SourcePools.Value(OrthoGlobalXP.Dsf.PoolRef,System.Int32)">
+            <summary>One plane of a point that <see cref="M:OrthoGlobalXP.Retexture.SourcePools.Vertex(OrthoGlobalXP.Dsf.PoolRef)"/> has read, such as the waves' fetch of X-Plane's water.</summary>
         </member>
         <member name="M:OrthoGlobalXP.Retexture.SourcePools.Empty(System.Int32)">
             <summary>Replaces a pool nothing uses any more with a one-point stand-in, keeping the other pools' indices.</summary>
@@ -968,6 +1001,418 @@
         </member>
         <member name="M:OrthoGlobalXP.Scenery.XPlaneInstallation.FindDefault">
             <summary>The first listed X-Plane 12 folder that has Global Scenery (or only its Demo Areas), or null.</summary>
+        </member>
+        <member name="T:OrthoGlobalXP.Water.ElevationGrid">
+            <summary>A tile's grid of heights (its DEMI and DEMD atoms), which X-Plane takes the heights of most corners from.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.ElevationGrid.Of(OrthoGlobalXP.Dsf.DsfDocument)">
+            <summary>The grid of a DSF; null when it has none that can be read.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.ElevationGrid.At(OrthoGlobalXP.Water.PlanePoint)">
+            <summary>Between the four values around a place; the first row is the southern one.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.ElevationGrid.Reader(System.Int32,System.Int32)">
+            <summary>How a value is stored: 0 a floating-point number, 1 a whole one with a sign, 2 without.</summary>
+        </member>
+        <member name="T:OrthoGlobalXP.Water.Noder">
+            <summary>
+            Cuts lines on the whole-number plane at each other until none cross and none passes a corner closer than half a step.
+            Each line is cut once for both its sides, which is what keeps the mesh without cracks.
+            </summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.Noder.PairsOf(System.Collections.Generic.List{System.Int32},System.Int64[],System.Boolean[])">
+            <summary>Cuts to make: line s (and t, when it is not -1) at a place.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.Noder.Near(System.Int64,System.Int64,System.Int64,System.Int64,System.Int64,System.Int64)">
+            <summary>Whether a point is within half a step of the inside of a line.</summary>
+        </member>
+        <member name="T:OrthoGlobalXP.Water.PairKeys">
+            <summary>Spreads keys made of two numbers: .NET's own hash of a long is one half xor the other, nearly the same for all lines of near corners.</summary>
+        </member>
+        <member name="T:OrthoGlobalXP.Water.ShoreOverlay">
+            <summary>
+            Puts the sand along the corrected shores into a tile's overlay, in place of X-Plane's beaches: polygons of X-Plane's own kind,
+            lines with the water on their left. The sea has X-Plane's sand, water inland our narrow strip,
+            walls and quays our stone edge (<see cref="T:OrthoGlobalXP.Water.ShoreStrip"/>).
+            </summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Water.ShoreOverlay.PoolSide">
+            <summary>The pools of the lines are of 1/8°, twice as wide as the squares the lines begin in.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.ShoreOverlay.With(System.Byte[],OrthoGlobalXP.Water.TileWater)">
+            <param name="overlay">The tile's overlay DSF, with X-Plane's beaches.</param>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.ShoreOverlay.CopyWithout(System.Byte[],System.Int32,OrthoGlobalXP.Dsf.CommandWriter)">
+            <summary>Copies the commands but for the polygons of one definition.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.ShoreOverlay.IsOurs(OrthoGlobalXP.Water.Sand)">
+            <summary>Whether it is one of our own strips. Both have their pieces in the group of <see cref="F:OrthoGlobalXP.Water.Sand.Inland"/>.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.ShoreOverlay.Half(System.Int32)">
+            <summary>A place in a pool twice as wide as the plane's squares.</summary>
+        </member>
+        <member name="T:OrthoGlobalXP.Water.ShoreSnap">
+            <summary>
+            Puts corners of X-Plane's mesh that lie close to a shore of the map onto it. X-Plane's own shores mostly run beside the
+            map's, some decimetres off: kept as they are, they would leave a strip of needles along every shore.
+            </summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.ShoreSnap.#ctor(System.Int32,System.Collections.Generic.IReadOnlyList{OrthoGlobalXP.Water.Ring})">
+            <param name="lat">The tile's: how much closer the meridians are there.</param>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.ShoreSnap.Of(OrthoGlobalXP.Water.PlanePoint)">
+            <summary>The place on the shore for a corner close to it: a corner of the shore where one is near, else the nearest on its line. The tile's edge stays.</summary>
+        </member>
+        <member name="T:OrthoGlobalXP.Water.ShoreStrip">
+            <summary>
+            Our own strips along shores, painted here. For ponds and rivers a narrow beach: about 2 m of sand on the land, wet at the water
+            and fading out under it. For walls and quays an edge of stone: a row of slabs, worn ground behind it, dark wet stone at the water.
+            </summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.ShoreStrip.WriteFiles(System.String)">
+            <summary>Writes the strip's files into the overlay package, for the tiles' overlays to name.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.ShoreStrip.Text(System.String)">
+            <summary>Eight pieces to lay along a shore, and ends that taper off.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.ShoreStrip.Paint(System.Func{System.Int32,System.Int32,System.Boolean,System.ValueTuple{System.Double,System.Double,System.Double,System.Double}})">
+            <summary>16 pixels to the metre; the land is at the top, as in X-Plane's own.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.ShoreStrip.StoneAt(System.Int32,System.Int32,System.Boolean)">
+            <summary>Slabs of 2 m, a joint between any two pieces, so they fit in any order.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.ShoreStrip.Noise(System.Int32,System.Int32,System.Int32,System.Int32,System.Int32)">
+            <summary>
+            Even noise from -1 to 1. X-Plane lays the pieces in any order, so at the border of each piece the noise is the same for
+            all of them (and its slope is none): whichever two meet, they fit.
+            </summary>
+        </member>
+        <member name="T:OrthoGlobalXP.Water.WaterValues">
+            <summary>What X-Plane's own water has at a place: metres above the sea, and its waves' fetch (0 to 1).</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterValues.#ctor(System.Double,System.Double)">
+            <summary>What X-Plane's own water has at a place: metres above the sea, and its waves' fetch (0 to 1).</summary>
+        </member>
+        <member name="T:OrthoGlobalXP.Water.SourceMesh">
+            <summary>X-Plane's own mesh of a tile on the <see cref="T:OrthoGlobalXP.Water.WaterPlane"/>: its triangles, the heights of its corners, and its water.</summary>
+        </member>
+        <member name="P:OrthoGlobalXP.Water.SourceMesh.WaterArea">
+            <summary>The water's area, in square units.</summary>
+        </member>
+        <member name="P:OrthoGlobalXP.Water.SourceMesh.IsClockwise">
+            <summary>Whether its triangles run clockwise.</summary>
+        </member>
+        <member name="P:OrthoGlobalXP.Water.SourceMesh.Heights">
+            <summary>The height of each corner, NaN where it is sampled from the tile's grid of heights.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.SourceMesh.WaterAt(OrthoGlobalXP.Water.PlanePoint)">
+            <summary>X-Plane's own water at a place, or null where it has none; its height is NaN where that is not known.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.SourceMesh.GroundAt(OrthoGlobalXP.Water.PlanePoint)">
+            <summary>How high X-Plane's ground (or water) is at a place, as it draws it; NaN where that is not known.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.SourceMesh.Weights(OrthoGlobalXP.Water.PlaneTriangle,OrthoGlobalXP.Water.PlanePoint)">
+            <summary>How much each corner counts at a place in the triangle; null for one outside.</summary>
+        </member>
+        <member name="T:OrthoGlobalXP.Water.SourceMesh.TriangleCells">
+            <summary>Triangles by the cells of some 430 m their boxes touch.</summary>
+        </member>
+        <member name="T:OrthoGlobalXP.Water.InlandWater">
+            <summary>An area of water inland. <paramref name="IsStill"/>: whether the map says it stands (true) or flows (false); null when it does not say.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.InlandWater.#ctor(System.Collections.Generic.IReadOnlyList{OrthoGlobalXP.Water.Ring},System.Nullable{System.Boolean})">
+            <summary>An area of water inland. <paramref name="IsStill"/>: whether the map says it stands (true) or flows (false); null when it does not say.</summary>
+        </member>
+        <member name="T:OrthoGlobalXP.Water.Sand">
+            <summary>What lies along a shore, by its number in the water file: the kinds of sand, and stone.</summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Water.Sand.Inland">
+            <summary>The narrow strip of waters inland, ours (<see cref="T:OrthoGlobalXP.Water.ShoreStrip"/>).</summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Water.Sand.Beach">
+            <summary>X-Plane's wide sand, where the map has a beach at the sea.</summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Water.Sand.Coast">
+            <summary>X-Plane's narrow sand, along the rest of the sea.</summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Water.Sand.Stone">
+            <summary>The stone edge of walls and quays, ours (<see cref="T:OrthoGlobalXP.Water.ShoreStrip"/>).</summary>
+        </member>
+        <member name="T:OrthoGlobalXP.Water.SandLine">
+            <summary>A line of sand or stone, with the water on its left.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.SandLine.#ctor(OrthoGlobalXP.Water.Sand,System.Boolean,System.Collections.Generic.IReadOnlyList{OrthoGlobalXP.Water.PlanePoint})">
+            <summary>A line of sand or stone, with the water on its left.</summary>
+        </member>
+        <member name="T:OrthoGlobalXP.Water.TileWater">
+            <summary>
+            The water of a tile by OpenStreetMap, read from the file OrthoLifeXP makes of it (its <c>Water/WaterFile</c> describes the
+            format; the two change together).
+            </summary>
+        </member>
+        <member name="P:OrthoGlobalXP.Water.TileWater.Fingerprint">
+            <summary>Of the water alone: another map with the same water has the same.</summary>
+        </member>
+        <member name="P:OrthoGlobalXP.Water.TileWater.Shores">
+            <summary>The outlines of all water, and those of the islands in it, which run the other way round.</summary>
+        </member>
+        <member name="P:OrthoGlobalXP.Water.TileWater.Inland">
+            <summary>The largest first.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.TileWater.PathOf(System.String,OrthoGlobalXP.Geo.TileCoordinate)">
+            <summary>The tile's file in a folder of water files.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.TileWater.Parse(System.Byte[],OrthoGlobalXP.Geo.TileCoordinate)">
+            <exception cref="T:OrthoGlobalXP.Water.WaterCorrectionException">It is no water file of the tile, or a damaged one.</exception>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.TileWater.Count(System.IO.BinaryReader,System.Int32)">
+            <summary>A number of things of at least <paramref name="bytes"/> each, which must still be in the file.</summary>
+        </member>
+        <member name="T:OrthoGlobalXP.Water.Triangulation">
+            <summary>
+            A Delaunay triangulation of the tile's square that keeps given lines as edges, all in whole numbers. Corner i of a triangle is
+            opposite its neighbour i. Triangles run counter-clockwise. A triangle's mark (water) goes over to those it is turned or cut into.
+            </summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.Triangulation.InsertNew(System.Int32,System.Int32)">
+            <summary>Adds a point of the list made after the others.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.Triangulation.Keep(System.Int32,System.Int32,System.Boolean)">
+            <summary>Makes a line an edge that stays. With <paramref name="onlyOnLand"/> it is left alone in water. The line must cross no kept one and pass no corner.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.Triangulation.Towards(System.Int32,System.Int32)">
+            <summary>The triangle at a the line to b goes into, and -1; or one with the edge a-b, and the corner opposite.</summary>
+        </member>
+        <member name="T:OrthoGlobalXP.Water.WaterCorrection">
+            <summary>
+            Gives a tile of X-Plane's Global Scenery the map's water: its mesh is cut anew along the map's shores, the water levelled, and
+            the DSF written with one land terrain, for <see cref="T:OrthoGlobalXP.Retexture.GlobalTileRetexturer"/> to work on as on X-Plane's own.
+            </summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Water.WaterCorrection.Version">
+            <summary>Raised when the way water is corrected changes, so tiles corrected before are made again.</summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Water.WaterCorrection.MostChanged">
+            <summary>The map is not believed when it takes or adds more than this share of the tile, or most of X-Plane's large waters: 30 km² and more.</summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Water.WaterCorrection.LargeWater">
+            <summary>The map is not believed when it takes or adds more than this share of the tile, or most of X-Plane's large waters: 30 km² and more.</summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Water.WaterCorrection.LeastLeft">
+            <summary>The map is not believed when it takes or adds more than this share of the tile, or most of X-Plane's large waters: 30 km² and more.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterCorrection.FingerprintOf(OrthoGlobalXP.Water.TileWater)">
+            <summary>What the tile's record says of the water it was made with.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterCorrection.Apply(System.Byte[],OrthoGlobalXP.Water.TileWater,System.Threading.CancellationToken)">
+            <param name="dsf">X-Plane's own tile, unpacked.</param>
+            <returns>The tile with the map's water, its water's heights in parts of a metre.</returns>
+            <exception cref="T:OrthoGlobalXP.Water.WaterCorrectionException">The map's water does not fit the tile, or could not be cut into it.</exception>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterCorrection.CheckAreas(System.Double,System.Double,System.Int32)">
+            <summary>A map without its coastline would put land where the sea is, or the other way round.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterCorrection.Replace(OrthoGlobalXP.Dsf.DsfDocument,OrthoGlobalXP.Water.WaterMesh,OrthoGlobalXP.Water.WaterHeights,System.Boolean,OrthoGlobalXP.Water.TileWater)">
+            <summary>Puts the mesh in place of X-Plane's. The land has one terrain, as the re-texturing replaces it.</summary>
+        </member>
+        <member name="T:OrthoGlobalXP.Water.WaterCorrection.Pools">
+            <summary>
+            The mesh's points in 16-bit pools of 1/16° squares: those of water (7 planes) and land (5), and those with a height of their own
+            and those without, apart: only a pool of whole metres can leave a height to X-Plane.
+            </summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterCorrection.Pools.#ctor(OrthoGlobalXP.Water.WaterMesh,OrthoGlobalXP.Water.WaterHeights)">
+            <summary>
+            The mesh's points in 16-bit pools of 1/16° squares: those of water (7 planes) and land (5), and those with a height of their own
+            and those without, apart: only a pool of whole metres can leave a height to X-Plane.
+            </summary>
+        </member>
+        <member name="T:OrthoGlobalXP.Water.WaterCorrectionException">
+            <summary>A tile's water could not be corrected by the map: it keeps X-Plane's own.</summary>
+        </member>
+        <member name="T:OrthoGlobalXP.Water.WaterHeights">
+            <summary>
+            How high the corners of a <see cref="T:OrthoGlobalXP.Water.WaterMesh"/> are. The land keeps X-Plane's heights. Water begins with X-Plane's own where it
+            has some, else with the ground, and is then levelled (<see cref="T:OrthoGlobalXP.Water.WaterLevels"/>); the sea is at 0.
+            </summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Water.WaterHeights.Steps">
+            <summary>Heights of water are kept in sixteenths of a metre.</summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Water.WaterHeights.NearKnown">
+            <summary>How far along the water X-Plane's height beside it counts: 150 m.</summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Water.WaterHeights.SmallFetch">
+            <summary>The waves' fetch of water X-Plane has not: a pond's.</summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Water.WaterHeights.LevelGround">
+            <summary>Water X-Plane has not is taken for level where the ground under it differs by no more than this.</summary>
+        </member>
+        <member name="P:OrthoGlobalXP.Water.WaterHeights.Heights">
+            <summary>Metres above the sea of each point; NaN leaves it to the tile's grid of heights.</summary>
+        </member>
+        <member name="P:OrthoGlobalXP.Water.WaterHeights.Fetch">
+            <summary>The waves' fetch at each point of the water, 0 to 1.</summary>
+        </member>
+        <member name="T:OrthoGlobalXP.Water.WaterHeights.Body">
+            <summary>Connected water: its points, and for each those beside it.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterHeights.Body.#ctor(System.Collections.Generic.List{System.Int32},System.Collections.Generic.Dictionary{System.Int32,System.Collections.Generic.List{System.Int32}})">
+            <summary>Connected water: its points, and for each those beside it.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterHeights.FirstGuess(OrthoGlobalXP.Water.WaterHeights.Body)">
+            <summary>X-Plane's height where it has water, 0 at sea, and the best guess elsewhere.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterHeights.SpreadKnown(OrthoGlobalXP.Water.WaterHeights.Body,System.Collections.Generic.Dictionary{System.Int32,System.Double},System.Collections.Generic.Dictionary{System.Int32,System.Double})">
+            <summary>Water close to X-Plane's is as high as that.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterHeights.Lakes">
+            <summary>Which area of standing water each wet point is in, or -1.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterHeights.Falls(System.Collections.Generic.List{System.Int32})">
+            <summary>Whether X-Plane's own water there falls as a river's does: what the map does not say more of is a lake otherwise.</summary>
+        </member>
+        <member name="T:OrthoGlobalXP.Water.WaterLevels">
+            <summary>
+            Levels connected water. Standing water has one height. Flowing water is cut across into reaches of 40 m by the distance to
+            where it leaves; each reach is flat from bank to bank and none is higher than the next one upstream. The whole metres of
+            X-Plane's heights are evened out along the way by at most half a metre, so weirs stay.
+            </summary>
+            <param name="lake">Which area of standing water each point is in, or -1.</param>
+            <param name="isKnown">Whether X-Plane has water at a point.</param>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterLevels.#ctor(System.Collections.Generic.IReadOnlyList{OrthoGlobalXP.Water.PlanePoint},System.Int32[],System.Boolean[],System.Func{System.Int32,System.Boolean})">
+            <summary>
+            Levels connected water. Standing water has one height. Flowing water is cut across into reaches of 40 m by the distance to
+            where it leaves; each reach is flat from bank to bank and none is higher than the next one upstream. The whole metres of
+            X-Plane's heights are evened out along the way by at most half a metre, so weirs stay.
+            </summary>
+            <param name="lake">Which area of standing water each point is in, or -1.</param>
+            <param name="isKnown">Whether X-Plane has water at a point.</param>
+        </member>
+        <member name="F:OrthoGlobalXP.Water.WaterLevels.Reach">
+            <summary>The length of a reach, and of water small enough to be flat as a whole when it is nearly so.</summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Water.WaterLevels.Small">
+            <summary>The length of a reach, and of water small enough to be flat as a whole when it is nearly so.</summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Water.WaterLevels.MostChange">
+            <summary>Metres: how far a reach may be taken from X-Plane's height to make the water fall, and then to make it fall evenly.</summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Water.WaterLevels.Rounding">
+            <summary>Metres: how far a reach may be taken from X-Plane's height to make the water fall, and then to make it fall evenly.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterLevels.Of(System.Collections.Generic.List{System.Int32},System.Collections.Generic.Dictionary{System.Int32,System.Collections.Generic.List{System.Int32}},System.Collections.Generic.Dictionary{System.Int32,System.Double})">
+            <param name="body">The points of connected water.</param>
+            <param name="links">For each, those beside it.</param>
+            <param name="raw">X-Plane's heights, or the best guess of them.</param>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterLevels.IsFlat(System.Collections.Generic.List{System.Int32},System.Double[])">
+            <summary>A lake, or water whose heights differ by little.</summary>
+        </member>
+        <member name="T:OrthoGlobalXP.Water.WaterLevels.Reaches">
+            <summary>Connected points of one lake, of the sea, or of one step of the distance to where the water leaves.</summary>
+            <param name="Of">The reach of each point.</param>
+            <param name="Near">Those beside each.</param>
+            <param name="Order">From where the water leaves upstream.</param>
+            <param name="Rank">The place of each in <paramref name="Order"/>.</param>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterLevels.Reaches.#ctor(System.Collections.Generic.Dictionary{System.Int32,System.Int32},System.Collections.Generic.List{System.Collections.Generic.List{System.Int32}},System.Collections.Generic.HashSet{System.Int32}[],System.Boolean[],System.Boolean[],System.Int32[],System.Int32[])">
+            <summary>Connected points of one lake, of the sea, or of one step of the distance to where the water leaves.</summary>
+            <param name="Of">The reach of each point.</param>
+            <param name="Near">Those beside each.</param>
+            <param name="Order">From where the water leaves upstream.</param>
+            <param name="Rank">The place of each in <paramref name="Order"/>.</param>
+        </member>
+        <member name="P:OrthoGlobalXP.Water.WaterLevels.Reaches.Of">
+            <summary>The reach of each point.</summary>
+        </member>
+        <member name="P:OrthoGlobalXP.Water.WaterLevels.Reaches.Near">
+            <summary>Those beside each.</summary>
+        </member>
+        <member name="P:OrthoGlobalXP.Water.WaterLevels.Reaches.Order">
+            <summary>From where the water leaves upstream.</summary>
+        </member>
+        <member name="P:OrthoGlobalXP.Water.WaterLevels.Reaches.Rank">
+            <summary>The place of each in <paramref name="Order"/>.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterLevels.Reaches.IsFixed(System.Int32)">
+            <summary>Lakes and the sea keep one height; only rivers are evened out.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterLevels.Seen(OrthoGlobalXP.Water.WaterLevels.Reaches,System.Collections.Generic.Dictionary{System.Int32,System.Double})">
+            <summary>How high X-Plane has each reach: the middle of its points', and of the reaches beside it.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterLevels.Falling(OrthoGlobalXP.Water.WaterLevels.Reaches,System.Double[])">
+            <summary>Between the highest of what lies downstream and the lowest of what lies upstream: neither ever rises downstream.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterLevels.Outlet(System.Collections.Generic.List{System.Int32},System.Collections.Generic.Dictionary{System.Int32,System.Collections.Generic.List{System.Int32}},System.Collections.Generic.Dictionary{System.Int32,System.Double},System.Double)">
+            <summary>Where water without the sea leaves: of its lowest points the one farthest from its highest.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterLevels.Distances(System.Collections.Generic.List{System.Int32},System.Collections.Generic.Dictionary{System.Int32,System.Collections.Generic.List{System.Int32}})">
+            <summary>How far each point is from the nearest of some, along the water.</summary>
+        </member>
+        <member name="T:OrthoGlobalXP.Water.WaterMesh">
+            <summary>
+            X-Plane's mesh of a tile cut anew along the map's shores: every line of X-Plane's land and every shore is an edge of it, and each
+            triangle is water or land as the map has it. Heights are not its matter (<see cref="T:OrthoGlobalXP.Water.WaterHeights"/>).
+            </summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Water.WaterMesh.DeepenFrom">
+            <summary>Water wider than this from shore to shore gets a corner in its middle: eight metres.</summary>
+        </member>
+        <member name="P:OrthoGlobalXP.Water.WaterMesh.IsShore">
+            <summary>Whether each point is on a shore.</summary>
+        </member>
+        <member name="P:OrthoGlobalXP.Water.WaterMesh.IsWet">
+            <summary>Whether each point is a corner of water.</summary>
+        </member>
+        <member name="P:OrthoGlobalXP.Water.WaterMesh.WaterArea">
+            <summary>The water's area, in square units.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterMesh.Cut(OrthoGlobalXP.Water.SourceMesh,OrthoGlobalXP.Water.TileWater,System.Threading.CancellationToken)">
+            <exception cref="T:OrthoGlobalXP.Water.WaterCorrectionException">No sound mesh came of it.</exception>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterMesh.MarkWater">
+            <summary>Areas closed in by shores are water or not as a whole, by a place well inside their largest triangle.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterMesh.Deepen">
+            <summary>Water from shore to shore gets a corner in the middle, where it is deep: the shore's corners have no depth.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterMesh.Check">
+            <summary>The mesh covers the whole tile, once, with no hole; anything else must not reach X-Plane.</summary>
+        </member>
+        <member name="T:OrthoGlobalXP.Water.PlanePoint">
+            <summary>A place on the <see cref="T:OrthoGlobalXP.Water.WaterPlane"/>.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.PlanePoint.#ctor(System.Int32,System.Int32)">
+            <summary>A place on the <see cref="T:OrthoGlobalXP.Water.WaterPlane"/>.</summary>
+        </member>
+        <member name="T:OrthoGlobalXP.Water.WaterPlane">
+            <summary>
+            The whole-number plane a tile's water is cut on: the steps of a DSF's 16-bit pools of 1/16°, about 11 cm, from the tile's
+            south-west corner. What is computed on it is stored exactly, so nothing moves (or opens) when the tile is written.
+            </summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterPlane.SquareKilometres(System.Int32)">
+            <summary>The square kilometres of a square unit.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterPlane.EastOf(System.Int32)">
+            <summary>How much shorter a degree of longitude is than one of latitude in the tile's middle.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterPlane.AlongEdge(OrthoGlobalXP.Water.PlanePoint,OrthoGlobalXP.Water.PlanePoint)">
+            <summary>Whether a line runs along the tile's own edge, which is no shore.</summary>
+        </member>
+        <member name="T:OrthoGlobalXP.Water.Side">
+            <summary>Where a place lies to an outline.</summary>
+        </member>
+        <member name="T:OrthoGlobalXP.Water.Ring">
+            <summary>A closed outline on the <see cref="T:OrthoGlobalXP.Water.WaterPlane"/>, with its box.</summary>
+        </member>
+        <member name="P:OrthoGlobalXP.Water.Ring.Area">
+            <summary>In square units, negative for an island.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.Ring.Contains(System.Double,System.Double)">
+            <summary>Whether a place that is on no outline is inside.</summary>
         </member>
         <member name="T:System.Text.RegularExpressions.Generated.RangePattern_0">
             <summary>Custom <see cref="T:System.Text.RegularExpressions.Regex"/>-derived type for the RangePattern method.</summary>

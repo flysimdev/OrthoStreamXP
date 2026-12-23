@@ -4,7 +4,7 @@
 
 OrthoStreamXP streams photos onto scenery packages: the ground's shape (the mesh) for each area. The **Packages** page has two ways to get them, one on each tab:
 
-- **Build own packages** (the first tab): make packages for any part of the world from X-Plane's own Global Scenery, here on your PC. Nothing is downloaded to build them.
+- **Build own packages** (the first tab): make tiles for streaming for any part of the world from X-Plane's own Global Scenery, world objects (buildings, forests, roads...) from OpenStreetMap, or both, here on your PC.
 - **Download kubilus1 packages**: download the mesh of a whole region (Europe, North America...) made by AutoOrtho's author.
 
 You can also use packages of your own. Whichever you use, keep each source in a folder of its own (see [One folder per source](#one-folder-per-source)).
@@ -13,15 +13,24 @@ You can also use packages of your own. Whichever you use, keep each source in a 
 
 ![The Build own packages tab: 24 tiles picked on the map, all of them built](images/packages-build.png)
 
-The packages are made from the Global Scenery installed with your X-Plane (the `X-Plane 12 Global Scenery` and `X-Plane 12 Demo Areas` folders). It is only read, never changed. Each 1° tile keeps X-Plane's relief, water and coastlines; its ground gets the photo textures, with finer photos near the runways, and X-Plane's roads, forests and buildings go into an overlay package beside it. A tile takes a few seconds to build. The line under the page's introduction says how many tiles your X-Plane has; choose your X-Plane folder in [Settings › Folders](settings.md#folders) first if it asks for it.
+Check what to make at the top, pick the tiles on the map, and build. **Tiles for streaming** and **World objects** work alone or together:
 
-### Scenery packages folder
+- **Tiles for streaming** (checked at first): the ground OrthoStreamXP covers with photos as you fly.
+- **World objects**: buildings, forests, roads, railways, power lines and more, to stand on the tiles for streaming or on any other scenery.
 
-The card at the top shows the folder the packages are built in. It is your scenery packages folder (see [Settings › Folders](settings.md#folders)) unless you choose another.
+With both checked, the tiles for streaming also get better shores (see [Corrected water](#corrected-water)).
+
+Hold the mouse over a checkbox to read what it makes. **Options** opens the settings of what is checked.
+
+### Tiles for streaming
+
+The tiles for streaming are made from the Global Scenery installed with your X-Plane (the `X-Plane 12 Global Scenery` and `X-Plane 12 Demo Areas` folders). It is only read, never changed. Each 1° tile keeps X-Plane's relief, water and coastlines; its ground gets the photo textures, with finer photos near the runways, and X-Plane's roads, forests and buildings go into an overlay package beside it. A tile takes a few seconds to build. Choose your X-Plane folder in [Settings › Folders](settings.md#folders) first if the page asks for it.
+
+**Folder of the tiles for streaming**, under **Options**, shows the folder their packages are built in. It is your scenery packages folder (see [Settings › Folders](settings.md#folders)) unless you choose another.
 
 - **Choose…** picks another folder to build in.
 - **Open** opens the folder in Explorer.
-- **Stream from here** makes this folder your scenery packages folder, so OrthoStreamXP streams the packages built in it. It shows only while the folder is a different one, and works while OrthoStreamXP is stopped. Until then the card warns that *OrthoStreamXP will not stream the packages built here*.
+- **Stream from here** makes this folder your scenery packages folder, so OrthoStreamXP streams the packages built in it. It shows under the checkboxes only while the folder is a different one, and works while OrthoStreamXP is stopped. Until then the page warns that *OrthoStreamXP will not stream the packages built here*.
 
 Keep this folder for the built packages only: don't build them into a folder with downloaded regions or packages from other tools (see [One folder per source](#one-folder-per-source)).
 
@@ -37,27 +46,55 @@ The packages are named after their continent and end in `_XP` (made from X-Plane
 | Australia and the Pacific | `OrthoGlobal_AustraliaPacific_XP` |
 | Roads, forests and buildings | `OrthoGlobal_Overlays_XP` |
 
+#### Corrected water
+
+X-Plane's own lakes, rivers and coasts are coarse: beside the photos, the water often stops short of the shore or runs over the land. Build the tiles for streaming with **World objects** checked too, and they get the map's shorelines instead, by themselves:
+
+- seas, lakes, rivers and harbours follow the shores in OpenStreetMap, and waters X-Plane lacks are added (from about 1000 m²);
+- lakes are level, and rivers flow downhill evenly;
+- a strip of sand softens the shore, and walls and quays get an edge of stone; docks, canals and buildings have neither.
+
+The first build downloads the map of the region, the same one the world objects use: often 100 MB to 1 GB for a tile, once. After that, corrected water adds some 15 seconds to a tile, more where the map is large.
+
+- **Tiles you built before** without world objects are built again, with corrected water, when you build them with both checked.
+- **Tiles that have corrected water** keep it when you later build tiles for streaming alone.
+- **If the map cannot be used** (no connection, or a coastline with gaps), the tile keeps X-Plane's own water and the log says why. A tile that already has corrected water keeps it.
+- **World objects** built for such a tile follow its new shores by themselves. If you built its world objects before, build them again.
+- At the border between a corrected tile and one that is not, the shores may not meet exactly. Build neighbouring tiles the same way.
+
+### World objects
+
+World objects are made from OpenStreetMap, with trees where satellite measurements of their height show them. They work over any scenery: your tiles for streaming, X-Plane's own or AutoOrtho's. They go into X-Plane's `Custom Scenery` folder as `OrthoLife_*` packages, one for each kind (buildings, forests, roads...), which hide X-Plane's own of that kind. OrthoStreamXP lists them in `scenery_packs.ini` in the order they need.
+
+Under **Options**:
+
+- **Tree detail** sets how many single trees are found, and how much is downloaded for a tile: from about 70 MB (coarse) to 1.8 GB (finest).
+- **Get a newer map** asks Geofabrik for a newer OpenStreetMap map than the one downloaded before.
+- **Rebuild unchanged tiles** makes everything anew. Otherwise only what changed is made again.
+
+The maps and tree heights are downloaded once; a tile then takes a minute or so. Close X-Plane before you build world objects.
+
 ### Picking the tiles
 
 Only the tiles your X-Plane has scenery for can be picked; tiles of open sea cannot.
 
-- **Pick by region or country:** type a continent, subregion, country, region or state, such as *Germany*, *Bavaria* or *Western Europe*, choose it in the list and click **Pick** (or press Enter). Every tile it touches that X-Plane has scenery for is picked, borders included, and the map shows them. **Unpick** drops its tiles again.
-- **On the map:** click a tile to pick or drop it, Shift+drag to pick a rectangle, Ctrl+drag to drop one. Drag to move the map and scroll to zoom. Zoomed in, the runways and the finer textures around them show. The buttons at the bottom right zoom in, zoom out and show the picked tiles.
-- **Clear** drops every picked tile.
+- **By region or country:** in the search above the map, type a continent, subregion, country, region or state, such as *Germany*, *Bavaria* or *Western Europe*, choose it in the list and click **Pick** (or press Enter). Every tile it touches that X-Plane has scenery for is picked, borders included, and the map shows them. **Unpick** drops its tiles again.
+- **On the map:** click a tile to pick or drop it, Shift+drag to pick a rectangle, Ctrl+drag to drop one. Drag to move the map and scroll to zoom. Zoomed in, the runways and the finer textures around them show. The buttons at the top right zoom in, zoom out and show the picked tiles.
+- **Unpick All**, beside **Pick** and **Unpick**, drops every picked tile.
 
-The legend at the top of the map shows the tiles **In X-Plane** (outlined), **Picked**, **Built**, **Building** and **Failed**, and the **Airports**. Hovering over a tile names it, says whether it is built, and names the package it goes into. Under the map, **OpenStreetMap** shows the map's streets under the tiles (downloaded as you look, kept for two weeks), and **City names** names the cities.
+The legend at the top of the map shows the tiles **In X-Plane** (outlined), **Picked**, **Built**, **Building** and **Failed**, and the **Airports**. A tile shows as **Built** when it has everything checked at the top. Hovering over a tile names it, says which kinds it has, and names the package of its tile for streaming. At the map's bottom left, **Street map** shows OpenStreetMap under the tiles (downloaded as you look, kept for two weeks), and **City names** names the cities.
 
 The page remembers the picked tiles for the next start.
 
 ### Building
 
-Click **Build the picked tiles**. The progress bar and the line beside the buttons show how far it is, and the tiles turn from **Building** to **Built** on the map. The list below the map logs each tile, and the same lines go to OrthoStreamXP's log.
+Click **Build the picked tiles**. With corrected water, the map is read for all the tiles first. With both kinds checked, all the tiles for streaming are made first, then the world objects. The progress bar and the line beside the buttons show how far it is, and the tiles turn from **Building** to **Built** on the map. The list below the map logs each tile, and the same lines go to OrthoStreamXP's log.
 
 - **Stop** ends the build. The tiles already built are kept. If you close the window during a build, OrthoStreamXP asks first, and keeps them too.
 - **Building again** skips the tiles that are already up to date, so you can add more areas at any time.
-- **While OrthoStreamXP runs**, you can build, but the new tiles are streamed from its next start: stop and start OrthoStreamXP, with X-Plane closed.
+- **While OrthoStreamXP runs**, you can build tiles for streaming, but they are streamed from its next start: stop and start OrthoStreamXP, with X-Plane closed.
 
-The packages are made from your own X-Plane installation and are not for redistribution.
+The packages are made from your own X-Plane installation and are not for redistribution. World objects and corrected water use map data © OpenStreetMap contributors (ODbL) and tree heights © Meta and World Resources Institute (CC BY 4.0).
 
 ## Download kubilus1 packages
 

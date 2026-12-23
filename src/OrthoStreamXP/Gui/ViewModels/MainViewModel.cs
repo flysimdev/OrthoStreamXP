@@ -92,7 +92,7 @@ internal sealed class MainViewModel : ObservableObject
         Packages = new PackagesViewModel(Mount, Preferences, MeshHttp, MeshInstalls, PackagesFolder);
         // The Build tab sets the packages folder through the Settings page, so that page shows it and checks it as its own box does.
         BuildScenery = new BuildSceneryViewModel(Mount, () => SettingsDocument.Load(SettingsDocument.DefaultPath).Get("xplane"), PackagesFolder,
-            folder => Settings.PackagesFolder = folder, new SceneryBuildPreferencesStore(SceneryBuildPreferencesStore.DefaultPath));
+            folder => Settings.PackagesFolder = folder, new SceneryBuildPreferencesStore(SceneryBuildPreferencesStore.DefaultPath), WorldObjectsTools.Default);
         PackagesPage = new PackagesPageViewModel(Packages, BuildScenery);
         Scenery = new SceneryViewModel(Mount, () => SettingsDocument.Load(SettingsDocument.DefaultPath).Get("xplane"));
         Airports = new AirportsViewModel(Mount, () => SettingsDocument.Load(SettingsDocument.DefaultPath).Get("xplane"));
@@ -138,9 +138,9 @@ internal sealed class MainViewModel : ObservableObject
     public HttpClient MeshHttp { get; } = PackagesViewModel.CreateHttpClient();
     /// <summary>One region install or delete at a time, from the Packages page or the setup.</summary>
     public InstallSlot MeshInstalls { get; } = new();
-    /// <summary>Photo-terrain packages made from X-Plane's own Global Scenery, for the tiles picked on a map: the Packages page's Build tab.</summary>
+    /// <summary>Photo tiles from X-Plane's own Global Scenery and world objects from OpenStreetMap, for the tiles picked on a map: the Packages page's Build tab.</summary>
     public BuildSceneryViewModel BuildScenery { get; }
-    /// <summary>The Packages page: its Download and Build tabs.</summary>
+    /// <summary>The Packages page: its Build and Download tabs.</summary>
     public PackagesPageViewModel PackagesPage { get; }
     /// <summary>X-Plane's scenery_packs.ini, to switch packages on or off.</summary>
     public SceneryViewModel Scenery { get; }

@@ -33,7 +33,7 @@ The simplest way, if you have no scenery packages yet. OrthoStreamXP makes them 
 
 ![Setup step 3: a folder without scenery packages](images/setup-scenery-empty.png)
 
-A map of the world opens, the same as on the **Packages** page's **Build own packages** tab. Pick the areas you fly, by name under **Pick by region or country** or by clicking tiles on the map, and click **Build the picked tiles**. Each tile takes a few seconds. When the build ends, the folder the packages were built in is chosen as your scenery packages folder and **Next** becomes available. **Stream from here** chooses it straight away.
+A map of the world opens, the same as on the **Packages** page's **Build own packages** tab (which can also build world objects). Pick the areas you fly, by name in the search above the map or by clicking tiles on the map, and click **Build the picked tiles**. Each tile takes a few seconds. When the build ends, the folder the packages were built in is chosen as your scenery packages folder and **Next** becomes available. **Stream from here** chooses it straight away.
 
 ![Setup step 3: building your own packages](images/setup-scenery-build.png)
 

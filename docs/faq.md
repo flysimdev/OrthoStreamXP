@@ -40,7 +40,7 @@ OrthoStreamXP suits a different way of flying:
 
 ### How does it handle the transition from water to land?
 
-It does not change it. The water, the coastlines and the sea and inland water come from your scenery packages, with the settings they were built with. OrthoStreamXP only supplies the photos. If you are happy with the water in your Ortho4XP or OrthoStudio XP packages, it looks the same with OrthoStreamXP.
+It does not change it. The water, the coastlines and the sea and inland water come from your scenery packages, with the settings they were built with. OrthoStreamXP only supplies the photos. For the packages you build in OrthoStreamXP, building them together with **World objects** gives them the map's shorelines in place of X-Plane's (see [Packages › Corrected water](packages.md#corrected-water)). If you are happy with the water in your Ortho4XP or OrthoStudio XP packages, it looks the same with OrthoStreamXP.
 
 ### Does it work with SimHeaven (X-World)?
 

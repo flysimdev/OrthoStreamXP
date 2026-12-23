@@ -116,8 +116,48 @@ public sealed class ViewsTests
                         page.UpdateLayout();
                         new System.Windows.Media.Imaging.RenderTargetBitmap(1000, 900, 96, 96, System.Windows.Media.PixelFormats.Pbgra32).Render(page);
                         Assert.Equal("2 tiles picked", model.SelectionText);
-                        Assert.True(model.IsPackagesFolder);
+                        Assert.True(model.Photos.IsPackagesFolder);
+                        Assert.DoesNotContain(Descendants<System.Windows.Controls.CheckBox>(page), c => c.Content is ("Tiles for streaming" or "World objects") && Shown(c));
                     }
+                }
+
+                // With the world objects offered too: a checkbox for each kind, the settings of those checked under Options, closed at first.
+                using (var tree = new TempTree())
+                {
+                    var model = new OrthoStreamXP.Gui.BuildSceneryViewModel(new OrthoStreamXP.Gui.MountController(), () => tree.Root, () => tree.Root, _ => { },
+                        new OrthoStreamXP.Setup.SceneryBuildPreferencesStore(tree.PathOf("scenery-build.json")),
+                        new OrthoStreamXP.Gui.WorldObjectsTools(new OrthoStreamXP.Setup.SceneryObjectsPreferencesStore(tree.PathOf("scenery-objects.json")), tree.PathOf("downloads"), new OrthoStreamXP.Setup.SceneryObjectsWorker("missing.exe")));
+                    var page = new OrthoStreamXP.Gui.BuildSceneryView { DataContext = model };
+                    void Render()
+                    {
+                        page.Measure(new Size(1000, 1300));
+                        page.Arrange(new Rect(0, 0, 1000, 1300));
+                        page.UpdateLayout();
+                        new System.Windows.Media.Imaging.RenderTargetBitmap(1000, 1300, 96, 96, System.Windows.Media.PixelFormats.Pbgra32).Render(page);
+                    }
+                    bool HasText(string text) => Descendants<System.Windows.Controls.TextBlock>(page).Any(t => t.Text == text && Shown(t));
+
+                    Render();
+                    bool? Checked(string label) => Descendants<System.Windows.Controls.CheckBox>(page).Single(c => c.Content is string text && text == label && Shown(c)).IsChecked;
+                    Assert.True(Checked("Tiles for streaming"));
+                    Assert.False(Checked("World objects"));
+                    Assert.False(model.Photos.CorrectsWater);
+                    Assert.False(HasText("Folder of the tiles for streaming"));
+                    ((System.Windows.Controls.Primitives.ToggleButton)page.FindName("OptionsButton")).IsChecked = true;
+                    Render();
+                    Assert.True(HasText("Folder of the tiles for streaming"));
+                    Assert.False(HasText("Tree detail"));
+
+                    model.BuildObjects = true;
+                    Assert.True(model.Photos.CorrectsWater);
+                    Render();
+                    Assert.True(HasText("Folder of the tiles for streaming") && HasText("Tree detail"));
+                    Assert.Equal(2, Descendants<System.Windows.Controls.ComboBox>(page).Single().SelectedValue);
+
+                    model.BuildPhotos = false;
+                    Render();
+                    Assert.False(HasText("Folder of the tiles for streaming"));
+                    Assert.True(HasText("Tree detail"));
                 }
 
                 // The Build tab sits in the Packages page's scroller: its log following its last line does not scroll the page.
@@ -166,5 +206,24 @@ public sealed class ViewsTests
         thread.Start();
         thread.Join();
         Assert.Null(error);
+    }
+
+    /// <summary>Neither it nor anything it is in is collapsed (the pages here are in no window, so IsVisible is always false).</summary>
+    private static bool Shown(UIElement element)
+    {
+        for (DependencyObject? at = element; at is not null; at = System.Windows.Media.VisualTreeHelper.GetParent(at))
+            if (at is UIElement { Visibility: not Visibility.Visible }) return false;
+        return true;
+    }
+
+    /// <summary>The elements of a type under <paramref name="root"/>, in its visual tree.</summary>
+    private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            DependencyObject child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+            if (child is T found) yield return found;
+            foreach (T below in Descendants<T>(child)) yield return below;
+        }
     }
 }
