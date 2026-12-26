@@ -16,11 +16,11 @@ You can also use packages of your own. Whichever you use, keep each source in a 
 Check what to make at the top, pick the tiles on the map, and build. **Tiles for streaming** and **World objects** work alone or together:
 
 - **Tiles for streaming** (checked at first): the ground OrthoStreamXP covers with photos as you fly.
-- **World objects**: buildings, forests, roads, railways, power lines and more, to stand on the tiles for streaming or on any other scenery.
+- **World objects**: buildings, forests, roads, railways, power lines and more, to stand on the tiles for streaming built here.
 
 With both checked, the tiles for streaming also get better shores (see [Corrected water](#corrected-water)).
 
-Hold the mouse over a checkbox to read what it makes. **Options** opens the settings of what is checked.
+**How it works** opens a short guide with the steps and what each option is for; it can stay open while you build. Hold the mouse over a checkbox to read what it makes. **Options** opens the settings of what is checked.
 
 ### Tiles for streaming
 
@@ -64,13 +64,18 @@ The first build downloads the map of the region, the same one the world objects 
 
 ### World objects
 
-World objects are made from OpenStreetMap, with trees where satellite measurements of their height show them. They work over any scenery: your tiles for streaming, X-Plane's own or AutoOrtho's. They go into X-Plane's `Custom Scenery` folder as `OrthoLife_*` packages, one for each kind (buildings, forests, roads...), which hide X-Plane's own of that kind. OrthoStreamXP lists them in `scenery_packs.ini` in the order they need.
+World objects are made from OpenStreetMap, with trees where satellite measurements of their height show them. They are tested with tiles for streaming built here by OrthoStreamXP; with other packages, such as the downloaded kubilus1 (AutoOrtho) ones, they may not fit as well. They go into X-Plane's `Custom Scenery` folder as `OrthoLife_*` packages, one for each kind (buildings, forests, roads...), which hide X-Plane's own of that kind. OrthoStreamXP lists them in `scenery_packs.ini` in the order they need.
+
+The landmarks that X-Plane brings itself stay: the Empire State Building, the Statue of Liberty and the others in its `X-Plane Landmarks` packages. No world object is built in their places, and OrthoStreamXP moves those packages above the world objects in the list, which would hide them otherwise. If you switch one of them on or off, build the tiles there again.
 
 Under **Options**:
 
 - **Tree detail** sets how many single trees are found, and how much is downloaded for a tile: from about 70 MB (coarse) to 1.8 GB (finest).
-- **Get a newer map** asks Geofabrik for a newer OpenStreetMap map than the one downloaded before.
+- **Lights on every road and railway** puts lamps along all roads and railways, open country included. It is off by default: then lamps stand only where the map says a road is lit, where houses stand, and on X-Plane's own lit streets. It means many more lamps, so X-Plane may run slower at night. Stretches that have lamps already get no more, bridges and tunnels get none, nor do private drives. Build the tiles again after changing it.
 - **Rebuild unchanged tiles** makes everything anew. Otherwise only what changed is made again.
+- **Downloaded maps** and **Downloaded tree heights** show how much space the downloads take. They are kept for the next build. **Delete…** frees the space after you confirm: the tiles you built stay, and what a later build needs is downloaded again.
+
+To bring world objects you built before up to date, click **Check for newer maps** under the map. It asks Geofabrik which built tiles have a newer map, without downloading it. Choose how much newer it has to be (there is a new map every day, whether or not anything changed in a tile), click **Pick these tiles**, and build as usual. Picking them replaces the tiles picked before, and building them downloads their newer maps. Every other build uses the maps you already have.
 
 The maps and tree heights are downloaded once; a tile then takes a minute or so. Close X-Plane before you build world objects.
 
@@ -82,7 +87,7 @@ Only the tiles your X-Plane has scenery for can be picked; tiles of open sea can
 - **On the map:** click a tile to pick or drop it, Shift+drag to pick a rectangle, Ctrl+drag to drop one. Drag to move the map and scroll to zoom. Zoomed in, the runways and the finer textures around them show. The buttons at the top right zoom in, zoom out and show the picked tiles.
 - **Unpick All**, beside **Pick** and **Unpick**, drops every picked tile.
 
-The legend at the top of the map shows the tiles **In X-Plane** (outlined), **Picked**, **Built**, **Building** and **Failed**, and the **Airports**. A tile shows as **Built** when it has everything checked at the top. Hovering over a tile names it, says which kinds it has, and names the package of its tile for streaming. At the map's bottom left, **Street map** shows OpenStreetMap under the tiles (downloaded as you look, kept for two weeks), and **City names** names the cities.
+The legend at the top of the map shows the tiles **In X-Plane** (outlined), **Picked**, **Built**, **Building** and **Failed**, and the **Airports**. Zoomed in, the airports show their ICAO codes, those with the longest runways first; closer still, small airfields without one show the id X-Plane gives them. A tile shows as **Built** when it has everything checked at the top. Hovering over a tile names it, says which kinds it has, and names the package of its tile for streaming. At the map's bottom left, **Street map** shows OpenStreetMap under the tiles (downloaded as you look, kept for two weeks), and **City names** names the cities.
 
 The page remembers the picked tiles for the next start.
 

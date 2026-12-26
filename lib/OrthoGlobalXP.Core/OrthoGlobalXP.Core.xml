@@ -140,7 +140,8 @@
         <member name="F:OrthoGlobalXP.Building.PackageManifest.BuilderVersion">
             <summary>
             Raised when the way a tile is made changes, so every tile made before is made again. 2: the roads, forests and
-            buildings moved from the photo DSF to the overlay package. (A change of the textures near runways needs no new version:
+            buildings moved from the photo DSF to the overlay package. 3: neighbouring tiles' heights meet
+            on their common edge. 4: and have the same corners there (<see cref="T:OrthoGlobalXP.Mesh.TileBorders"/>). (A change of the textures near runways needs no new version:
             the layout's fingerprint, recorded with each tile, changes for exactly the tiles it touches.)
             </summary>
         </member>
@@ -639,6 +640,55 @@
         <member name="M:OrthoGlobalXP.Imagery.TextureLayout.AncestorOf(OrthoGlobalXP.Imagery.TextureCell,System.Int32)">
             <summary>The texture of <paramref name="zoom"/> that <paramref name="cell"/> is part of.</summary>
         </member>
+        <member name="T:OrthoGlobalXP.Mesh.BorderCorner">
+            <summary>A corner of X-Plane's mesh on a tile's side.</summary>
+            <param name="At">How far along the side it is, from the south or the west: 0 to 1.</param>
+            <param name="Height">Metres; <see cref="F:OrthoGlobalXP.Mesh.MeshVertex.SampledElevation"/> for one X-Plane takes from the tile's grid.</param>
+        </member>
+        <member name="M:OrthoGlobalXP.Mesh.BorderCorner.#ctor(System.Double,System.Double)">
+            <summary>A corner of X-Plane's mesh on a tile's side.</summary>
+            <param name="At">How far along the side it is, from the south or the west: 0 to 1.</param>
+            <param name="Height">Metres; <see cref="F:OrthoGlobalXP.Mesh.MeshVertex.SampledElevation"/> for one X-Plane takes from the tile's grid.</param>
+        </member>
+        <member name="P:OrthoGlobalXP.Mesh.BorderCorner.At">
+            <summary>How far along the side it is, from the south or the west: 0 to 1.</summary>
+        </member>
+        <member name="P:OrthoGlobalXP.Mesh.BorderCorner.Height">
+            <summary>Metres; <see cref="F:OrthoGlobalXP.Mesh.MeshVertex.SampledElevation"/> for one X-Plane takes from the tile's grid.</summary>
+        </member>
+        <member name="T:OrthoGlobalXP.Mesh.BorderCorners">
+            <summary>
+            The corners of X-Plane's mesh on a tile's sides, and those the next tile has there and this one has not. In mountains one side of a
+            border has some 10% more of them: its ground goes down into a valley the other's straight edge runs over, a gap of up to 33 m.
+            </summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Mesh.BorderCorners.Same">
+            <summary>Corners closer than this are the same: X-Plane's own differ by a metre at times.</summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Mesh.BorderCorners.OnSide">
+            <summary>Degrees off a side that are still on it.</summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Mesh.BorderCorners.SideCount">
+            <summary>The sides in the order used here: west, east, south, north.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Mesh.BorderCorners.Of(OrthoGlobalXP.Dsf.DsfDocument,OrthoGlobalXP.Geo.TileCoordinate)">
+            <summary>The corners of the solid patches, land and water, on each side, in order.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Mesh.BorderCorners.Add(OrthoGlobalXP.Dsf.DsfDocument,OrthoGlobalXP.Geo.TileCoordinate,OrthoGlobalXP.Mesh.BorderCorner[][],OrthoGlobalXP.Mesh.BorderCorner[][])">
+            <summary>Gives the land the corners the next tiles have on the common sides, so both have the same line there.</summary>
+            <param name="own">This tile's corners by side.</param>
+            <param name="theirs">Those of the tile beyond each side; null where there is none.</param>
+            <returns>Whether there was anything to do. The commands then have nothing but the solid patches.</returns>
+        </member>
+        <member name="M:OrthoGlobalXP.Mesh.BorderCorners.At(OrthoGlobalXP.Mesh.MeshVertex,OrthoGlobalXP.Geo.TileCoordinate,System.Int32)">
+            <summary>How far along a side a corner is; null for one that is not on it.</summary>
+        </member>
+        <member name="T:OrthoGlobalXP.Mesh.BorderCorners.AddedCorners">
+            <summary>New corners in pools of their own: 1/16° squares as the rest of the program has, in whole metres so that a height can be left to the grid.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Mesh.BorderCorners.AddedCorners.#ctor(OrthoGlobalXP.Geo.TileCoordinate,System.Int32)">
+            <summary>New corners in pools of their own: 1/16° squares as the rest of the program has, in whole metres so that a height can be left to the grid.</summary>
+        </member>
         <member name="T:OrthoGlobalXP.Mesh.GridAxis">
             <summary>Which coordinate a cut line holds constant.</summary>
         </member>
@@ -718,6 +768,61 @@
         </member>
         <member name="P:OrthoGlobalXP.Mesh.MeshWelder.Collapsed">
             <summary>Triangles that became a line or a point once their copies were merged, and were left out.</summary>
+        </member>
+        <member name="T:OrthoGlobalXP.Mesh.TileBorders">
+            <summary>
+            Joins the ground of neighbouring tiles. X-Plane's grids of heights should have the same values on a common edge, but in about one
+            border in five they do not: Salzburg's runway crosses 13°E with 432 m on one side and 428 on the other, a step across it. Each tile
+            gets the mean of all that meet at a point of its edge, and comes to it by degrees. Only X-Plane's own files are read for it, so
+            both sides come out the same whichever is built first; beside a tile of X-Plane's own the step is half as high. Each tile also gets
+            the corners only the other one has on the edge (<see cref="T:OrthoGlobalXP.Mesh.BorderCorners"/>).
+            </summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Mesh.TileBorders.#ctor(OrthoGlobalXP.Scenery.GlobalScenery)">
+            <summary>
+            Joins the ground of neighbouring tiles. X-Plane's grids of heights should have the same values on a common edge, but in about one
+            border in five they do not: Salzburg's runway crosses 13°E with 432 m on one side and 428 on the other, a step across it. Each tile
+            gets the mean of all that meet at a point of its edge, and comes to it by degrees. Only X-Plane's own files are read for it, so
+            both sides come out the same whichever is built first; beside a tile of X-Plane's own the step is half as high. Each tile also gets
+            the corners only the other one has on the edge (<see cref="T:OrthoGlobalXP.Mesh.BorderCorners"/>).
+            </summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Mesh.TileBorders.Reach">
+            <summary>How far inland the change goes, in steps of the grid (some 90 m from south to north).</summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Mesh.TileBorders.Lowest">
+            <summary>What is lower is no height but a sign for none.</summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Mesh.TileBorders.Wrong">
+            <summary>Metres two tiles have to be apart for one of them to be simply wrong.</summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Mesh.TileBorders.Reading">
+            <summary>Unpacked tiles have some 60 MB, and each needs its eight neighbours'.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Mesh.TileBorders.JoinAsync(System.Byte[],OrthoGlobalXP.Geo.TileCoordinate,System.Threading.CancellationToken)">
+            <param name="dsf">X-Plane's own tile, unpacked.</param>
+            <returns>The tile with its edges' heights and corners changed, or the same bytes when nothing has to be.</returns>
+        </member>
+        <member name="M:OrthoGlobalXP.Mesh.TileBorders.Beside(OrthoGlobalXP.Geo.TileCoordinate,System.Int32,System.Int32)">
+            <summary>The tile so many to the east and north; the world is round, but ends at the poles.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Mesh.TileBorders.ReadAsync(OrthoGlobalXP.Geo.TileCoordinate)">
+            <summary>Null for a tile that is not there or cannot be read. Never cancelled: other tiles may wait for the same one.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Mesh.TileBorders.Between(System.Double[],System.Double[],System.Int32)">
+            <summary>The mean of two sides' heights at a point, or the one's where the other has a lone wrong value (785 m among 1650 at 29°N 102°W).</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Mesh.TileBorders.ShareAt(System.Int32)">
+            <summary>How much of a change is left so many steps away: all at 0, none from <see cref="F:OrthoGlobalXP.Mesh.TileBorders.Reach"/>.</summary>
+        </member>
+        <member name="T:OrthoGlobalXP.Mesh.TileBorders.Edges">
+            <summary>The heights along a tile's four sides, from the south and from the west, and its mesh's corners there.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Mesh.TileBorders.Edges.#ctor(System.Double[],System.Double[],System.Double[],System.Double[],OrthoGlobalXP.Mesh.BorderCorner[][])">
+            <summary>The heights along a tile's four sides, from the south and from the west, and its mesh's corners there.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Mesh.TileBorders.Edges.Side(System.Int32,System.Int32)">
+            <summary>The side to the west (-1, 0), east (1, 0), south (0, -1) or north (0, 1).</summary>
         </member>
         <member name="T:OrthoGlobalXP.Mesh.TriangleMesh">
             <summary>An indexed triangle mesh: shared vertices and three vertex indices per triangle, in X-Plane's winding.</summary>
@@ -1003,10 +1108,27 @@
             <summary>The first listed X-Plane 12 folder that has Global Scenery (or only its Demo Areas), or null.</summary>
         </member>
         <member name="T:OrthoGlobalXP.Water.ElevationGrid">
-            <summary>A tile's grid of heights (its DEMI and DEMD atoms), which X-Plane takes the heights of most corners from.</summary>
+            <summary>A tile's grid of heights (its DEMI and DEMD atoms), which X-Plane takes the heights of most corners from,
+            or that of the bed under its water.</summary>
         </member>
-        <member name="M:OrthoGlobalXP.Water.ElevationGrid.Of(OrthoGlobalXP.Dsf.DsfDocument)">
+        <member name="F:OrthoGlobalXP.Water.ElevationGrid.Ground">
+            <summary>The grids' names in the tile: the ground, and what is under water.</summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Water.ElevationGrid.Bed">
+            <summary>The grids' names in the tile: the ground, and what is under water.</summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Water.ElevationGrid._metres">
+            <summary>The atom's own bytes, when they are whole numbers of 16 bits with a sign and metres, as X-Plane's are.</summary>
+        </member>
+        <member name="P:OrthoGlobalXP.Water.ElevationGrid.CanBeChanged">
+            <summary>Whether its outer values lie on the tile's edges and <see cref="M:OrthoGlobalXP.Water.ElevationGrid.Add(System.Double[])"/> can change them.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.ElevationGrid.Of(OrthoGlobalXP.Dsf.DsfDocument,System.String)">
             <summary>The grid of a DSF; null when it has none that can be read.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.ElevationGrid.Add(System.Double[])">
+            <summary>Adds to each value, in the DSF too, by whole metres.</summary>
+            <returns>Whether any has changed.</returns>
         </member>
         <member name="M:OrthoGlobalXP.Water.ElevationGrid.At(OrthoGlobalXP.Water.PlanePoint)">
             <summary>Between the four values around a place; the first row is the southern one.</summary>
@@ -1065,9 +1187,24 @@
         </member>
         <member name="T:OrthoGlobalXP.Water.ShoreStrip">
             <summary>
-            Our own strips along shores, painted here. For ponds and rivers a narrow beach: about 2 m of sand on the land, wet at the water
-            and fading out under it. For walls and quays an edge of stone: a row of slabs, worn ground behind it, dark wet stone at the water.
+            Our own strips along shores, painted here. For ponds and rivers a narrow beach: sand on the land, from none to 5 m of it,
+            broken up by grass and mud, wet at the water and fading out under it. For walls and quays an edge of stone: a coping, worn concrete behind it, dark wet stone at the water.
             </summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Water.ShoreStrip.Width">
+            <summary>In pixels, 16 to the metre: the shore is 44 from the water's end of a strip, which leaves 5 m on the land.</summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Water.ShoreStrip.Height">
+            <summary>In pixels, 16 to the metre: the shore is 44 from the water's end of a strip, which leaves 5 m on the land.</summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Water.ShoreStrip.Line">
+            <summary>In pixels, 16 to the metre: the shore is 44 from the water's end of a strip, which leaves 5 m on the land.</summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Water.ShoreStrip.Piece">
+            <summary>In pixels, 16 to the metre: the shore is 44 from the water's end of a strip, which leaves 5 m on the land.</summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Water.ShoreStrip.End">
+            <summary>In pixels, 16 to the metre: the shore is 44 from the water's end of a strip, which leaves 5 m on the land.</summary>
         </member>
         <member name="M:OrthoGlobalXP.Water.ShoreStrip.WriteFiles(System.String)">
             <summary>Writes the strip's files into the overlay package, for the tiles' overlays to name.</summary>
@@ -1079,7 +1216,10 @@
             <summary>16 pixels to the metre; the land is at the top, as in X-Plane's own.</summary>
         </member>
         <member name="M:OrthoGlobalXP.Water.ShoreStrip.StoneAt(System.Int32,System.Int32,System.Boolean)">
-            <summary>Slabs of 2 m, a joint between any two pieces, so they fit in any order.</summary>
+            <summary>
+            From the water: the wall's dark face, a coping of pale slabs 2 m wide with a bollard every 16 m, and an apron of worn concrete
+            that ends unevenly some 4 m in. A joint is between any two pieces, so they fit in any order.
+            </summary>
         </member>
         <member name="M:OrthoGlobalXP.Water.ShoreStrip.Noise(System.Int32,System.Int32,System.Int32,System.Int32,System.Int32)">
             <summary>
@@ -1110,6 +1250,9 @@
         </member>
         <member name="M:OrthoGlobalXP.Water.SourceMesh.GroundAt(OrthoGlobalXP.Water.PlanePoint)">
             <summary>How high X-Plane's ground (or water) is at a place, as it draws it; NaN where that is not known.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.SourceMesh.GridAt(OrthoGlobalXP.Water.PlanePoint)">
+            <summary>The tile's grid of heights at a place: on an edge the same for both tiles, whatever their triangles are. NaN without one.</summary>
         </member>
         <member name="M:OrthoGlobalXP.Water.SourceMesh.Weights(OrthoGlobalXP.Water.PlaneTriangle,OrthoGlobalXP.Water.PlanePoint)">
             <summary>How much each corner counts at a place in the triangle; null for one outside.</summary>
@@ -1212,7 +1355,7 @@
         <member name="M:OrthoGlobalXP.Water.WaterCorrection.CheckAreas(System.Double,System.Double,System.Int32)">
             <summary>A map without its coastline would put land where the sea is, or the other way round.</summary>
         </member>
-        <member name="M:OrthoGlobalXP.Water.WaterCorrection.Replace(OrthoGlobalXP.Dsf.DsfDocument,OrthoGlobalXP.Water.WaterMesh,OrthoGlobalXP.Water.WaterHeights,System.Boolean,OrthoGlobalXP.Water.TileWater)">
+        <member name="M:OrthoGlobalXP.Water.WaterCorrection.Replace(OrthoGlobalXP.Dsf.DsfDocument,OrthoGlobalXP.Water.WaterMesh,OrthoGlobalXP.Water.WaterHeights,System.Double[],System.Boolean,OrthoGlobalXP.Water.TileWater)">
             <summary>Puts the mesh in place of X-Plane's. The land has one terrain, as the re-texturing replaces it.</summary>
         </member>
         <member name="T:OrthoGlobalXP.Water.WaterCorrection.Pools">
@@ -1221,7 +1364,7 @@
             and those without, apart: only a pool of whole metres can leave a height to X-Plane.
             </summary>
         </member>
-        <member name="M:OrthoGlobalXP.Water.WaterCorrection.Pools.#ctor(OrthoGlobalXP.Water.WaterMesh,OrthoGlobalXP.Water.WaterHeights)">
+        <member name="M:OrthoGlobalXP.Water.WaterCorrection.Pools.#ctor(OrthoGlobalXP.Water.WaterMesh,OrthoGlobalXP.Water.WaterHeights,System.Double[])">
             <summary>
             The mesh's points in 16-bit pools of 1/16° squares: those of water (7 planes) and land (5), and those with a height of their own
             and those without, apart: only a pool of whole metres can leave a height to X-Plane.
@@ -1229,6 +1372,23 @@
         </member>
         <member name="T:OrthoGlobalXP.Water.WaterCorrectionException">
             <summary>A tile's water could not be corrected by the map: it keeps X-Plane's own.</summary>
+        </member>
+        <member name="T:OrthoGlobalXP.Water.WaterDepths">
+            <summary>
+            How far down to X-Plane's bed each corner of the water goes: 0 is the water's own height, 1 the tile's grid of beds. The grid knows
+            nothing of the map's shores (it has 50 m under Miami's causeway), and the new mesh has corners two metres from them: with the whole
+            depth there the shore fell off as a cliff of sand. So the bed goes down from the shore by a slope at most.
+            </summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Water.WaterDepths.Slope">
+            <summary>The bed falls by a metre in four: most rivers and ponds have a metre, and keep it.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterDepths.Of(OrthoGlobalXP.Water.WaterMesh,System.Double[],OrthoGlobalXP.Water.ElevationGrid,System.Int32,System.Threading.CancellationToken)">
+            <param name="heights">Metres above the sea of each point.</param>
+            <param name="bed">The tile's grid of beds; without one the depth is the whole one off the shore.</param>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterDepths.ToShore(System.Collections.Generic.Dictionary{System.ValueTuple{System.Int32,System.Int32},System.Collections.Generic.List{System.ValueTuple{OrthoGlobalXP.Water.PlanePoint,OrthoGlobalXP.Water.PlanePoint}}},OrthoGlobalXP.Water.PlanePoint,System.Double,System.Double)">
+            <summary>Metres to the nearest shore, or <paramref name="most"/> where it is farther.</summary>
         </member>
         <member name="T:OrthoGlobalXP.Water.WaterHeights">
             <summary>
@@ -1248,6 +1408,9 @@
         <member name="F:OrthoGlobalXP.Water.WaterHeights.LevelGround">
             <summary>Water X-Plane has not is taken for level where the ground under it differs by no more than this.</summary>
         </member>
+        <member name="F:OrthoGlobalXP.Water.WaterHeights.Crossing">
+            <summary>Water that goes over the tile's edge in less than a kilometre is level there from bank to bank.</summary>
+        </member>
         <member name="P:OrthoGlobalXP.Water.WaterHeights.Heights">
             <summary>Metres above the sea of each point; NaN leaves it to the tile's grid of heights.</summary>
         </member>
@@ -1263,11 +1426,20 @@
         <member name="M:OrthoGlobalXP.Water.WaterHeights.FirstGuess(OrthoGlobalXP.Water.WaterHeights.Body)">
             <summary>X-Plane's height where it has water, 0 at sea, and the best guess elsewhere.</summary>
         </member>
+        <member name="M:OrthoGlobalXP.Water.WaterHeights.GuessEdge(OrthoGlobalXP.Water.WaterHeights.Body,System.Collections.Generic.Dictionary{System.Int32,System.Double})">
+            <summary>
+            Water on the tile's edge gets heights the next tile finds too, which knows nothing of this one's water beyond: X-Plane's water there, else
+            the ground, and for a crossing of less than <see cref="F:OrthoGlobalXP.Water.WaterHeights.Crossing"/> the lowest of it from bank to bank.
+            </summary>
+        </member>
         <member name="M:OrthoGlobalXP.Water.WaterHeights.SpreadKnown(OrthoGlobalXP.Water.WaterHeights.Body,System.Collections.Generic.Dictionary{System.Int32,System.Double},System.Collections.Generic.Dictionary{System.Int32,System.Double})">
             <summary>Water close to X-Plane's is as high as that.</summary>
         </member>
         <member name="M:OrthoGlobalXP.Water.WaterHeights.Lakes">
             <summary>Which area of standing water each wet point is in, or -1.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterHeights.IsLong(OrthoGlobalXP.Water.InlandWater)">
+            <summary>Whether water is some ten times as long as it is wide: what is not is no river, however X-Plane's heights differ there.</summary>
         </member>
         <member name="M:OrthoGlobalXP.Water.WaterHeights.Falls(System.Collections.Generic.List{System.Int32})">
             <summary>Whether X-Plane's own water there falls as a river's does: what the map does not say more of is a lake otherwise.</summary>
@@ -1276,7 +1448,8 @@
             <summary>
             Levels connected water. Standing water has one height. Flowing water is cut across into reaches of 40 m by the distance to
             where it leaves; each reach is flat from bank to bank and none is higher than the next one upstream. The whole metres of
-            X-Plane's heights are evened out along the way by at most half a metre, so weirs stay.
+            X-Plane's heights are evened out along the way by at most half a metre. What steps are left between reaches, lakes and the sea
+            are then spread along the water: on the mesh's short triangles each would be a wall of water. Only dams stay.
             </summary>
             <param name="lake">Which area of standing water each point is in, or -1.</param>
             <param name="isKnown">Whether X-Plane has water at a point.</param>
@@ -1285,7 +1458,8 @@
             <summary>
             Levels connected water. Standing water has one height. Flowing water is cut across into reaches of 40 m by the distance to
             where it leaves; each reach is flat from bank to bank and none is higher than the next one upstream. The whole metres of
-            X-Plane's heights are evened out along the way by at most half a metre, so weirs stay.
+            X-Plane's heights are evened out along the way by at most half a metre. What steps are left between reaches, lakes and the sea
+            are then spread along the water: on the mesh's short triangles each would be a wall of water. Only dams stay.
             </summary>
             <param name="lake">Which area of standing water each point is in, or -1.</param>
             <param name="isKnown">Whether X-Plane has water at a point.</param>
@@ -1302,10 +1476,58 @@
         <member name="F:OrthoGlobalXP.Water.WaterLevels.Rounding">
             <summary>Metres: how far a reach may be taken from X-Plane's height to make the water fall, and then to make it fall evenly.</summary>
         </member>
+        <member name="F:OrthoGlobalXP.Water.WaterLevels.Rise">
+            <summary>
+            Water that reaches the sea rises from it by a metre in a kilometre. X-Plane has whole metres from a coarse grid, 2 to 5 in the
+            port of Gdansk: up to <see cref="F:OrthoGlobalXP.Water.WaterLevels.Doubted"/> metres more than that are its error, twice as much is a river that does fall,
+            and comes down to the sea no steeper than <see cref="F:OrthoGlobalXP.Water.WaterLevels.Steepest"/>.
+            </summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Water.WaterLevels.Doubted">
+            <summary>
+            Water that reaches the sea rises from it by a metre in a kilometre. X-Plane has whole metres from a coarse grid, 2 to 5 in the
+            port of Gdansk: up to <see cref="F:OrthoGlobalXP.Water.WaterLevels.Doubted"/> metres more than that are its error, twice as much is a river that does fall,
+            and comes down to the sea no steeper than <see cref="F:OrthoGlobalXP.Water.WaterLevels.Steepest"/>.
+            </summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Water.WaterLevels.Steepest">
+            <summary>
+            Water that reaches the sea rises from it by a metre in a kilometre. X-Plane has whole metres from a coarse grid, 2 to 5 in the
+            port of Gdansk: up to <see cref="F:OrthoGlobalXP.Water.WaterLevels.Doubted"/> metres more than that are its error, twice as much is a river that does fall,
+            and comes down to the sea no steeper than <see cref="F:OrthoGlobalXP.Water.WaterLevels.Steepest"/>.
+            </summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Water.WaterLevels.Spread">
+            <summary>How far to each side a step is spread, the slope from which there is one, and the metres at the end of standing water that are a dam.</summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Water.WaterLevels.Step">
+            <summary>How far to each side a step is spread, the slope from which there is one, and the metres at the end of standing water that are a dam.</summary>
+        </member>
+        <member name="F:OrthoGlobalXP.Water.WaterLevels.Dam">
+            <summary>How far to each side a step is spread, the slope from which there is one, and the metres at the end of standing water that are a dam.</summary>
+        </member>
         <member name="M:OrthoGlobalXP.Water.WaterLevels.Of(System.Collections.Generic.List{System.Int32},System.Collections.Generic.Dictionary{System.Int32,System.Collections.Generic.List{System.Int32}},System.Collections.Generic.Dictionary{System.Int32,System.Double})">
             <param name="body">The points of connected water.</param>
             <param name="links">For each, those beside it.</param>
             <param name="raw">X-Plane's heights, or the best guess of them.</param>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterLevels.BySea(System.Double,System.Double)">
+            <summary>A height so many metres from the sea without what is X-Plane's error.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterLevels.ToKept(System.Collections.Generic.List{System.Int32},System.Collections.Generic.Dictionary{System.Int32,System.Collections.Generic.List{System.Int32}},System.Collections.Generic.Dictionary{System.Int32,System.Double},System.Collections.Generic.Dictionary{System.Int32,System.Double})">
+            <summary>Gives points their height by <paramref name="raw"/>, and brings those near them to it by degrees.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterLevels.IsDam(System.Int32,System.Int32,System.Collections.Generic.Dictionary{System.Int32,System.Double})">
+            <summary>Whether standing water ends at a dam between two points: a river's steps are all its own.</summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterLevels.WithoutSteps(System.Collections.Generic.List{System.Int32},System.Collections.Generic.Dictionary{System.Int32,System.Collections.Generic.List{System.Int32}},System.Collections.Generic.Dictionary{System.Int32,System.Double},System.Func{System.Int32,System.Boolean})">
+            <summary>
+            The heights with each step made a slope: near one a point has the mean of those around it, which leaves level water level
+            and rivers that fall evenly as they are.
+            </summary>
+        </member>
+        <member name="M:OrthoGlobalXP.Water.WaterLevels.Around(System.Collections.Generic.List{System.Int32},System.Collections.Generic.Dictionary{System.Int32,System.Collections.Generic.List{System.Int32}},System.Collections.Generic.Dictionary{System.Int32,System.Double})">
+            <summary>The points within <see cref="F:OrthoGlobalXP.Water.WaterLevels.Spread"/> of some along the water, with their distance; dams are not crossed.</summary>
         </member>
         <member name="M:OrthoGlobalXP.Water.WaterLevels.IsFlat(System.Collections.Generic.List{System.Int32},System.Double[])">
             <summary>A lake, or water whose heights differ by little.</summary>
@@ -1342,7 +1564,7 @@
         <member name="M:OrthoGlobalXP.Water.WaterLevels.Seen(OrthoGlobalXP.Water.WaterLevels.Reaches,System.Collections.Generic.Dictionary{System.Int32,System.Double})">
             <summary>How high X-Plane has each reach: the middle of its points', and of the reaches beside it.</summary>
         </member>
-        <member name="M:OrthoGlobalXP.Water.WaterLevels.Falling(OrthoGlobalXP.Water.WaterLevels.Reaches,System.Double[])">
+        <member name="M:OrthoGlobalXP.Water.WaterLevels.Falling(OrthoGlobalXP.Water.WaterLevels.Reaches,System.Double[],System.Boolean)">
             <summary>Between the highest of what lies downstream and the lowest of what lies upstream: neither ever rises downstream.</summary>
         </member>
         <member name="M:OrthoGlobalXP.Water.WaterLevels.Outlet(System.Collections.Generic.List{System.Int32},System.Collections.Generic.Dictionary{System.Int32,System.Collections.Generic.List{System.Int32}},System.Collections.Generic.Dictionary{System.Int32,System.Double},System.Double)">

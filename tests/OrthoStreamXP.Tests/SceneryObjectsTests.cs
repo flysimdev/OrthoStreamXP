@@ -30,25 +30,106 @@ public sealed class SceneryObjectsTests : IDisposable
     }
 
     /// <summary>The Build tab with only the world objects switched on.</summary>
-    private BuildSceneryViewModel ObjectsOnly(Func<string?> xplane) => new(new MountController(), xplane, () => _tree.PathOf("packages"), _ => { },
+    private BuildSceneryViewModel ObjectsOnly(Func<string?> xplane, HttpMessageHandler? http = null) => new(new MountController(), xplane, () => _tree.PathOf("packages"), _ => { },
         new SceneryBuildPreferencesStore(_tree.PathOf("scenery-build.json")),
-        new WorldObjectsTools(new SceneryObjectsPreferencesStore(_tree.PathOf("scenery-objects.json")), _tree.PathOf("downloads"), new SceneryObjectsWorker("missing.exe")))
+        new WorldObjectsTools(new SceneryObjectsPreferencesStore(_tree.PathOf("scenery-objects.json")), _tree.PathOf("downloads"), new SceneryObjectsWorker("missing.exe")) { Http = http })
     {
         BuildPhotos = false,
         BuildObjects = true,
     };
 
     [Fact]
+    public async Task Tiles_with_a_newer_map_are_found_and_picked_in_place_of_the_others()
+    {
+        TileCoordinate old = new(51, 17), recent = new(51, 16), other = new(50, 14);
+        PlayedGeofabrik.WriteBuilt(_tree, "X-Plane 12", (old, 100), (recent, 3));
+        using var geofabrik = new PlayedGeofabrik();
+        BuildSceneryViewModel model = ObjectsOnly(() => XPlane, geofabrik);
+        model.Map.SetAvailable([old, recent, other]);
+        model.Map.Select([other], true);
+        Assert.False(model.PickOutdated.CanExecute(null));
+        Assert.False(model.Objects!.GetsNewerMap([old]));
+
+        await model.Objects.CheckMapAsync();
+
+        Assert.False(model.Objects.GetsNewerMap([old]));
+        Assert.Contains("2 of 2 built tiles have a newer map", model.Objects.MapCheckText, StringComparison.Ordinal);
+        Assert.Contains("To pick: 1, 180 MB", model.Objects.MapCheckText, StringComparison.Ordinal);
+        model.PickOutdated.Execute(null);
+        Assert.Equal([old], model.Map.Selected);
+        Assert.True(model.Objects.GetsNewerMap([old, other]));
+        Assert.False(model.Objects.GetsNewerMap([recent, other]));
+
+        model.Objects.MapAge = 0;
+        Assert.Equal(2, model.Objects.OutdatedTiles.Count);
+        Assert.Equal(0, geofabrik.Downloads);
+    }
+
+    [Fact]
+    public async Task A_check_without_an_answer_says_so_and_can_be_repeated()
+    {
+        PlayedGeofabrik.WriteBuilt(_tree, "X-Plane 12", (new(51, 17), 100));
+        using var geofabrik = new PlayedGeofabrik { Fails = true };
+        BuildSceneryViewModel model = ObjectsOnly(() => XPlane, geofabrik);
+
+        await model.Objects!.CheckMapAsync();
+
+        Assert.Contains("could not be checked", model.Objects.MapCheckText, StringComparison.Ordinal);
+        Assert.True(model.CheckMap.CanExecute(null));
+        geofabrik.Fails = false;
+        await model.Objects.CheckMapAsync();
+        Assert.Contains("1 of 1 built tiles", model.Objects.MapCheckText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Downloads_are_deleted_by_kind_and_nothing_else_beside_them()
+    {
+        string[] maps = ["west-latest.osm.pbf", "east-latest.osm.pbf.part", "index-v1.json"], heights = ["canopy/a.canopy", "canopy-2/b.canopy"],
+            others = ["water/+51+017.water", "notes.txt", "canopy-2/notes.txt", "canopy-old/c.canopy", "mine/other.osm.pbf"];
+        foreach (string name in (string[])[.. maps, .. heights, .. others]) _tree.WriteText($"downloads/{name}", "12345");
+        BuildSceneryViewModel model = ObjectsOnly(() => XPlane);
+        DownloadedData map = model.Objects!.Downloaded.Single(d => d.Kind == DownloadKind.Maps), trees = model.Objects.Downloaded.Single(d => d.Kind == DownloadKind.TreeHeights);
+        bool Exists(string name) => File.Exists(_tree.PathOf($"downloads/{name}"));
+        Assert.False(map.AskDelete.CanExecute(null));
+        await map.MeasureAsync();
+        await trees.MeasureAsync();
+
+        map.AskDelete.Execute(null);
+        Assert.True(map.Confirming);
+        map.CancelDelete.Execute(null);
+        Assert.All(maps, name => Assert.True(Exists(name)));
+
+        await DeleteAsync(map);
+        Assert.All(maps, name => Assert.False(Exists(name)));
+        Assert.All([.. heights, .. others], name => Assert.True(Exists(name)));
+        Assert.Equal("None", map.Detail);
+
+        await DeleteAsync(trees);
+        Assert.All(heights, name => Assert.False(Exists(name)));
+        Assert.All(others, name => Assert.True(Exists(name)));
+        Assert.Contains(model.BuildLog, l => l.Contains("Downloaded tree heights: 2 files deleted", StringComparison.Ordinal));
+
+        async Task DeleteAsync(DownloadedData data)
+        {
+            int lines = model.BuildLog.Count;
+            data.Delete.Execute(null);
+            for (int i = 0; i < 500 && model.BuildLog.Count == lines; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
+            Assert.False(data.Deleting);
+        }
+    }
+
+    [Fact]
     public void The_trees_start_at_level_2_and_the_choices_are_kept()
     {
         var store = new SceneryObjectsPreferencesStore(_tree.PathOf("scenery-objects.json"));
         Assert.Equal(2, store.Load().TreeLevel);
+        Assert.False(store.Load().LampsEverywhere);
 
-        store.Save(new SceneryObjectsPreferences { TreeLevel = 0, NewerMap = true });
+        store.Save(new SceneryObjectsPreferences { TreeLevel = 0, LampsEverywhere = true });
         SceneryObjectsPreferences read = store.Load();
 
         Assert.Equal(0, read.TreeLevel);
-        Assert.True(read.NewerMap);
+        Assert.True(read.LampsEverywhere);
     }
 
     [Fact]
@@ -165,6 +246,31 @@ public sealed class SceneryObjectsTests : IDisposable
         Assert.Equal(Header + "SCENERY_PACK *GLOBAL_AIRPORTS*\r\nSCENERY_PACK_DISABLED Custom Scenery/OrthoLife_Buildings/\r\n"
             + "SCENERY_PACK Custom Scenery/OrthoLife_Forests/\r\nSCENERY_PACK Custom Scenery/OrthoLife_Roads/\r\n", FileText);
         Assert.Empty(new SceneryObjectsPacks(CustomScenery).AddMissing());
+    }
+
+    [Fact]
+    public void X_Planes_own_landmarks_are_raised_above_the_world_objects_in_their_order_and_state()
+    {
+        WriteFile(Header + "SCENERY_PACK Custom Scenery/X-Plane Landmarks - Dubai/\r\nSCENERY_PACK *GLOBAL_AIRPORTS*\r\n"
+            + "SCENERY_PACK_DISABLED Custom Scenery/OrthoLife_Landmarks/\r\nSCENERY_PACK Custom Scenery/OrthoLife_Buildings/\r\n"
+            + "SCENERY_PACK Custom Scenery/X-Plane Landmarks - Chicago/\r\nSCENERY_PACK Custom Scenery/Other/\r\nSCENERY_PACK_DISABLED Custom Scenery/X-Plane Landmarks - New York/\r\n");
+
+        Assert.Equal(["X-Plane Landmarks - Chicago", "X-Plane Landmarks - New York"], new SceneryObjectsPacks(CustomScenery).RaiseLandmarks());
+
+        string raised = Header + "SCENERY_PACK Custom Scenery/X-Plane Landmarks - Dubai/\r\nSCENERY_PACK *GLOBAL_AIRPORTS*\r\n"
+            + "SCENERY_PACK Custom Scenery/X-Plane Landmarks - Chicago/\r\nSCENERY_PACK_DISABLED Custom Scenery/X-Plane Landmarks - New York/\r\n"
+            + "SCENERY_PACK_DISABLED Custom Scenery/OrthoLife_Landmarks/\r\nSCENERY_PACK Custom Scenery/OrthoLife_Buildings/\r\nSCENERY_PACK Custom Scenery/Other/\r\n";
+        Assert.Equal(raised, FileText);
+        Assert.Empty(new SceneryObjectsPacks(CustomScenery).RaiseLandmarks());
+        Assert.Equal(raised, FileText);
+    }
+
+    [Fact]
+    public void Without_world_objects_in_the_list_the_landmarks_stay_where_they_are()
+    {
+        WriteFile(Header + "SCENERY_PACK *GLOBAL_AIRPORTS*\r\nSCENERY_PACK Custom Scenery/X-Plane Landmarks - Chicago/\r\n");
+
+        Assert.Empty(new SceneryObjectsPacks(CustomScenery).RaiseLandmarks());
     }
 
     [Fact]

@@ -23,6 +23,9 @@ internal sealed record WaterRequest(string Folder, string Downloads, bool NewerM
 /// <param name="Rebuild">Makes every layer anew, as OrthoLifeXP's "build" does, even where nothing changed.</param>
 internal sealed record SceneryObjectsRequest(string XPlane, string Output, string Downloads, int TreeLevel, bool NewerMap, IReadOnlyList<string> Tiles, bool Rebuild = false) : WorkerRequest
 {
+    /// <summary>Lamps along every road and railway; tiles made with them lose them again when built without.</summary>
+    public bool LampsEverywhere { get; init; }
+
     /// <summary>The packages whose DSFs are the ground of some tiles, in place of X-Plane's own, and the names of those tiles.</summary>
     public IReadOnlyList<(string Package, IReadOnlyList<string> Tiles)> Meshes { get; init; } = [];
 
@@ -32,6 +35,7 @@ internal sealed record SceneryObjectsRequest(string XPlane, string Output, strin
         "--canopy-level", TreeLevel.ToString(System.Globalization.CultureInfo.InvariantCulture),
         .. NewerMap ? (string[])["--newer-map"] : [],
         .. Rebuild ? (string[])["--rebuild"] : [],
+        .. LampsEverywhere ? (string[])["--lamps-everywhere"] : [],
         .. Meshes.SelectMany(m => (string[])["--mesh", $"{m.Package}={string.Join(',', m.Tiles)}"]),
         .. Tiles,
     ];

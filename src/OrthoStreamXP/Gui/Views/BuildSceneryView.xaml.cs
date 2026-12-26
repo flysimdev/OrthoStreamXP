@@ -78,6 +78,11 @@ internal sealed partial class BuildSceneryView
 
     private void OnZoomOut(object sender, RoutedEventArgs e) => MapView.ZoomBy(1 / ZoomStep);
 
+    private void OnShowGuide(object sender, RoutedEventArgs e)
+    {
+        if (Window.GetWindow(this) is { } window) BuildGuide.ShowFor(window, DataContext);
+    }
+
     private void OnShowPicked(object sender, RoutedEventArgs e) => ShowPicked();
 
     /// <summary>Shows the picked tiles (a few hundred pixels per degree at most); false when none are picked.</summary>

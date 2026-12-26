@@ -42,4 +42,6 @@ Each quality preset keeps its textures in its own folder, so switching presets n
 
 Each row has a folder button that opens it in Explorer and a bin button that deletes it after you confirm.
 
+The maps and tree heights that [world objects](packages.md#world-objects) are built from are not part of the cache. Delete them on the **Packages** page, under the Build tab's **Options**.
+
 Next: [Packages](packages.md)

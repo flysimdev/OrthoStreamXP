@@ -7,8 +7,8 @@ namespace OrthoStreamXP.Gui;
 /// The water of tiles by OpenStreetMap, which the photo tiles are corrected by: sceneryobjects-build.exe reads it from the maps the
 /// world objects are made of, and leaves a file for each tile in <see cref="Folder"/>. A tile without one keeps X-Plane's own water.
 /// </summary>
-/// <param name="newerMap">Whether to ask for a newer map: when the world objects of the same build do, for both to be of one map.</param>
-internal sealed class MapWater(IBuildReport report, WorldObjectsTools tools, Func<bool> newerMap)
+/// <param name="newerMap">Whether to ask for a newer map of the tiles: when the world objects of the same build do, for both to be of one map.</param>
+internal sealed class MapWater(IBuildReport report, WorldObjectsTools tools, Func<IReadOnlyList<TileCoordinate>, bool> newerMap)
 {
     /// <summary>Where the files are kept, beside the maps.</summary>
     public string Folder { get; } = Path.Join(tools.Downloads, "water");
@@ -31,7 +31,7 @@ internal sealed class MapWater(IBuildReport report, WorldObjectsTools tools, Fun
         });
         try
         {
-            await tools.Worker.RunAsync(new WaterRequest(Folder, tools.Downloads, newerMap(), [.. tiles.Select(t => t.Name)]), progress, cancellationToken).ConfigureAwait(true);
+            await tools.Worker.RunAsync(new WaterRequest(Folder, tools.Downloads, newerMap(tiles), [.. tiles.Select(t => t.Name)]), progress, cancellationToken).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

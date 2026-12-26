@@ -13,7 +13,7 @@ public sealed class ViewsTests
         {
             try
             {
-                var app = new Application();
+                var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
 #pragma warning disable WPF0001
                 app.ThemeMode = ThemeMode.Light;
 #pragma warning restore WPF0001
@@ -126,7 +126,7 @@ public sealed class ViewsTests
                 {
                     var model = new OrthoStreamXP.Gui.BuildSceneryViewModel(new OrthoStreamXP.Gui.MountController(), () => tree.Root, () => tree.Root, _ => { },
                         new OrthoStreamXP.Setup.SceneryBuildPreferencesStore(tree.PathOf("scenery-build.json")),
-                        new OrthoStreamXP.Gui.WorldObjectsTools(new OrthoStreamXP.Setup.SceneryObjectsPreferencesStore(tree.PathOf("scenery-objects.json")), tree.PathOf("downloads"), new OrthoStreamXP.Setup.SceneryObjectsWorker("missing.exe")));
+                        new OrthoStreamXP.Gui.WorldObjectsTools(new OrthoStreamXP.Setup.SceneryObjectsPreferencesStore(tree.PathOf("scenery-objects.json")), tree.PathOf("downloads"), new OrthoStreamXP.Setup.SceneryObjectsWorker("missing.exe")) { Http = new PlayedGeofabrik() });
                     var page = new OrthoStreamXP.Gui.BuildSceneryView { DataContext = model };
                     void Render()
                     {
@@ -147,17 +147,43 @@ public sealed class ViewsTests
                     Render();
                     Assert.True(HasText("Folder of the tiles for streaming"));
                     Assert.False(HasText("Tree detail"));
+                    const string TestedWith = "World objects are tested with tiles for streaming built here by OrthoStreamXP. With other packages they may not fit as well.";
+                    Assert.False(HasText(TestedWith));
 
                     model.BuildObjects = true;
                     Assert.True(model.Photos.CorrectsWater);
                     Render();
-                    Assert.True(HasText("Folder of the tiles for streaming") && HasText("Tree detail"));
-                    Assert.Equal(2, Descendants<System.Windows.Controls.ComboBox>(page).Single().SelectedValue);
+                    Assert.True(HasText("Folder of the tiles for streaming") && HasText("Tree detail") && HasText(TestedWith));
+                    Assert.Equal(2, Descendants<System.Windows.Controls.ComboBox>(page).Single(Shown).SelectedValue);
 
                     model.BuildPhotos = false;
                     Render();
                     Assert.False(HasText("Folder of the tiles for streaming"));
                     Assert.True(HasText("Tree detail"));
+
+                    // Once checked, the tiles with a newer map can be picked.
+                    bool HasButton(string text) => Descendants<System.Windows.Controls.Button>(page).Any(b => b.Content is string t && t == text && Shown(b));
+                    Assert.True(HasText("Downloaded maps") && HasText("Downloaded tree heights") && HasButton("Delete…") && !HasButton("Delete"));
+                    Assert.True(HasButton("Check for newer maps") && !HasButton("Pick these tiles"));
+                    PlayedGeofabrik.WriteBuilt(tree, ".", (new(51, 17), 100), (new(51, 16), 3));
+                    Task check = System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(model.Objects!.CheckMapAsync);
+                    while (!check.IsCompleted) System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Background);
+                    Render();
+                    Assert.True(HasButton("Pick these tiles") && HasText(model.Objects.MapCheckText));
+
+                    // The guide: about the world objects only where they are offered.
+                    Assert.True(HasButton("How it works"));
+                    var photosOnly = new OrthoStreamXP.Gui.BuildSceneryViewModel(new OrthoStreamXP.Gui.MountController(), () => null, () => tree.Root, _ => { },
+                        new OrthoStreamXP.Setup.SceneryBuildPreferencesStore(tree.PathOf("scenery-build.json")));
+                    foreach (OrthoStreamXP.Gui.BuildSceneryViewModel shown in new[] { model, photosOnly })
+                    {
+                        var guide = new OrthoStreamXP.Gui.BuildGuide { DataContext = shown, Left = -20000, Top = -20000, WindowStartupLocation = WindowStartupLocation.Manual, ShowActivated = false };
+                        guide.Show();
+                        guide.UpdateLayout();
+                        Assert.Equal(shown.HasChoice, Descendants<System.Windows.Controls.TextBlock>(guide).Any(t => t.Text == "Updating world objects" && Shown(t)));
+                        Assert.Contains(Descendants<System.Windows.Controls.TextBlock>(guide), t => t.Text == "Step by step" && Shown(t));
+                        guide.Close();
+                    }
                 }
 
                 // The Build tab sits in the Packages page's scroller: its log following its last line does not scroll the page.

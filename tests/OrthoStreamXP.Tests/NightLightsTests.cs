@@ -422,6 +422,49 @@ public sealed class NightLightsTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(2048)] // as painted near the aircraft
+    [InlineData(4096)] // enlarged, beside it
+    public void A_road_s_light_fades_to_black_without_an_edge(int size)
+    {
+        var (north, west, south, east) = Bounds(Nice);
+        var dsf = new DsfBuilder(South, West).Road(10, ((west + east) / 2, south), ((west + east) / 2, north));
+        _tree.WriteBytes("overlays/" + RoadNetworks.TileFile(South, West).Replace('\\', '/'), dsf.Build());
+        var workspace = new NightWorkspace(2048);
+        Assert.True(new NightPainter(new RoadNetworks([_tree.PathOf("overlays")])).Paint(Nice, workspace));
+
+        byte[] level = Level(NightDds.Encode(workspace, size), size, 0);
+
+        // BC1's dimmest colour is 8: next to black there is only its first third (3). (Farther away a block of 4 pixels
+        // is wider than the whole fall of the light, and has only four colours for it.)
+        int edges = 0, rim = 0;
+        for (int y = 0; y < size; y++)
+            for (int x = 1; x < size; x++)
+            {
+                int a = level[(y * size + x - 1) * 3], b = level[(y * size + x) * 3];
+                if (Math.Min(a, b) > 0 || a == b) continue;
+                rim++;
+                if (Math.Max(a, b) > 3) edges++;
+            }
+        Assert.True(rim > size, $"{rim} pixels at the light's rim");
+        Assert.True(edges <= rim / 20, $"{edges} of {rim} pixels at the light's rim are an edge");
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(7)]
+    [InlineData(8)]
+    public void The_faintest_light_keeps_its_brightness_on_average(int red)
+    {
+        const int Side = 16;
+        byte[] rgb = new byte[Side * Side * 3];
+        for (int i = 0; i < rgb.Length; i += 3) (rgb[i], rgb[i + 1], rgb[i + 2]) = ((byte)red, (byte)(red * 0.7), (byte)(red * 0.36));
+        byte[] level = Level(NightDds.Encode(Painted(rgb, Side), Side), Side, 0);
+        Assert.InRange(Enumerable.Range(0, Side * Side).Average(i => level[i * 3]), red - 0.5, red + 0.5);
+    }
+
     [Fact]
     public void Smaller_levels_average_the_light_not_the_stored_values()
     {
@@ -553,7 +596,7 @@ public sealed class NightLightsTests : IDisposable
         Assert.Equal(0, night.Counts.Painted);
         var layout = texture.Layout;
         byte[] far = WholeNightTexture(Nice, 1024), near = WholeNightTexture(Nice, 2048);
-        string file = _tree.PathOf($"cache/night/{Nice.Stem}.lit7");
+        string file = _tree.PathOf($"cache/night/{Nice.Stem}.lit8");
 
         // As X-Plane loads a far tile: the header chunk, then the levels from 512 px, with the photo's.
         var cursor = new ReadCursor();
@@ -636,9 +679,10 @@ public sealed class NightLightsTests : IDisposable
         _tree.WriteText($"cache/night/{Nice.Stem}.lit4", "lamps on the road");
         _tree.WriteText($"cache/night/{Nice.Stem}.lit5", "speckled windows");
         _tree.WriteText($"cache/night/{Nice.Stem}.lit6", "overlay roads only, no railways");
-        _tree.WriteText($"cache/night/{Nice.Stem}.lit7", "now");
-        Assert.Equal(6, NightTextures.RemoveOldFiles(_tree.PathOf("cache")));
-        Assert.Equal([_tree.PathOf($"cache/night/{Nice.Stem}.lit7")], Directory.GetFiles(_tree.PathOf("cache/night")));
+        _tree.WriteText($"cache/night/{Nice.Stem}.lit7", "an edge round the lights");
+        _tree.WriteText($"cache/night/{Nice.Stem}.lit8", "now");
+        Assert.Equal(7, NightTextures.RemoveOldFiles(_tree.PathOf("cache")));
+        Assert.Equal([_tree.PathOf($"cache/night/{Nice.Stem}.lit8")], Directory.GetFiles(_tree.PathOf("cache/night")));
     }
 
     [Fact]
@@ -646,7 +690,7 @@ public sealed class NightLightsTests : IDisposable
     {
         byte[] kept = new byte[200_000]; // four chunks: two black, one with light, one partly
         new Random(5).NextBytes(kept.AsSpan(70_000, 50_000));
-        string path = _tree.PathOf("cache/night/test.lit7");
+        string path = _tree.PathOf("cache/night/test.lit8");
         NightFile.Write(path, 3, kept);
 
         Assert.True(new FileInfo(path).Length < 60_000, "the black chunks take nothing");

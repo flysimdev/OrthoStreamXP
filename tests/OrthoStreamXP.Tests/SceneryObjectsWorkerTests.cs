@@ -45,6 +45,8 @@ public sealed class SceneryObjectsWorkerTests : IDisposable
             "--newer-map", "+51+017", "+51+016"], request.Arguments);
         Assert.DoesNotContain("--newer-map", (request with { NewerMap = false }).Arguments);
         Assert.DoesNotContain("--rebuild", request.Arguments);
+        Assert.DoesNotContain("--lamps-everywhere", request.Arguments);
+        Assert.Equal(["--newer-map", "--lamps-everywhere", "+51+017", "+51+016"], (request with { LampsEverywhere = true }).Arguments.Skip(8));
         Assert.Equal(["--newer-map", "--rebuild", "+51+017", "+51+016"], (request with { Rebuild = true }).Arguments.Skip(8));
     }
 

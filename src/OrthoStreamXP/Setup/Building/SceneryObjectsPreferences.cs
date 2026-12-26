@@ -1,8 +1,8 @@
 namespace OrthoStreamXP.Setup;
 
 /// <summary>
-/// The world objects' own choices on the Build tab: how fine the tree heights are, and whether to ask for a newer map. Where the
-/// packages go is not a choice: X-Plane's Custom Scenery.
+/// The world objects' own choices on the Build tab: how fine the tree heights are, and whether every road and railway
+/// gets lamps. Where the packages go is not a choice: X-Plane's Custom Scenery.
 /// </summary>
 internal sealed record SceneryObjectsPreferences
 {
@@ -12,8 +12,8 @@ internal sealed record SceneryObjectsPreferences
     /// <summary>How fine the tree heights are, 0 (finest) to 3: the engine's canopy level.</summary>
     public int TreeLevel { get; init; } = DefaultTreeLevel;
 
-    /// <summary>Ask Geofabrik for a newer map than the one downloaded before.</summary>
-    public bool NewerMap { get; init; }
+    /// <summary>Lamps along every road and railway, and not only where the map says they are lit or houses stand.</summary>
+    public bool LampsEverywhere { get; init; }
 }
 
 /// <summary>Keeps the world objects' choices in <c>%LOCALAPPDATA%\OrthoStreamXP\scenery-objects.json</c>.</summary>

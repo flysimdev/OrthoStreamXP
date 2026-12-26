@@ -41,8 +41,8 @@ internal sealed class NightPainter(RoadNetworks roads)
     private const double WindowsCountry = 0.2, WindowsCity = 1.3;
     /// <summary>What the lights drawn are multiplied by.</summary>
     public const float Gain = 0.9f;
-    /// <summary>Light fainter than this (out of 255, in its brightest channel) is black: BC1 cannot keep its colour.</summary>
-    public const int Floor = 6;
+    /// <summary>Light fainter than this (of 1, in red, its brightest channel) eases to black (<see cref="Ease"/>).</summary>
+    private const float FadeBelow = 12 / 255f;
     /// <summary>How far round the texture roads are looked for: their glow reaches in.</summary>
     private const double MarginDegrees = 0.005;
 
@@ -158,8 +158,9 @@ internal sealed class NightPainter(RoadNetworks roads)
             if (warmGlow[i] == 0 && coolGlow[i] == 0 && town[i] == 0) continue; // the glows cover the lamps and streets
             float warm = warmGlow[i] * GlowWeight + canvas.Sodium[i] * LampWeight + town[i] * (1 - TownWhite);
             float cool = coolGlow[i] * GlowWeight + canvas.Led[i] * LampWeight + town[i] * TownWhite;
-            byte r = ToByte((warm * Sodium[0] + cool * Led[0]) * Gain), g = ToByte((warm * Sodium[1] + cool * Led[1]) * Gain), b = ToByte((warm * Sodium[2] + cool * Led[2]) * Gain);
-            if (Math.Max(r, Math.Max(g, b)) < Floor) continue;
+            float red = (warm * Sodium[0] + cool * Led[0]) * Gain, ease = Ease(red);
+            byte r = ToByte(red * ease), g = ToByte((warm * Sodium[1] + cool * Led[1]) * Gain * ease), b = ToByte((warm * Sodium[2] + cool * Led[2]) * Gain * ease);
+            if (r == 0) continue;
             (rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]) = (r, g, b);
             any = true;
         }
@@ -178,6 +179,17 @@ internal sealed class NightPainter(RoadNetworks roads)
     /// <see cref="LampSizeM"/> (2π sigma² = its area).
     /// </summary>
     internal static double LampSigma(double metresPerPixel) => LampSizeM / metresPerPixel / Math.Sqrt(2 * Math.PI);
+
+    /// <summary>
+    /// What a light of this red is multiplied by: 1 from <see cref="FadeBelow"/> up, down to 0 along a smooth curve
+    /// below it. The glow ends in black without an edge, and a road's faint light between far lamps stays unseen.
+    /// </summary>
+    private static float Ease(float red)
+    {
+        if (red >= FadeBelow) return 1;
+        float t = red / FadeBelow;
+        return t * t * (3 - 2 * t);
+    }
 
     private static byte ToByte(float value) => (byte)Math.Clamp((int)(value * 255 + 0.5f), 0, 255);
 

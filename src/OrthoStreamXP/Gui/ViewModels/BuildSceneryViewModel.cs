@@ -1,3 +1,4 @@
+using System.Windows.Input;
 using OrthoGlobalXP.Airports;
 using OrthoGlobalXP.Geo;
 using OrthoGlobalXP.Imagery;
@@ -32,9 +33,17 @@ internal sealed class BuildSceneryViewModel : TileBuildViewModel, IBuildReport
     {
         _choices = new SavedChoices<SceneryBuildPreferences>(store);
         Photos = new PhotoTilesPart(this, mount, xplane, packagesFolder, setPackagesFolder, _choices,
-            objects is null ? null : new MapWater(this, objects, () => Objects!.NewerMap), () => BuildObjects);
+            objects is null ? null : new MapWater(this, objects, tiles => Objects!.GetsNewerMap(tiles)), () => BuildObjects);
         Objects = objects is null ? null : new WorldObjectsPart(this, xplane, objects, Photos.FindGroundAsync);
+        CheckMap = new RelayCommand(() => _ = Objects!.CheckMapAsync(), () => IsIdle && Objects is { IsCheckingMap: false, IsDeletingDownloads: false, CustomScenery: not null });
+        PickOutdated = new RelayCommand(PickOutdatedTiles, () => IsIdle && Objects is { OutdatedTiles.Count: > 0 } && Map.AvailableCount > 0);
     }
+
+    /// <summary>Looks which built tiles have a newer OpenStreetMap map.</summary>
+    public ICommand CheckMap { get; }
+
+    /// <summary>Picks the tiles <see cref="CheckMap"/> found, in place of those picked, and has the build get the newer map.</summary>
+    public ICommand PickOutdated { get; }
 
     public PhotoTilesPart Photos { get; }
 
@@ -87,7 +96,7 @@ internal sealed class BuildSceneryViewModel : TileBuildViewModel, IBuildReport
 
     protected override IReadOnlyList<string> SavedPicks => _choices.Current.PickedTiles;
 
-    protected override bool CanBuild => Chosen.Count > 0 && Chosen.All(p => p.CanBuild);
+    protected override bool CanBuild => Chosen.Count > 0 && Objects is not ({ IsCheckingMap: true } or { IsDeletingDownloads: true }) && Chosen.All(p => p.CanBuild);
 
     /// <summary>Both kinds, or the one offered.</summary>
     private IEnumerable<SceneryPart> Parts => Objects is null ? [Photos] : [Photos, Objects];
@@ -133,7 +142,7 @@ internal sealed class BuildSceneryViewModel : TileBuildViewModel, IBuildReport
     {
         string package = BuildPhotos ? $" · {Photos.PackageOf(tile)}" : "";
         if (!HasChoice || !Map.IsAvailable(tile)) return package;
-        return string.Concat(Parts.Select(p => $" · {p.Name.ToLowerInvariant()} {(BuiltBy(p).Contains(tile) ? "built" : "not built")}")) + package;
+        return string.Concat(Parts.Select(p => $" · {p.Name.ToLowerInvariant()} {(BuiltBy(p).Contains(tile) ? "built" : "not built")}")) + (BuildObjects ? Objects!.MapDetail(tile) : "") + package;
     }
 
     protected override void OnRunwaysChanged()
@@ -173,6 +182,15 @@ internal sealed class BuildSceneryViewModel : TileBuildViewModel, IBuildReport
         {
             _building = null;
         }
+    }
+
+    private void PickOutdatedTiles()
+    {
+        IReadOnlyList<TileCoordinate> tiles = Objects!.PickToUpdate();
+        Map.ClearSelection();
+        Map.Select(tiles, true);
+        FrameTiles(tiles);
+        AddLog(Invariant($"Picked {Map.Selected.Count:N0} tiles with a newer map: building them downloads it"));
     }
 
     private HashSet<TileCoordinate> BuiltBy(SceneryPart part) => _built.TryGetValue(part, out HashSet<TileCoordinate>? tiles) ? tiles : _built[part] = [];

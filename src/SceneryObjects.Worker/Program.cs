@@ -7,16 +7,18 @@ using OrthoLifeXP.Downloads;
 using OrthoLifeXP.Dsf;
 using OrthoLifeXP.Geo;
 using OrthoLifeXP.Islands;
+using OrthoLifeXP.Landmarks;
 using OrthoLifeXP.Models;
 using OrthoLifeXP.Osm;
 using OrthoLifeXP.Packages;
 using OrthoLifeXP.Water;
 using OrthoStreamXP.Setup;
 
-// sceneryobjects-build --xplane <folder> --out <folder> --downloads <folder> --canopy-level <0-3> [--newer-map] [--rebuild] [--mesh <package>=<tile,tile...>]... <tile...>
+// sceneryobjects-build --xplane <folder> --out <folder> --downloads <folder> --canopy-level <0-3> [--newer-map] [--rebuild] [--lamps-everywhere] [--mesh <package>=<tile,tile...>]... <tile...>
 // sceneryobjects-build --water <folder> --downloads <folder> [--newer-map] <tile...>
 // Makes the tiles' OrthoLife_* packages in --out as OrthoLifeXP's "update" does, or with --rebuild as its "build" does (every layer
-// anew, even where nothing changed), writing WorkerMessage lines. --mesh names a package whose DSFs are the ground of the tiles listed, such
+// anew, even where nothing changed), writing WorkerMessage lines. --lamps-everywhere puts lamps along every
+// road and railway; without it tiles that had them lose them. --mesh names a package whose DSFs are the ground of the tiles listed, such
 // as photo tiles with corrected water, in place of X-Plane's own. With --water it makes only the tiles' water by the map, a file for each
 // in that folder, for the photo tiles to be corrected by (OrthoGlobalXP's PackageOptions.WaterFolder). A line "stop" on its
 // input, or the input closing (the window gone), stops it after the step under way. Exit code 0 when it ran to the end (tiles may
@@ -35,7 +37,7 @@ _ = Task.Run(() =>
 
 string? xplane = null, output = null, downloads = null, waterFolder = null;
 int level = RuleFiles.DefaultCanopyLevel;
-bool newerMap = false, rebuild = false;
+bool newerMap = false, rebuild = false, lampsEverywhere = false;
 var tiles = new List<TileCoordinate>();
 var meshes = new Dictionary<TileCoordinate, string>();
 for (int i = 0; i < args.Length; i++)
@@ -61,6 +63,7 @@ for (int i = 0; i < args.Length; i++)
             break;
         case "--newer-map": newerMap = true; break;
         case "--rebuild": rebuild = true; break;
+        case "--lamps-everywhere": lampsEverywhere = true; break;
         default:
             if (!TileCoordinate.TryParse(args[i], out TileCoordinate tile)) return Fail($"{args[i]} is not a tile such as +51+017, nor an option", 2);
             tiles.Add(tile);
@@ -91,11 +94,11 @@ catch (Exception ex) when (IsExpected(ex))
 
 async Task<int> BuildObjectsAsync(HttpClient client, OsmExtracts extracts, DownloadMeter meter, LineProgress lines, string xplane, string output)
 {
-    var rules = new RuleFiles(CanopyLevel: level);
+    var rules = new RuleFiles(CanopyLevel: level, LampsEverywhere: lampsEverywhere);
     using var canopy = new CanopyStores(client, downloads, meter);
     ModelLibrary names = await ModelLibrary.LoadAsync(xplane, stop.Token);
     IslandSource? islands = IslandSource.IsAvailable(xplane) ? new IslandSource(xplane) : null;
-    var recipes = new RecipeBook(names, l => canopy[l], islands);
+    var recipes = new RecipeBook(names, l => canopy[l], islands, new ReadyLandmarkSource(xplane));
     var builder = new TileBuilder(recipes, lines);
     // How far the downloads are, once a second while it changes, for the window's line under its progress bar.
     using var reporting = new CancellationTokenSource();

@@ -1,3 +1,4 @@
+using OrthoLifeXP.Landmarks;
 using OrthoLifeXP.Models;
 using OrthoLifeXP.Networks;
 using OrthoLifeXP.Packages;
@@ -9,7 +10,8 @@ namespace OrthoStreamXP.Setup;
 /// Lists the scenery-object packages (OrthoLife_*) in X-Plane's scenery_packs.ini, under *GLOBAL_AIRPORTS* and above everything
 /// else, in the order they need: Landmarks and Details above Buildings, which hides the objects below it; Aerials, Ships and Paths
 /// above Roads, which hides the networks below it. Only packages that are there and not listed yet are added; entries the person
-/// moved or switched off stay as they are.
+/// moved or switched off stay as they are. X-Plane's own landmarks (<see cref="ReadyLandmarkSource.PackagePrefix"/>) are kept above
+/// them all: Buildings would hide them, and has nothing in their places.
 /// </summary>
 internal sealed class SceneryObjectsPacks(string customScenery)
 {
@@ -38,6 +40,14 @@ internal sealed class SceneryObjectsPacks(string customScenery)
             above = entry;
         }
         return added;
+    }
+
+    /// <summary>Moves X-Plane's own landmark packages that are below the first of ours to just above it. Returns the names of those moved.</summary>
+    public IReadOnlyList<string> RaiseLandmarks()
+    {
+        var list = new SceneryPackList(customScenery);
+        string? first = list.Read().FirstOrDefault(entry => Order.Any(package => entry.IsAt(EntryOf(package))))?.Path;
+        return first is null ? [] : list.RaiseAbove(first, entry => entry.Name.StartsWith(ReadyLandmarkSource.PackagePrefix, StringComparison.OrdinalIgnoreCase));
     }
 
     public static string EntryOf(string package) => $"Custom Scenery/{package}/";

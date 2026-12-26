@@ -111,6 +111,27 @@ public sealed class CombinedBuildTests : IDisposable
         Assert.Contains(model.BuildLog, l => l.Contains("1 built", StringComparison.Ordinal) && l.Contains("1 with X-Plane's own water", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void Only_tiles_picked_to_be_updated_are_built_from_a_newer_map()
+    {
+        Assert.SkipWhen(SystemCheck.IsXPlaneRunning(), "X-Plane is running: world objects are not built meanwhile.");
+        TileCoordinate tile = new(50, 14);
+        PlayedGeofabrik.WriteBuilt(_tree, "X-Plane 12", (tile, 100));
+        string script = _tree.WriteText("worker.cmd", """
+            @echo off
+            echo %*>>"%~dp0asked.txt"
+            echo Built	+50+014	made
+            """);
+
+        Run(script, WaterFixture.WriteTile, objects: true);
+        BuildSceneryViewModel model = Run(script, (_, _) => { }, objects: true, update: true);
+
+        string[] asked = File.ReadAllLines(_tree.PathOf("asked.txt"));
+        Assert.Equal([false, false, true, true], asked.Select(a => a.Contains("--newer-map", StringComparison.Ordinal)));
+        Assert.False(model.Objects!.GetsNewerMap([tile]));
+        Assert.Empty(model.Objects.OutdatedTiles);
+    }
+
     /// <summary>Builds +50+014, whose X-Plane DSF is damaged, photo tile and world objects.</summary>
     /// <param name="worker">The script in place of sceneryobjects-build.exe; null for none there.</param>
     private BuildSceneryViewModel Build(string? worker)
@@ -126,7 +147,7 @@ public sealed class CombinedBuildTests : IDisposable
 
     /// <summary>Builds +50+014 on a thread with a dispatcher as the window's has.</summary>
     /// <param name="writeTile">Puts the tile into the X-Plane folder.</param>
-    private BuildSceneryViewModel Run(string program, Action<TempTree, string> writeTile, bool objects)
+    private BuildSceneryViewModel Run(string program, Action<TempTree, string> writeTile, bool objects, bool update = false)
     {
         string xplane = _tree.PathOf("X-Plane 12");
         Directory.CreateDirectory(Path.Join(xplane, "Custom Scenery"));
@@ -139,7 +160,7 @@ public sealed class CombinedBuildTests : IDisposable
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
             model = new BuildSceneryViewModel(new MountController(), () => xplane, () => _tree.PathOf("packages"), _ => { },
                 new SceneryBuildPreferencesStore(_tree.PathOf("scenery-build.json")),
-                new WorldObjectsTools(new SceneryObjectsPreferencesStore(_tree.PathOf("scenery-objects.json")), _tree.PathOf("downloads"), new SceneryObjectsWorker(program)))
+                new WorldObjectsTools(new SceneryObjectsPreferencesStore(_tree.PathOf("scenery-objects.json")), _tree.PathOf("downloads"), new SceneryObjectsWorker(program)) { Http = new PlayedGeofabrik() })
             {
                 BuildObjects = objects,
             };
@@ -149,8 +170,16 @@ public sealed class CombinedBuildTests : IDisposable
             {
                 if (e.PropertyName == nameof(model.IsBuilding) && !model.IsBuilding) dispatcher.BeginInvokeShutdown(DispatcherPriority.Background);
             };
-            model.Build.Execute(null);
+            if (update) dispatcher.BeginInvoke(UpdateAsync);
+            else model.Build.Execute(null);
             Dispatcher.Run();
+
+            async Task UpdateAsync()
+            {
+                await model.Objects!.CheckMapAsync();
+                model.PickOutdated.Execute(null);
+                model.Build.Execute(null);
+            }
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.IsBackground = true;

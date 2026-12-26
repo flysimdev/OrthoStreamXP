@@ -78,6 +78,30 @@ internal sealed class SceneryPackList(string customScenery)
         return true;
     });
 
+    /// <summary>
+    /// Moves the entries that <paramref name="which"/> picks and that are below the entry at <paramref name="path"/> to just before
+    /// it, in their order and switched on or off as they were. Returns the names of those moved.
+    /// </summary>
+    public IReadOnlyList<string> RaiseAbove(string path, Func<SceneryPackEntry, bool> which)
+    {
+        var raised = new List<string>();
+        Change(lines =>
+        {
+            int at = lines.FindIndex(line => SceneryPackEntry.Parse(line)?.IsAt(path) == true);
+            if (at < 0) return false;
+            for (int i = at + 1; i < lines.Count; i++)
+            {
+                if (SceneryPackEntry.Parse(lines[i]) is not { } entry || !which(entry)) continue;
+                string line = lines[i];
+                lines.RemoveAt(i);
+                lines.Insert(at++, line);
+                raised.Add(entry.Name);
+            }
+            return raised.Count > 0;
+        });
+        return raised;
+    }
+
     /// <summary>Reads the file's lines, lets <paramref name="edit"/> change them in place, and writes them back if it did.</summary>
     private bool Change(Func<List<string>, bool> edit)
     {

@@ -228,7 +228,7 @@ internal abstract class TileBuildViewModel : ObservableObject, IPage
     }
 
     /// <summary>Shows the tiles, leaving out the farthest few (Alaska's Aleutians, overseas islands) so the bulk fills the map.</summary>
-    private void FrameTiles(IReadOnlyCollection<TileCoordinate> tiles)
+    protected void FrameTiles(IReadOnlyCollection<TileCoordinate> tiles)
     {
         if (tiles.Count == 0) return;
         int[] lats = [.. tiles.Select(t => t.Lat).Order()], lons = [.. tiles.Select(t => t.Lon).Order()];

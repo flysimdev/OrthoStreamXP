@@ -6,8 +6,8 @@ namespace OrthoStreamXP.Scenery;
 /// <summary>
 /// Night textures as DXT1 DDS files with every mip level. The smaller levels are averages in linear light (gamma
 /// 2.2), so a town shines as bright from far as from near: averaging the stored values would dim it at a distance.
-/// Light fainter than <see cref="NightPainter.Floor"/> is black at every level, and no block is left greener or bluer
-/// than it is red (<see cref="Warm"/>): every light drawn is orange or white.
+/// No block is left greener or bluer than it is red (<see cref="Warm"/>): every light drawn is orange or white. The
+/// faintest light fades to black in BC1's finest steps (<see cref="WriteFaint"/>), without an edge.
 /// <para>
 /// Only what X-Plane reads is encoded (<see cref="NightStore"/>): the start of level 0 its header chunk takes, and the
 /// levels from the finest it wants. Every level is worked out from the whole painting, whichever level the stored part
@@ -121,7 +121,7 @@ internal static class NightDds
                     float tx = fx[x];
                     float Mix(float[] p) => (p[a] + (p[b] - p[a]) * tx) * (1 - fy) + (p[c] + (p[d] - p[c]) * tx) * fy;
                     int at = (r * size + x) * 3;
-                    (band[at], band[at + 1], band[at + 2]) = Floored(Stored(Mix(red)), Stored(Mix(green)), Stored(Mix(blue)));
+                    (band[at], band[at + 1], band[at + 2]) = (Stored(Mix(red)), Stored(Mix(green)), Stored(Mix(blue)));
                 }
             }
             EncodeBand(band, size, rows, blocks.Slice(by * blocksAcross * 8, blocksAcross * 8));
@@ -173,6 +173,7 @@ internal static class NightDds
             for (int r = 0; r < rows; r++) band.Slice((r * size + left) * 3, width * 3).CopyTo(run.AsSpan(r * width * 3));
             byte[] encoded = Dds.EncodeRows(run, width, rows, workers: 1);
             Warm(encoded);
+            for (int b = first; b < bx; b++) WriteFaint(band, size, b, rows, encoded.AsSpan((b - first) * 8, 8));
             encoded.CopyTo(blocks[(first * 8)..]);
         }
     }
@@ -199,18 +200,49 @@ internal static class NightDds
             }
     }
 
-    /// <summary>Linear light back to stored RGB, what is fainter than the floor black.</summary>
+    /// <summary>Linear light back to stored RGB.</summary>
     private static void ToBytes(float[] red, float[] green, float[] blue, int size, byte[] rgb)
     {
         for (int i = 0, p = 0; i < size * size; i++, p += 3)
-            (rgb[p], rgb[p + 1], rgb[p + 2]) = Floored(Stored(red[i]), Stored(green[i]), Stored(blue[i]));
+            (rgb[p], rgb[p + 1], rgb[p + 2]) = (Stored(red[i]), Stored(green[i]), Stored(blue[i]));
     }
 
     private static byte Stored(float linear) => ToStored[Math.Clamp((int)(linear * LinearSteps + 0.5f), 0, LinearSteps)];
 
-    /// <summary>A pixel fainter than the floor, black.</summary>
-    private static (byte R, byte G, byte B) Floored(byte r, byte g, byte b) =>
-        Math.Max(r, Math.Max(g, b)) < NightPainter.Floor ? ((byte)0, (byte)0, (byte)0) : (r, g, b);
+    /// <summary>BC1's dimmest red above black, as stored (1 of 31).</summary>
+    private const int FaintRed = 8;
+    /// <summary>The dimmest orange and the dimmest white BC1 has (565).</summary>
+    private const ushort FaintOrange = (1 << 11) | (1 << 5), FaintWhite = (1 << 11) | (2 << 5) | 1;
+    /// <summary>The order a 4 x 4 block's pixels go up a step in as the light grows (a Bayer matrix).</summary>
+    private static ReadOnlySpan<byte> StepOrder => [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
+    /// <summary>
+    /// Writes block <paramref name="bx"/> of a band again when all of it is as faint as <see cref="FaintRed"/> or
+    /// fainter: a light's outermost rim. An encoder rounds such a block to BC1's dimmest colour or to black, which left
+    /// an edge round every light. Here it is that colour, black and the two mixes between them, the pixels stepping up
+    /// in turn, so the light fades out evenly. A brighter block is left as it is.
+    /// </summary>
+    private static void WriteFaint(ReadOnlySpan<byte> band, int size, int bx, int rows, Span<byte> block)
+    {
+        int left = bx * 4, width = Math.Min(4, size - left), red = 0, blue = 0;
+        uint indices = 0x55555555; // every texel the second colour, black
+        for (int y = 0; y < rows; y++)
+            for (int x = 0; x < width; x++)
+            {
+                int at = (y * size + left + x) * 3, r = band[at];
+                if (r > FaintRed) return;
+                red += r;
+                blue += band[at + 2];
+                // In thirds of the dimmest colour, rounded up or down by the pixel's place in the order.
+                int third = (r * 3 * 16 + StepOrder[y * 4 + x] * FaintRed) / (16 * FaintRed);
+                uint index = third switch { 0 => 1u, 1 => 3u, 2 => 2u, _ => 0u };
+                int shift = 2 * (y * 4 + x);
+                indices = (indices & ~(3u << shift)) | (index << shift);
+            }
+        BinaryPrimitives.WriteUInt16LittleEndian(block, blue * 3 > red * 2 ? FaintWhite : FaintOrange);
+        BinaryPrimitives.WriteUInt16LittleEndian(block[2..], 0);
+        BinaryPrimitives.WriteUInt32LittleEndian(block[4..], indices);
+    }
 
     /// <summary>
     /// BC1 keeps green in 6 bits and red and blue in 5, so a dim block of orange light can come out a little green or
