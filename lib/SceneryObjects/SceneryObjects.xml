@@ -757,7 +757,7 @@
             <summary>Parts of the file near each other, read in one go; empty for a block it leaves out.</summary>
         </member>
         <member name="M:OrthoLifeXP.Canopy.CanopyDownload.Range(System.Int64,System.Int64,System.Threading.CancellationToken)">
-            <summary>A part of the file, or null if there is no such file. Of thousands of requests some break off: those are tried again.</summary>
+            <summary>A part of the file, or null if there is no such file.</summary>
         </member>
         <member name="T:OrthoLifeXP.Canopy.CanopyGrid">
             <summary>
@@ -1130,6 +1130,18 @@
         <member name="M:OrthoLifeXP.Downloads.PatientHttp.Copy(System.Net.Http.HttpResponseMessage,System.IO.Stream,OrthoLifeXP.Downloads.DownloadTicket,System.Threading.CancellationToken)">
             <summary>Copies what comes after the beginning, counting it on <paramref name="ticket"/>.</summary>
         </member>
+        <member name="T:OrthoLifeXP.Downloads.RangeHttp">
+            <summary>Reads parts of files on servers. Of thousands of requests some break off: those are tried again.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Downloads.RangeHttp.Read(System.Net.Http.HttpClient,System.Uri,System.Int64,System.Int64,OrthoLifeXP.Downloads.DownloadTicket,System.Threading.CancellationToken)">
+            <summary>A part of the file, both ends included, or null if there is no such file.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Downloads.RangeHttp.ReadEnd(System.Net.Http.HttpClient,System.Uri,System.Int32,OrthoLifeXP.Downloads.DownloadTicket,System.Threading.CancellationToken)">
+            <summary>The last <paramref name="length"/> bytes of the file and the length of all of it, or null if there is no such file.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Downloads.RangeHttp.ReadAll(System.Net.Http.HttpClient,System.Uri,System.Threading.CancellationToken)">
+            <summary>A whole small file.</summary>
+        </member>
         <member name="T:OrthoLifeXP.Dsf.CommandWriter">
             <summary>Builds a CMDS payload of overlay commands. Pool, definition and subtype are selected only when they change.</summary>
         </member>
@@ -1435,11 +1447,23 @@
         <member name="M:OrthoLifeXP.Islands.Island.#ctor(Clipper2Lib.Path64,Clipper2Lib.Rect64)">
             <summary>A piece of land the ground mesh has as water: its outline, anticlockwise, on the tile's plane.</summary>
         </member>
+        <member name="P:OrthoLifeXP.Islands.Island.Holes">
+            <summary>What is cut out of it, clockwise: basins between piers. Ponds of islands are filled.</summary>
+        </member>
+        <member name="P:OrthoLifeXP.Islands.Island.Pier">
+            <summary>What it is built as if it is a pier and no land.</summary>
+        </member>
+        <member name="P:OrthoLifeXP.Islands.Island.At">
+            <summary>Where a pier's model has its origin: over the mesh's water.</summary>
+        </member>
+        <member name="P:OrthoLifeXP.Islands.Island.Top">
+            <summary>The metres its top lies above the mesh's water.</summary>
+        </member>
         <member name="T:OrthoLifeXP.Islands.IslandGround">
             <summary>
             Land that the map has and X-Plane's ground mesh has not: islands too small for the mesh, with buildings standing in
             its water. Only pieces with a building on them are kept. Each gets a slab of ground as a model, and what stands on it is
-            raised onto it.
+            raised onto it. The same goes for the piers the map has the outlines of (<see cref="T:OrthoLifeXP.Islands.PierDecks"/>), with buildings or without.
             </summary>
         </member>
         <member name="F:OrthoLifeXP.Islands.IslandGround.Top">
@@ -1456,6 +1480,9 @@
         </member>
         <member name="M:OrthoLifeXP.Islands.IslandGround.Raise(OrthoLifeXP.Overlay.OverlayScenery)">
             <summary>Puts the objects on the islands onto their slabs.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Islands.IslandGround.DeckBeside(OrthoLifeXP.Osm.LonLat)">
+            <summary>The place on the edge of a pier nearest to one in the water beside it, and the height of its deck.</summary>
         </member>
         <member name="M:OrthoLifeXP.Islands.IslandGround.AddSlabs(OrthoLifeXP.Overlay.OverlayScenery,OrthoLifeXP.Osm.OsmTile)">
             <summary>Adds the slabs of the islands, and their models and textures to the package's files.</summary>
@@ -1650,6 +1677,89 @@
         <member name="T:OrthoLifeXP.Islands.MeshWater">
             <summary>The triangles of a ground mesh's water: those of its patches of the terrain <c>terrain_Water</c>.</summary>
         </member>
+        <member name="T:OrthoLifeXP.Islands.PierDeckModel">
+            <summary>
+            The deck of a pier in its outline of the map: boards on piles, a wall of concrete, or a pontoon. What is thin, its
+            piles and white rails, is a model of its own that is not drawn from afar.
+            </summary>
+        </member>
+        <member name="M:OrthoLifeXP.Islands.PierDeckModel.Add(OrthoLifeXP.Overlay.OverlayScenery,OrthoLifeXP.Islands.Island,OrthoLifeXP.Landscape.GroundPlane,System.String,System.Func{Clipper2Lib.Point64,System.Boolean})">
+            <summary>Adds the pier's models to the scenery, and the pictures they use.</summary>
+            <param name="scenery">Where they go.</param>
+            <param name="deck">The pier.</param>
+            <param name="plane">The tile's plane.</param>
+            <param name="folder">Where the files go in the package.</param>
+            <param name="isWater">Whether the mesh has water there: no rail bars the way ashore.</param>
+        </member>
+        <member name="M:OrthoLifeXP.Islands.PierDeckModel.Deck(OrthoLifeXP.Landmarks.Flat[][],OrthoLifeXP.Islands.PierKind)">
+            <summary>The top, its boards across the longest side, and the edge all around.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Islands.PierDeckModel.Strip(OrthoLifeXP.Models.Mesh,OrthoLifeXP.Landmarks.Flat,OrthoLifeXP.Landmarks.Flat,OrthoLifeXP.Landmarks.Flat,System.Double,System.Double)">
+            <summary>An upright board seen from both sides and from above.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Islands.PierDeckModel.PaintWood">
+            <summary>Weathered boards of 20 cm, each of its own shade, butted every 4 m; they lie across the pier.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Islands.PierDeckModel.PaintConcrete">
+            <summary>Slabs of 4 m with their joints, and stains.</summary>
+        </member>
+        <member name="T:OrthoLifeXP.Islands.PierKind">
+            <summary>What a pier is built as; <paramref name="HasRails"/> are those people walk on for the view.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Islands.PierKind.#ctor(System.Boolean,System.Boolean,System.Boolean)">
+            <summary>What a pier is built as; <paramref name="HasRails"/> are those people walk on for the view.</summary>
+        </member>
+        <member name="P:OrthoLifeXP.Islands.PierKind.Top">
+            <summary>The metres its deck lies above the water: as high as the pieces of piers mapped as lines, which it may join.</summary>
+        </member>
+        <member name="T:OrthoLifeXP.Islands.PierDecks">
+            <summary>The piers the map has the outlines of, where the ground mesh has water: X-Plane draws that over the photo's.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Islands.PierDecks.Smallest">
+            <summary>Square metres of the smallest, and the part of a pier in the mesh's water from which it is no quay the mesh has.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Islands.PierDecks.LeastWet">
+            <summary>Square metres of the smallest, and the part of a pier in the mesh's water from which it is no quay the mesh has.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Islands.PierDecks.Ashore">
+            <summary>The metres a deck goes on over the mesh's shore, so that no water is left between them.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Islands.PierDecks.Find(OrthoLifeXP.Landscape.GroundPlane,Clipper2Lib.Rect64,OrthoLifeXP.Osm.OsmTile,System.Func{Clipper2Lib.Rect64,Clipper2Lib.Paths64})">
+            <param name="plane">The tile's plane.</param>
+            <param name="tileBox">The tile on it.</param>
+            <param name="map">Its map.</param>
+            <param name="waterIn">The triangles of the mesh's water that may be in a box.</param>
+        </member>
+        <member name="T:OrthoLifeXP.Landmarks.Arches">
+            <summary>
+            The arches of a bridge or an aqueduct. The map has only its pillars and what lies on them, as boxes: Rio's Arcos da
+            Lapa, two rows of 42 arches, came out with square holes.
+            </summary>
+        </member>
+        <member name="T:OrthoLifeXP.Landmarks.Arches.Face">
+            <summary>A face of an arch: its corners anticlockwise as seen from outside.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.Arches.Face.#ctor(OrthoLifeXP.Landmarks.Block,OrthoLifeXP.Models.Point3[])">
+            <summary>A face of an arch: its corners anticlockwise as seen from outside.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.Arches.Tiers(System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Landmarks.Block})">
+            <summary>The beams that lie on pillars, each with its pillars in their order along it.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.Arches.Springing(OrthoLifeXP.Landmarks.Block,OrthoLifeXP.Landmarks.Block,OrthoLifeXP.Landmarks.Block)">
+            <summary>How high the arch between two pillars begins, or null where there is none.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.Arches.Fronts(OrthoLifeXP.Landmarks.Block,OrthoLifeXP.Landmarks.Block)">
+            <summary>The two sides of a pillar that are in the long walls of its beam.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.Arches.Between(System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Landmarks.Block})">
+            <summary>What fills the corners between the pillars and each beam they carry, round below.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.Arches.WallTowards(System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Landmarks.Flat},OrthoLifeXP.Landmarks.Flat)">
+            <summary>The side of an outline that looks most in a direction.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.Arches.LongWay(System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Landmarks.Flat})">
+            <summary>The direction between the two corners furthest apart.</summary>
+        </member>
         <member name="T:OrthoLifeXP.Landmarks.Block">
             <summary>
             One part of a landmark as it is built: an outline in metres from the model's middle, from one height to another, and a
@@ -1668,7 +1778,7 @@
         <member name="M:OrthoLifeXP.Landmarks.Block.Of(OrthoLifeXP.Osm.OsmArea,OrthoLifeXP.Osm.OsmArea,OrthoLifeXP.Geo.LocalPlane)">
             <summary>The block a part makes, or null when it has no area or no height.</summary>
         </member>
-        <member name="M:OrthoLifeXP.Landmarks.Block.Rest(System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Landmarks.Flat},System.Collections.Generic.IReadOnlyList{System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Landmarks.Flat}},System.Double,System.Collections.Generic.IReadOnlyDictionary{System.String,System.String})">
+        <member name="M:OrthoLifeXP.Landmarks.Block.Rest(System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Landmarks.Flat},System.Collections.Generic.IReadOnlyList{System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Landmarks.Flat}},System.Double,OrthoLifeXP.Osm.OsmArea)">
             <summary>What is left of the whole where the map has no parts: plain, up to a height.</summary>
         </member>
         <member name="M:OrthoLifeXP.Landmarks.Block.Ring(OrthoLifeXP.Osm.LonLat[],OrthoLifeXP.Geo.LocalPlane,System.Boolean)">
@@ -1708,6 +1818,9 @@
         </member>
         <member name="F:OrthoLifeXP.Landmarks.LandmarkFinder.Halls">
             <summary>Flat halls, which our hall facades draw better than a model of their parts would: only tall ones are landmarks.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.LandmarkFinder.Aqueducts(OrthoLifeXP.Osm.OsmTile)">
+            <summary>The aqueducts with a model of their own, which has whatever runs over them at the right height.</summary>
         </member>
         <member name="M:OrthoLifeXP.Landmarks.LandmarkFinder.Without(OrthoLifeXP.Landmarks.Landmark)">
             <summary>
@@ -1792,12 +1905,57 @@
         <member name="F:OrthoLifeXP.Landmarks.LandmarkModel.Cellar">
             <summary>How deep walls go into the ground, which may slope.</summary>
         </member>
+        <member name="F:OrthoLifeXP.Landmarks.LandmarkModel.LedgeOut">
+            <summary>The ledges of a bridge on arches: along its beams, the highest under a parapet, and round its pillars where the arches begin.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Landmarks.LandmarkModel.LedgeHigh">
+            <summary>The ledges of a bridge on arches: along its beams, the highest under a parapet, and round its pillars where the arches begin.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Landmarks.LandmarkModel.Parapet">
+            <summary>The ledges of a bridge on arches: along its beams, the highest under a parapet, and round its pillars where the arches begin.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Landmarks.LandmarkModel.PillarLedgeOut">
+            <summary>The ledges of a bridge on arches: along its beams, the highest under a parapet, and round its pillars where the arches begin.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Landmarks.LandmarkModel.PillarLedgeHigh">
+            <summary>The ledges of a bridge on arches: along its beams, the highest under a parapet, and round its pillars where the arches begin.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Landmarks.LandmarkModel.LedgeInWall">
+            <summary>The ledges of a bridge on arches: along its beams, the highest under a parapet, and round its pillars where the arches begin.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Landmarks.LandmarkModel.LedgeOff">
+            <summary>The ledges of a bridge on arches: along its beams, the highest under a parapet, and round its pillars where the arches begin.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Landmarks.LandmarkModel.HoleRadius">
+            <summary>A round hole over a pillar: its middle so far under the beam, and dark, a little before the wall.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Landmarks.LandmarkModel.HoleUnderBeam">
+            <summary>A round hole over a pillar: its middle so far under the beam, and dark, a little before the wall.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Landmarks.LandmarkModel.HoleBeforeWall">
+            <summary>A round hole over a pillar: its middle so far under the beam, and dark, a little before the wall.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Landmarks.LandmarkModel.HoleGrain">
+            <summary>A round hole over a pillar: its middle so far under the beam, and dark, a little before the wall.</summary>
+        </member>
         <member name="F:OrthoLifeXP.Landmarks.LandmarkModel.NarrowestGlass">
             <summary>Glass needs no whole window: from this width a wall of it is glass, not a strip of sheet metal.</summary>
         </member>
         <member name="M:OrthoLifeXP.Landmarks.LandmarkModel.Build(OrthoLifeXP.Landmarks.Landmark,OrthoLifeXP.Osm.LonLat,OrthoLifeXP.Landmarks.ObstacleLights)">
             <summary>The model around the middle of the landmark's outline, or null when nothing can be built.</summary>
             <param name="lights">Its red lights, if it is high enough for any.</param>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.LandmarkModel.Build(OrthoLifeXP.Landmarks.Landmark,OrthoLifeXP.Geo.LocalPlane,System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Landmarks.Block},System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Landmarks.Block},System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Landmarks.Block},OrthoLifeXP.Landmarks.ObstacleLights)">
+            <summary>The same from its blocks, with those of other landmarks that touch it.</summary>
+            <param name="landmark">The landmark.</param>
+            <param name="plane">The plane the blocks are in.</param>
+            <param name="blocks">Its blocks.</param>
+            <param name="before">Of landmarks that come before it: what is the same in both is drawn by the first.</param>
+            <param name="after">Of landmarks that come after it.</param>
+            <param name="lights">Its red lights, if it is high enough for any.</param>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.LandmarkModel.AddLedge(OrthoLifeXP.Landmarks.Block,System.Double,System.Double,System.Double)">
+            <summary>A ledge round a block.</summary>
         </member>
         <member name="M:OrthoLifeXP.Landmarks.LandmarkModel.AddObstacleLights(System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Landmarks.Block},System.Boolean)">
             <summary>
@@ -1841,6 +1999,22 @@
         <member name="M:OrthoLifeXP.Landmarks.LandmarkModel.Cut``1(System.Collections.Generic.List{``0},System.Func{``0,System.Double},System.Func{``0,``0,System.Double,``0})">
             <summary>What of a convex piece is where <paramref name="side"/> is not negative.</summary>
         </member>
+        <member name="T:OrthoLifeXP.Landmarks.Wanted">
+            <summary>A landmark that gets a model, its blocks around its middle, the square whose landmarks are one model, and the height of the ground there if it may be joined with them.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.Wanted.#ctor(OrthoLifeXP.Landmarks.Landmark,OrthoLifeXP.Osm.LonLat,System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Landmarks.Block},System.ValueTuple{System.Int32,System.Int32},System.Nullable{System.Double})">
+            <summary>A landmark that gets a model, its blocks around its middle, the square whose landmarks are one model, and the height of the ground there if it may be joined with them.</summary>
+        </member>
+        <member name="T:OrthoLifeXP.Landmarks.LandmarkNeighbours">
+            <summary>
+            The blocks of other landmarks that touch one. The map has towers drawn over their own base as buildings of their own: in
+            Rio 79 000 square metres of walls lay on each other and flickered. Only those of the same model count: X-Plane puts each model
+            on its ground by itself, and a wall hidden by another's could leave a gap.
+            </summary>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.LandmarkNeighbours.Of(System.Int32)">
+            <summary>The blocks that touch a landmark, in its own metres and heights: of landmarks before it in the list, and after it.</summary>
+        </member>
         <member name="T:OrthoLifeXP.Landmarks.Stuff">
             <summary>What a surface is made of, which is also how it is painted.</summary>
         </member>
@@ -1882,6 +2056,21 @@
         </member>
         <member name="F:OrthoLifeXP.Landmarks.LandmarkPaint.HomeLights">
             <summary>Bulbs, warm and neutral LEDs, a television (one in eight); offices mostly neutral and cool.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Landmarks.LandmarkPaint.PaleTone">
+            <summary>
+            White walls are painted darker than the colour the map is compared with, as <see cref="T:OrthoLifeXP.Models.BuildingPaint"/>'s are: in
+            X-Plane's sun Rio's towers were brighter than the beach.
+            </summary>
+        </member>
+        <member name="F:OrthoLifeXP.Landmarks.LandmarkPaint.Usual">
+            <summary>What tall buildings are painted of which the map does not say it. All of them were white.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Landmarks.LandmarkPaint.Alike">
+            <summary>Buildings whose ids follow each other were mostly drawn as one estate: so many look the same.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.LandmarkPaint.UsualOf(System.Int64)">
+            <summary>The walls of a building of which the map says nothing, always the same for the same building.</summary>
         </member>
         <member name="M:OrthoLifeXP.Landmarks.LandmarkPaint.At(OrthoLifeXP.Landmarks.Band,System.Double,System.Double)">
             <summary>The place in the texture of so many metres along and, in the strip, up.</summary>
@@ -1926,6 +2115,15 @@
         </member>
         <member name="T:OrthoLifeXP.Landmarks.LandmarkTags">
             <summary>What the map's tags for buildings in 3D say (the "Simple 3D buildings" of OpenStreetMap).</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.LandmarkTags.IsBridge(System.Collections.Generic.IReadOnlyDictionary{System.String,System.String})">
+            <summary>A bridge or an aqueduct, though the map may call it a building too.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.LandmarkTags.HasArches(System.Collections.Generic.IReadOnlyDictionary{System.String,System.String})">
+            <summary>A bridge that stands on arches.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.LandmarkTags.HasRoundHoles(System.Collections.Generic.IReadOnlyDictionary{System.String,System.String})">
+            <summary>Round holes over the upper pillars. The map has no tag for them, so by name: Rio's aqueduct has them.</summary>
         </member>
         <member name="M:OrthoLifeXP.Landmarks.LandmarkTags.Metres(System.Collections.Generic.IReadOnlyDictionary{System.String,System.String},System.String)">
             <summary>A number of metres, 0 as well; null when there is none.</summary>
@@ -2105,6 +2303,9 @@
         </member>
         <member name="F:OrthoLifeXP.Landmarks.WallCover.Lowest">
             <summary>Metres of the shortest and lowest piece drawn by itself.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Landmarks.WallCover.Equal">
+            <summary>Heights nearer than this are equal: those of other landmarks have been reckoned by the ground's.</summary>
         </member>
         <member name="M:OrthoLifeXP.Landmarks.WallCover.Seen(OrthoLifeXP.Landmarks.Block,OrthoLifeXP.Landmarks.Flat,OrthoLifeXP.Landmarks.Flat,System.Double)">
             <summary>
@@ -2771,7 +2972,7 @@
         <member name="M:OrthoLifeXP.Landscape.Harbours.AddDeck(OrthoLifeXP.Landscape.LandscapeRule,OrthoLifeXP.Osm.LonLat[])">
             <summary>Pieces end to end along each straight of a pier, the last ones shorter, wherever there is water.</summary>
         </member>
-        <member name="M:OrthoLifeXP.Landscape.Harbours.AddBoats(OrthoLifeXP.Landscape.LandscapeRule,OrthoLifeXP.Osm.LonLat[],System.Int64)">
+        <member name="M:OrthoLifeXP.Landscape.Harbours.AddBoats(OrthoLifeXP.Landscape.LandscapeRule,OrthoLifeXP.Osm.LonLat[],System.Int64,System.Boolean)">
             <summary>Boats on both sides of a pier, side by side and square to it, or along it where there is no room.</summary>
         </member>
         <member name="M:OrthoLifeXP.Landscape.Harbours.Edges(OrthoLifeXP.Osm.LonLat[])">
@@ -4199,6 +4400,12 @@
             iron or plain tiles. The size and the variant choose what each has.
             </summary>
         </member>
+        <member name="F:OrthoLifeXP.Models.HotCountryModels.DetailSeenFrom">
+            <summary>
+            Metres from which a flat-roofed house has neither tanks nor the inside of its parapet: a few pixels there. Bogotá has
+            180 000 of these houses within 8 km, and from afar such things were half of all its triangles.
+            </summary>
+        </member>
         <member name="M:OrthoLifeXP.Models.HotCountryModels.Concrete(System.Double,System.Double,System.Int32,System.Int32,OrthoLifeXP.Models.Wall)">
             <summary>
             A house or block with a flat roof: a parapet, the head of the stairs, water tanks; some with a terrace before the
@@ -4754,6 +4961,12 @@
             Pieces of piers, laid end to end along the lines of the map: floating pontoons, and jetties on piles. Their length runs
             from south to north; the ground is the surface of the water.
             </summary>
+        </member>
+        <member name="F:OrthoLifeXP.Models.PierModels.PontoonDeck">
+            <summary>The metres their decks lie above the water.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Models.PierModels.JettyDeck">
+            <summary>The metres their decks lie above the water.</summary>
         </member>
         <member name="M:OrthoLifeXP.Models.PierModels.Planks(OrthoLifeXP.Models.Mesh,System.Double,System.Double,System.Double,System.Double,OrthoLifeXP.Models.Patch)">
             <summary>The deck: a body with grey, weathered boards across it.</summary>
@@ -5716,6 +5929,11 @@
         <member name="M:OrthoLifeXP.Osm.OsmTileReader.Key(System.Int64,System.Int32)">
             <summary>Nodes, ways and relations are numbered each on their own. The low bits keep them apart, with room for a relation's parts.</summary>
         </member>
+        <member name="M:OrthoLifeXP.Osm.OsmTileReader.AddedKey(System.Int64,System.Int32)">
+            <summary>A key none of the map's own things has, for one that is added to it.</summary>
+            <param name="id">What <see cref="M:OrthoLifeXP.Osm.OsmTileReader.IdOf(System.Int64)"/> gives; 50 bits.</param>
+            <param name="part">Tells apart things of the same id; 0 to 1023.</param>
+        </member>
         <member name="M:OrthoLifeXP.Osm.OsmTileReader.IdOf(System.Int64)">
             <summary>The number the map itself gives the thing.</summary>
         </member>
@@ -5803,6 +6021,9 @@
         </member>
         <member name="M:OrthoLifeXP.Overlay.OverlayProperties.AddCredits(System.Collections.Generic.IList{OrthoLifeXP.Overlay.SceneryProperty})">
             <summary>Who made the scenery, and of what.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Overlay.OverlayProperties.AddCreditsForMoreBuildings(System.Collections.Generic.IList{OrthoLifeXP.Overlay.SceneryProperty})">
+            <summary>Names those besides whose data the scenery is made of when buildings OpenStreetMap lacks were added.</summary>
         </member>
         <member name="M:OrthoLifeXP.Overlay.OverlayProperties.ExcludeAll(System.String,OrthoLifeXP.Geo.TileCoordinate)">
             <summary>Hides one kind of thing on the whole tile in all scenery below this.</summary>
@@ -5955,6 +6176,233 @@
         <member name="T:OrthoLifeXP.Overlay.SafeFile">
             <summary>Writes files through a temporary one beside them, so X-Plane or a crash never sees half a file.</summary>
         </member>
+        <member name="T:OrthoLifeXP.Overture.IFootprintSource">
+            <summary>The buildings OpenStreetMap lacks, by tile.</summary>
+        </member>
+        <member name="T:OrthoLifeXP.Overture.FootprintStore">
+            <summary>
+            The buildings Overture Maps (ODbL) has from Microsoft's and Google's satellite pictures and from others, but not from
+            OpenStreetMap, kept in a file for each tile. A tile's is downloaded once: newer releases are not asked for while it is there.
+            </summary>
+            <param name="client">For the downloads.</param>
+            <param name="downloads">The folder of the downloads; the buildings go into a folder in it.</param>
+            <param name="meter">Counts the downloads, for the person to see; null for none.</param>
+        </member>
+        <member name="M:OrthoLifeXP.Overture.FootprintStore.#ctor(System.Net.Http.HttpClient,System.String,OrthoLifeXP.Downloads.DownloadMeter)">
+            <summary>
+            The buildings Overture Maps (ODbL) has from Microsoft's and Google's satellite pictures and from others, but not from
+            OpenStreetMap, kept in a file for each tile. A tile's is downloaded once: newer releases are not asked for while it is there.
+            </summary>
+            <param name="client">For the downloads.</param>
+            <param name="downloads">The folder of the downloads; the buildings go into a folder in it.</param>
+            <param name="meter">Counts the downloads, for the person to see; null for none.</param>
+        </member>
+        <member name="F:OrthoLifeXP.Overture.FootprintStore.FolderName">
+            <summary>The folder in that of the downloads, and the ending of its files.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Overture.FootprintStore.Ending">
+            <summary>The folder in that of the downloads, and the ending of its files.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Overture.FootprintStore.Margin">
+            <summary>About 300 m: trees keep off houses over the tile's edge, and lamps look for villages there.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Overture.FootprintStore.Connections">
+            <summary>One tile at a time, by so many connections.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Overture.FootprintStore._index">
+            <summary>Asked for once in a run, by the queue's only thread.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Overture.FootprintStore.Start(System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Geo.TileCoordinate},System.IProgress{System.String})">
+            <summary>Asks for those of all <paramref name="tiles"/>, the first tile's first; returns at once.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Overture.FootprintStore.InParallel(System.Int32,System.Func{System.Threading.CancellationToken,System.ValueTuple{System.Action{System.Int32},System.Action}},System.Threading.CancellationToken)">
+            <summary>Does so many pieces of work on threads of their own, as downloads wait there. The first error ends all.</summary>
+            <param name="count">How many pieces.</param>
+            <param name="begin">For each thread: what does a piece, and what cleans up in the end.</param>
+            <param name="cancellationToken">Ends all.</param>
+        </member>
+        <member name="T:OrthoLifeXP.Overture.KeptFootprints">
+            <summary>
+            A tile's buildings that Overture has and OpenStreetMap has not, in a file: whatever their size, so that another level
+            needs no download. Points are whole steps of 1e-7 degrees, each from the one before.
+            </summary>
+        </member>
+        <member name="P:OrthoLifeXP.Overture.KeptFootprints.Release">
+            <summary>Overture's release they are from, named by its date.</summary>
+        </member>
+        <member name="P:OrthoLifeXP.Overture.KeptFootprints.Print">
+            <summary>Tells one file from another: a release does not change once it is out.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Overture.KeptFootprints.Pack(System.IO.BinaryWriter,OrthoLifeXP.Overture.SeenBuilding)">
+            <summary>One building as it is in the file.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Overture.KeptFootprints.Write(System.String,System.String,System.Int32,System.Collections.Generic.IEnumerable{System.ReadOnlyMemory{System.Byte}})">
+            <param name="packed">Pieces of buildings as <see cref="M:OrthoLifeXP.Overture.KeptFootprints.Pack(System.IO.BinaryWriter,OrthoLifeXP.Overture.SeenBuilding)"/> writes them.</param>
+        </member>
+        <member name="M:OrthoLifeXP.Overture.KeptFootprints.Unsigned(System.Int32)">
+            <summary>Small numbers of either sign as small ones without: 0, -1, 1, -2...</summary>
+        </member>
+        <member name="T:OrthoLifeXP.Overture.AddedCount">
+            <summary>How many buildings were added to a map, and why others were not.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Overture.AddedCount.#ctor(System.Int32,System.Int32,System.Int32,System.Int32,System.Int32)">
+            <summary>How many buildings were added to a map, and why others were not.</summary>
+        </member>
+        <member name="T:OrthoLifeXP.Overture.MissingBuildings">
+            <summary>
+            Adds what satellite pictures show to the map as buildings of no known use, before anything is made of it: so trees keep
+            off them and lamps find their villages. The map comes first, and it may be newer than what Overture compared with.
+            </summary>
+        </member>
+        <member name="F:OrthoLifeXP.Overture.MissingBuildings.Mark">
+            <summary>The tag that tells them from the map's own.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Overture.MissingBuildings.MostOverlap">
+            <summary>The share of the smaller of two buildings that may lie on the other.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Overture.MissingBuildings.OnWideRoad">
+            <summary>Metres from the middle of a road or track within which no house has its middle: lorries, trains and bridges look like roofs.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Overture.MissingBuildings.OnRoad">
+            <summary>Metres from the middle of a road or track within which no house has its middle: lorries, trains and bridges look like roofs.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Overture.MissingBuildings.SmallestOf(OrthoLifeXP.Overture.MoreBuildings)">
+            <summary>Square metres from which buildings are added.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Overture.MissingBuildings.Add(OrthoLifeXP.Osm.OsmTile,System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Overture.SeenBuilding},OrthoLifeXP.Overture.MoreBuildings,System.Threading.CancellationToken)">
+            <summary>The map with the buildings it lacks; <paramref name="map"/> stays as it is.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Overture.MissingBuildings.KeyOf(OrthoLifeXP.Osm.LonLat)">
+            <summary>
+            The number of a building by its place, so it is the same in each release: Overture's own change. Those of a square
+            of some 40 m share all of it but the last bits, for classes whose neighbours are to look alike.
+            </summary>
+        </member>
+        <member name="M:OrthoLifeXP.Overture.MissingBuildings.IsTaken(System.Collections.Generic.IReadOnlyDictionary{System.String,System.String})">
+            <summary>Whether what stands here is on the map as something else than a building.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Overture.MissingBuildings.IsIn(OrthoLifeXP.Buildings.AreaIndex,OrthoLifeXP.Osm.LonLat)">
+            <summary>In one of the areas, and not on an island in it.</summary>
+        </member>
+        <member name="T:OrthoLifeXP.Overture.MissingBuildings.Shape">
+            <summary>A building's outline and courtyards with what is asked of them often.</summary>
+        </member>
+        <member name="P:OrthoLifeXP.Overture.MissingBuildings.Shape.Area">
+            <summary>Square metres.</summary>
+        </member>
+        <member name="T:OrthoLifeXP.Overture.MissingBuildings.Stretch">
+            <summary>A straight piece of a road or track.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Overture.MissingBuildings.Stretch.#ctor(OrthoLifeXP.Osm.LonLat,OrthoLifeXP.Osm.LonLat,System.Double)">
+            <summary>A straight piece of a road or track.</summary>
+        </member>
+        <member name="T:OrthoLifeXP.Overture.MissingBuildings.Box">
+            <summary>Degrees.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Overture.MissingBuildings.Box.#ctor(System.Double,System.Double,System.Double,System.Double)">
+            <summary>Degrees.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Overture.MissingBuildings.Box.Shared(OrthoLifeXP.Overture.MissingBuildings.Box)">
+            <summary>Square metres that two boxes share.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Overture.MissingBuildings.Box.MetresPerLon(System.Double)">
+            <summary>As a share of a degree of latitude.</summary>
+        </member>
+        <member name="T:OrthoLifeXP.Overture.MissingBuildings.BoxIndex">
+            <summary>Finds which of many boxes touch another, in squares of some 100 m. Never changed once made, so all threads can ask.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Overture.MissingBuildings.BoxIndex.Near(OrthoLifeXP.Overture.MissingBuildings.Box)">
+            <summary>The numbers of those that touch the box; some more than once.</summary>
+        </member>
+        <member name="T:OrthoLifeXP.Overture.MoreBuildings">
+            <summary>
+            How many of the buildings OpenStreetMap lacks, but satellite pictures show, are added: by their size, as sheds and the
+            smallest houses are what is missed least from the air. OpenStreetMap's own are always there.
+            </summary>
+        </member>
+        <member name="F:OrthoLifeXP.Overture.MoreBuildings.Off">
+            <summary>None.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Overture.MoreBuildings.Low">
+            <summary>From 100 m²: the larger houses, flats and halls.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Overture.MoreBuildings.Medium">
+            <summary>From 75 m²: most family houses too.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Overture.MoreBuildings.High">
+            <summary>From 50 m²: small houses too.</summary>
+        </member>
+        <member name="T:OrthoLifeXP.Overture.OvertureFile">
+            <summary>
+            One of Overture's files of buildings (GeoParquet, half a gigabyte), of which only the groups of rows near a tile are
+            read, and of those only the columns needed. Not for several threads at once.
+            </summary>
+        </member>
+        <member name="F:OrthoLifeXP.Overture.OvertureFile.TableSize">
+            <summary>The table of a file is some 1.7 MB at its end; the rest is fetched if it is longer.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Overture.OvertureFile.#ctor(System.Net.Http.HttpClient,System.Uri,System.Nullable{System.ValueTuple{System.Byte[],System.Int64}},OrthoLifeXP.Downloads.DownloadTicket,System.Threading.CancellationToken)">
+            <param name="table">The end of the file, if it was read before.</param>
+        </member>
+        <member name="M:OrthoLifeXP.Overture.OvertureFile.GroupsOf(OrthoLifeXP.Geo.TileCoordinate,System.Double)">
+            <summary>The groups of rows with buildings of the tile, by their boxes, and the bytes to read of each.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Overture.OvertureFile.Read(System.Int32,OrthoLifeXP.Geo.TileCoordinate,System.Double)">
+            <summary>The buildings of a group that are not from OpenStreetMap and have their middle in the tile or its margin.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Overture.OvertureFile.Firsts(Parquet.Data.RawColumnData,Parquet.Schema.DataField,System.Int32)">
+            <summary>Of each row that has any, where its first value is among the column's: a building's first source is that of its shape.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Overture.OvertureFile.Places(System.Int32)">
+            <summary>Where the columns needed of a group are in the file.</summary>
+        </member>
+        <member name="T:OrthoLifeXP.Overture.OvertureIndex">
+            <summary>
+            Which files of Overture's newest release hold the buildings of a place, by its index (a STAC catalog). Releases are
+            deleted after two months, so none can be named in the program.
+            </summary>
+        </member>
+        <member name="P:OrthoLifeXP.Overture.OvertureIndex.Release">
+            <summary>Its name, which begins with its date.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Overture.OvertureIndex.FilesOf(System.Net.Http.HttpClient,OrthoLifeXP.Geo.TileCoordinate,System.Double,System.Threading.CancellationToken)">
+            <summary>The files that may have buildings of the tile and <paramref name="margin"/> degrees around it.</summary>
+        </member>
+        <member name="T:OrthoLifeXP.Overture.PartStream">
+            <summary>A long file of which only some parts are here; others are fetched when read.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Overture.PartStream.#ctor(System.Int64,System.Func{System.Int64,System.Int32,System.Byte[]})">
+            <summary>A long file of which only some parts are here; others are fetched when read.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Overture.PartStream.Least">
+            <summary>As little as is fetched at once of what was not foreseen.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Overture.PartStream.Keep(System.Int32)">
+            <summary>Forgets all but the first <paramref name="count"/> parts.</summary>
+        </member>
+        <member name="T:OrthoLifeXP.Overture.SeenBy">
+            <summary>Who found a building.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Overture.SeenBy.Other">
+            <summary>Others, such as Esri's community maps.</summary>
+        </member>
+        <member name="T:OrthoLifeXP.Overture.SeenBuilding">
+            <summary>A building of Overture's that is not from OpenStreetMap: its outline, then its courtyards.</summary>
+            <param name="Confidence">How sure its finder was, in hundredths; 0 if not told.</param>
+        </member>
+        <member name="M:OrthoLifeXP.Overture.SeenBuilding.#ctor(OrthoLifeXP.Overture.SeenBy,System.Byte,OrthoLifeXP.Osm.LonLat[][])">
+            <summary>A building of Overture's that is not from OpenStreetMap: its outline, then its courtyards.</summary>
+            <param name="Confidence">How sure its finder was, in hundredths; 0 if not told.</param>
+        </member>
+        <member name="P:OrthoLifeXP.Overture.SeenBuilding.Confidence">
+            <summary>How sure its finder was, in hundredths; 0 if not told.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Overture.SeenBuilding.MiddleOf(OrthoLifeXP.Osm.LonLat[])">
+            <summary>The middle of the outline's box: by it a building is in one tile only.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Overture.SeenBuilding.PolygonsOf(System.ReadOnlySpan{System.Byte})">
+            <summary>The polygons of a shape in the well-known binary form, without the point that closes each ring; none of other shapes.</summary>
+        </member>
         <member name="T:OrthoLifeXP.Packages.Layers">
             <summary>The layers of a tile. Each is a package of its own, so it can be switched off in X-Plane.</summary>
         </member>
@@ -6044,8 +6492,10 @@
             <param name="MeshPrint">The fingerprint of its tile; none if X-Plane's own was used.</param>
             <param name="LampsEverywhere">Whether every road and railway was given lamps; only the details layer has them.</param>
             <param name="ReadyPrint">The fingerprint of X-Plane's own landmarks there, which the layer leaves room for; none if there were none.</param>
+            <param name="MoreBuildings">How many of the buildings OpenStreetMap lacks were added to the map.</param>
+            <param name="MorePrint">Which file of them it was; none if none were added.</param>
         </member>
-        <member name="M:OrthoLifeXP.Packages.TileRecord.#ctor(System.String,System.String,System.String,System.String,System.Collections.Generic.IReadOnlyList{System.String},System.Int32,System.String,System.String,System.Boolean,System.String)">
+        <member name="M:OrthoLifeXP.Packages.TileRecord.#ctor(System.String,System.String,System.String,System.String,System.Collections.Generic.IReadOnlyList{System.String},System.Int32,System.String,System.String,System.Boolean,System.String,OrthoLifeXP.Overture.MoreBuildings,System.String)">
             <summary>What a tile of a package was made from.</summary>
             <param name="Dsf">The hash of the file made, to notice one that is not ours or is damaged.</param>
             <param name="Recipe">The fingerprint of the <see cref="T:OrthoLifeXP.Packages.Recipe"/>.</param>
@@ -6057,6 +6507,8 @@
             <param name="MeshPrint">The fingerprint of its tile; none if X-Plane's own was used.</param>
             <param name="LampsEverywhere">Whether every road and railway was given lamps; only the details layer has them.</param>
             <param name="ReadyPrint">The fingerprint of X-Plane's own landmarks there, which the layer leaves room for; none if there were none.</param>
+            <param name="MoreBuildings">How many of the buildings OpenStreetMap lacks were added to the map.</param>
+            <param name="MorePrint">Which file of them it was; none if none were added.</param>
         </member>
         <member name="P:OrthoLifeXP.Packages.TileRecord.Dsf">
             <summary>The hash of the file made, to notice one that is not ours or is damaged.</summary>
@@ -6087,6 +6539,12 @@
         </member>
         <member name="P:OrthoLifeXP.Packages.TileRecord.ReadyPrint">
             <summary>The fingerprint of X-Plane's own landmarks there, which the layer leaves room for; none if there were none.</summary>
+        </member>
+        <member name="P:OrthoLifeXP.Packages.TileRecord.MoreBuildings">
+            <summary>How many of the buildings OpenStreetMap lacks were added to the map.</summary>
+        </member>
+        <member name="P:OrthoLifeXP.Packages.TileRecord.MorePrint">
+            <summary>Which file of them it was; none if none were added.</summary>
         </member>
         <member name="T:OrthoLifeXP.Packages.PackageRecord">
             <summary>
@@ -6163,12 +6621,14 @@
             <param name="CanopyLevel">The size of the pixels of tree heights: 0 is 1.2 m at the equator, each level more twice as wide; 1 unless named.</param>
             <param name="Mesh">The package whose tiles are the ground things stand on, for one with another mesh than X-Plane's own.</param>
             <param name="LampsEverywhere">Whether every road and railway gets lamps, not only those the map says are lit or where houses stand; not unless named.</param>
+            <param name="MoreBuildings">How many of the buildings OpenStreetMap lacks are added, as Overture Maps has them; none unless named.</param>
         </member>
-        <member name="M:OrthoLifeXP.Packages.RuleFiles.#ctor(System.String,System.String,System.String,System.Nullable{System.Int32},System.String,System.Nullable{System.Boolean})">
+        <member name="M:OrthoLifeXP.Packages.RuleFiles.#ctor(System.String,System.String,System.String,System.Nullable{System.Int32},System.String,System.Nullable{System.Boolean},System.Nullable{OrthoLifeXP.Overture.MoreBuildings})">
             <summary>The rule files named to be used instead of the program's own, and the level of tree heights and the ground mesh if named.</summary>
             <param name="CanopyLevel">The size of the pixels of tree heights: 0 is 1.2 m at the equator, each level more twice as wide; 1 unless named.</param>
             <param name="Mesh">The package whose tiles are the ground things stand on, for one with another mesh than X-Plane's own.</param>
             <param name="LampsEverywhere">Whether every road and railway gets lamps, not only those the map says are lit or where houses stand; not unless named.</param>
+            <param name="MoreBuildings">How many of the buildings OpenStreetMap lacks are added, as Overture Maps has them; none unless named.</param>
         </member>
         <member name="P:OrthoLifeXP.Packages.RuleFiles.CanopyLevel">
             <summary>The size of the pixels of tree heights: 0 is 1.2 m at the equator, each level more twice as wide; 1 unless named.</summary>
@@ -6179,19 +6639,28 @@
         <member name="P:OrthoLifeXP.Packages.RuleFiles.LampsEverywhere">
             <summary>Whether every road and railway gets lamps, not only those the map says are lit or where houses stand; not unless named.</summary>
         </member>
+        <member name="P:OrthoLifeXP.Packages.RuleFiles.MoreBuildings">
+            <summary>How many of the buildings OpenStreetMap lacks are added, as Overture Maps has them; none unless named.</summary>
+        </member>
         <member name="F:OrthoLifeXP.Packages.RuleFiles.DefaultCanopyLevel">
             <summary>The level of tree heights tiles get unless another is named.</summary>
         </member>
         <member name="T:OrthoLifeXP.Packages.TileBuilder">
             <summary>Makes the layers of a tile, or only those that would come out different from what is there.</summary>
+            <param name="recipes">How the layers are made.</param>
+            <param name="progress">Told what is done.</param>
+            <param name="footprints">The buildings OpenStreetMap lacks; without it none can be asked for.</param>
         </member>
-        <member name="M:OrthoLifeXP.Packages.TileBuilder.#ctor(OrthoLifeXP.Packages.RecipeBook,System.IProgress{System.String})">
+        <member name="M:OrthoLifeXP.Packages.TileBuilder.#ctor(OrthoLifeXP.Packages.RecipeBook,System.IProgress{System.String},OrthoLifeXP.Overture.IFootprintSource)">
             <summary>Makes the layers of a tile, or only those that would come out different from what is there.</summary>
+            <param name="recipes">How the layers are made.</param>
+            <param name="progress">Told what is done.</param>
+            <param name="footprints">The buildings OpenStreetMap lacks; without it none can be asked for.</param>
         </member>
         <member name="T:OrthoLifeXP.Packages.TileBuilder.Job">
             <summary>A layer of the tile: what it is to be made by, and the record of what is there if that is still our file.</summary>
         </member>
-        <member name="M:OrthoLifeXP.Packages.TileBuilder.Job.#ctor(System.String,System.String,OrthoLifeXP.Packages.PackageRecord,System.String,System.Int32,System.String,System.String,System.Boolean,System.String,OrthoLifeXP.Packages.Recipe,System.Byte[],OrthoLifeXP.Packages.TileRecord)">
+        <member name="M:OrthoLifeXP.Packages.TileBuilder.Job.#ctor(System.String,System.String,OrthoLifeXP.Packages.PackageRecord,System.String,System.Int32,System.String,System.String,System.Boolean,System.String,OrthoLifeXP.Overture.MoreBuildings,System.String,OrthoLifeXP.Packages.Recipe,System.Byte[],OrthoLifeXP.Packages.TileRecord)">
             <summary>A layer of the tile: what it is to be made by, and the record of what is there if that is still our file.</summary>
         </member>
         <member name="T:OrthoLifeXP.Packages.TileBuilder.Made">
@@ -6205,7 +6674,7 @@
             <returns>How many files are new or different.</returns>
         </member>
         <member name="M:OrthoLifeXP.Packages.TileBuilder.UpdateAsync(System.String,OrthoLifeXP.Geo.TileCoordinate,System.Collections.Generic.IReadOnlyList{System.String},System.Collections.Generic.IReadOnlyList{System.String},OrthoLifeXP.Packages.RuleFiles,System.Threading.CancellationToken)">
-            <summary>Makes the layers whose map, rules or program changed, or the ground mesh named, by the rule files, level of tree heights, lamps and ground mesh they were made by unless <paramref name="rules"/> names others.</summary>
+            <summary>Makes the layers whose map, rules or program changed, or the ground mesh named, by the rule files, level of tree heights, lamps, added buildings and ground mesh they were made by unless <paramref name="rules"/> names others.</summary>
             <returns>How many files are new or different.</returns>
         </member>
         <member name="M:OrthoLifeXP.Packages.TileBuilder.WriteAsync(OrthoLifeXP.Packages.TileBuilder.Job,OrthoLifeXP.Packages.TileBuilder.Made,OrthoLifeXP.Geo.TileCoordinate,System.String,System.String[],System.Threading.CancellationToken)">

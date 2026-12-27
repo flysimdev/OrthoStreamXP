@@ -28,9 +28,19 @@ internal sealed class DownloadedData : ObservableObject
 
     public DownloadKind Kind => _kind;
 
-    public string Title => _kind == DownloadKind.Maps ? "Downloaded maps" : "Downloaded tree heights";
+    public string Title => _kind switch
+    {
+        DownloadKind.Maps => "Downloaded maps",
+        DownloadKind.TreeHeights => "Downloaded tree heights",
+        _ => "Downloaded extra buildings",
+    };
 
-    public string DeleteLabel => _kind == DownloadKind.Maps ? "Delete the downloaded maps" : "Delete the downloaded tree heights";
+    public string DeleteLabel => _kind switch
+    {
+        DownloadKind.Maps => "Delete the downloaded maps",
+        DownloadKind.TreeHeights => "Delete the downloaded tree heights",
+        _ => "Delete the downloaded extra buildings",
+    };
 
     public string Detail =>
         Deleting ? "Deleting…"

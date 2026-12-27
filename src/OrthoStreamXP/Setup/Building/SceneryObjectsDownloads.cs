@@ -1,3 +1,5 @@
+using OrthoLifeXP.Overture;
+
 namespace OrthoStreamXP.Setup;
 
 /// <summary>A kind of file the world objects download.</summary>
@@ -7,6 +9,8 @@ internal enum DownloadKind
     Maps,
     /// <summary>Meta's tree heights, a folder for each level.</summary>
     TreeHeights,
+    /// <summary>The buildings OpenStreetMap lacks, from Overture Maps, a file for each tile.</summary>
+    MissingBuildings,
 }
 
 /// <summary>What files take on the disk.</summary>
@@ -58,10 +62,13 @@ internal sealed class SceneryObjectsDownloads(string folder)
     {
         var root = new DirectoryInfo(folder);
         if (!root.Exists) return [];
-        return kind == DownloadKind.Maps
-            ? [.. root.EnumerateFiles().Where(f => IsNamed(f, ".osm.pbf") || IsNamed(f, "index-v1.json"))]
-            : [.. root.EnumerateDirectories().Where(d => d.Name is "canopy" or "canopy-0" or "canopy-1" or "canopy-2" or "canopy-3")
-                .SelectMany(d => d.EnumerateFiles()).Where(f => IsNamed(f, ".canopy"))];
+        return kind switch
+        {
+            DownloadKind.Maps => [.. root.EnumerateFiles().Where(f => IsNamed(f, ".osm.pbf") || IsNamed(f, "index-v1.json"))],
+            DownloadKind.TreeHeights => [.. root.EnumerateDirectories().Where(d => d.Name is "canopy" or "canopy-0" or "canopy-1" or "canopy-2" or "canopy-3")
+                .SelectMany(d => d.EnumerateFiles()).Where(f => IsNamed(f, ".canopy"))],
+            _ => [.. root.EnumerateDirectories(FootprintStore.FolderName).SelectMany(d => d.EnumerateFiles()).Where(f => IsNamed(f, FootprintStore.Ending))],
+        };
     }
 
     private static bool IsNamed(FileInfo file, string end) =>

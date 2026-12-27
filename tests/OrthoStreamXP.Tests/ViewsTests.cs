@@ -154,7 +154,13 @@ public sealed class ViewsTests
                     Assert.True(model.Photos.CorrectsWater);
                     Render();
                     Assert.True(HasText("Folder of the tiles for streaming") && HasText("Tree detail") && HasText(TestedWith));
-                    Assert.Equal(2, Descendants<System.Windows.Controls.ComboBox>(page).Single(Shown).SelectedValue);
+                    System.Windows.Controls.ComboBox Choice(string name) => Descendants<System.Windows.Controls.ComboBox>(page).Single(c => System.Windows.Automation.AutomationProperties.GetName(c) == name && Shown(c));
+                    Assert.Equal(2, Choice("Tree detail").SelectedValue);
+                    Assert.Equal(OrthoLifeXP.Overture.MoreBuildings.Off, Choice("Buildings missing in OpenStreetMap").SelectedValue);
+                    Choice("Buildings missing in OpenStreetMap").SelectedIndex = 2;
+                    Assert.Equal(OrthoLifeXP.Overture.MoreBuildings.Medium, model.Objects!.MoreBuildings);
+                    Render();
+                    Assert.True(HasText(model.Objects.MoreBuildingsDetail));
 
                     model.BuildPhotos = false;
                     Render();
@@ -163,7 +169,7 @@ public sealed class ViewsTests
 
                     // Once checked, the tiles with a newer map can be picked.
                     bool HasButton(string text) => Descendants<System.Windows.Controls.Button>(page).Any(b => b.Content is string t && t == text && Shown(b));
-                    Assert.True(HasText("Downloaded maps") && HasText("Downloaded tree heights") && HasButton("Delete…") && !HasButton("Delete"));
+                    Assert.True(HasText("Downloaded maps") && HasText("Downloaded tree heights") && HasText("Downloaded extra buildings") && HasButton("Delete…") && !HasButton("Delete"));
                     Assert.True(HasButton("Check for newer maps") && !HasButton("Pick these tiles"));
                     PlayedGeofabrik.WriteBuilt(tree, ".", (new(51, 17), 100), (new(51, 16), 3));
                     Task check = System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(model.Objects!.CheckMapAsync);

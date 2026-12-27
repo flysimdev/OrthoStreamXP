@@ -58,9 +58,10 @@
 
                         <TextBlock Text="Options for world objects" Style="{StaticResource Section}" />
                         <HeaderedContentControl Style="{StaticResource Entry}" Header="Tree detail" Content="Finer finds more single trees, but downloads more: from about 70 MB to 1.8 GB for a tile. Medium suits most." />
+                        <HeaderedContentControl Style="{StaticResource Entry}" Header="Buildings missing in OpenStreetMap" Content="Fills gaps in the map with buildings found on satellite pictures. Makes the biggest difference in Latin America, Africa and Asia. Start with Medium, and choose Low if X-Plane runs slower. Their heights are estimated." />
                         <HeaderedContentControl Style="{StaticResource Entry}" Header="Lights on every road and railway" Content="For brighter nights. Many more lamps, so X-Plane may run slower at night." />
                         <HeaderedContentControl Style="{StaticResource Entry}" Header="Rebuild unchanged tiles" Content="Builds everything again, even what is up to date. Seldom needed: try it if a tile looks wrong." />
-                        <HeaderedContentControl Style="{StaticResource Entry}" Header="Downloaded maps and tree heights" Content="Kept so that the next build is quicker. Delete them to free space: the tiles you built stay, and a later build downloads what it needs again." />
+                        <HeaderedContentControl Style="{StaticResource Entry}" Header="Downloaded maps, tree heights and extra buildings" Content="Kept so that the next build is quicker. Delete them to free space: the tiles you built stay, and a later build downloads what it needs again." />
 
                         <TextBlock Text="Updating world objects" Style="{StaticResource Section}" />
                         <HeaderedContentControl Style="{StaticResource Step}" Header="1" Content="Press Check for newer maps under the map. The maps are not downloaded yet." />

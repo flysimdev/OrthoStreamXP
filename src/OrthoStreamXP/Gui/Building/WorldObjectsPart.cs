@@ -1,5 +1,6 @@
 using OrthoGlobalXP.Geo;
 using OrthoLifeXP.Osm;
+using OrthoLifeXP.Overture;
 using OrthoLifeXP.Packages;
 using OrthoStreamXP.Setup;
 
@@ -8,12 +9,15 @@ namespace OrthoStreamXP.Gui;
 /// <summary>A level of tree heights the world objects offer.</summary>
 internal sealed record TreeLevelChoice(int Level, string Title, string Detail);
 
+/// <summary>How many of the buildings OpenStreetMap lacks are added.</summary>
+internal sealed record MoreBuildingsChoice(MoreBuildings Level, string Title, string Detail);
+
 /// <summary>How much newer than a tile's map Geofabrik's has to be for the tile to be picked.</summary>
 internal sealed record MapAgeChoice(int Days, string Title);
 
 /// <summary>What the world objects are made with.</summary>
 /// <param name="Store">Where their choices are kept.</param>
-/// <param name="Downloads">The folder the maps and tree heights are kept in.</param>
+/// <param name="Downloads">The folder the maps, tree heights and added buildings are kept in.</param>
 /// <param name="Worker">sceneryobjects-build.exe, which builds.</param>
 internal sealed record WorldObjectsTools(SceneryObjectsPreferencesStore Store, string Downloads, SceneryObjectsWorker Worker)
 {
@@ -29,7 +33,8 @@ internal sealed record WorldObjectsTools(SceneryObjectsPreferencesStore Store, s
 /// The world objects: buildings, forests, roads, railways, power lines and the rest made from OpenStreetMap on this PC (the
 /// SceneryObjects engine, OrthoLifeXP's, run in sceneryobjects-build.exe: <see cref="SceneryObjectsWorker"/>), one OrthoLife_*
 /// package per layer, always in X-Plane's Custom Scenery and listed in scenery_packs.ini in the order they need
-/// (<see cref="SceneryObjectsPacks"/>). The maps (Geofabrik) and tree heights (Meta) are downloaded once.
+/// (<see cref="SceneryObjectsPacks"/>). The maps (Geofabrik), tree heights (Meta) and, if chosen, the buildings
+/// OpenStreetMap lacks (Overture Maps) are downloaded once.
 /// </summary>
 internal sealed class WorldObjectsPart : SceneryPart
 {
@@ -70,6 +75,15 @@ internal sealed class WorldObjectsPart : SceneryPart
         new(3, "3 · coarse (9.6 m pixels)", "Woods, but few single trees. About 70 MB for a tile."),
     ];
 
+    /// <summary>How many buildings may be added, fewest first; the sizes are the engine's.</summary>
+    public static IReadOnlyList<MoreBuildingsChoice> MoreBuildingsLevels { get; } =
+    [
+        new(MoreBuildings.Off, "Off", "Only the buildings OpenStreetMap has."),
+        new(MoreBuildings.Low, "Low · from 100 m²", "Adds the larger ones seen on satellite pictures. Up to several hundred MB more to download for a tile, once."),
+        new(MoreBuildings.Medium, "Medium · from 75 m²", "Adds medium-sized houses too. The same download as Low, but X-Plane may run slower in large cities."),
+        new(MoreBuildings.High, "High · from 50 m²", "Adds small houses too. The same download as Low, but the most for X-Plane to load and draw."),
+    ];
+
     public override string Name => "World objects";
 
     /// <summary>X-Plane's Custom Scenery, where the packages go; null while there is no X-Plane folder.</summary>
@@ -99,6 +113,20 @@ internal sealed class WorldObjectsPart : SceneryPart
         }
     }
 
+    /// <summary>How many of the buildings OpenStreetMap lacks are added; none unless chosen.</summary>
+    public MoreBuildings MoreBuildings
+    {
+        get => MoreBuildingsLevels.Any(l => l.Level == _choices.Current.MoreBuildings) ? _choices.Current.MoreBuildings : MoreBuildings.Off;
+        set
+        {
+            if (!_choices.Change(c => c with { MoreBuildings = value })) return;
+            Raise();
+            Raise(nameof(MoreBuildingsDetail));
+        }
+    }
+
+    public string MoreBuildingsDetail => MoreBuildingsLevels.First(l => l.Level == MoreBuildings).Detail;
+
     /// <summary>
     /// Whether a build of these tiles gets the newest maps: when any was picked to be updated (<see cref="PickToUpdate"/>) and is not
     /// yet. All others are built from the maps kept, if there are any.
@@ -117,7 +145,7 @@ internal sealed class WorldObjectsPart : SceneryPart
     /// <summary>Makes every layer of the tiles anew, even where nothing changed; for this window only, not remembered.</summary>
     public bool Rebuild { get => _rebuild; set => Set(ref _rebuild, value); }
 
-    /// <summary>The maps and tree heights kept for the next build, which can be deleted.</summary>
+    /// <summary>The maps, tree heights and added buildings kept for the next build, which can be deleted.</summary>
     public IReadOnlyList<DownloadedData> Downloaded { get; }
 
     /// <summary>Downloads are being deleted: nothing may be built from them meanwhile.</summary>
@@ -268,10 +296,12 @@ internal sealed class WorldObjectsPart : SceneryPart
         var request = new SceneryObjectsRequest(xplane, output, _tools.Downloads, TreeLevel, GetsNewerMap(tiles), [.. tiles.Select(t => t.Name)], Rebuild)
         {
             LampsEverywhere = LampsEverywhere,
+            MoreBuildings = MoreBuildings,
             Meshes = [.. (await _findGround(tiles, cancellationToken).ConfigureAwait(true)).GroupBy(g => g.Value, g => g.Key.Name).Select(g => (g.Key, (IReadOnlyList<string>)[.. g]))],
         };
         _report.AddLog(FormattableString.Invariant($"Building the world objects of {tiles.Count:N0} tiles into {output} (OrthoLife_* packages), tree heights of level {TreeLevel}")
-               + (request.LampsEverywhere ? ", lamps on every road and railway" : "") + (request.NewerMap ? ", with the newest map" : "") + (request.Rebuild ? ", every layer anew" : ""));
+               + (request.LampsEverywhere ? ", lamps on every road and railway" : "")
+               + (request.MoreBuildings != MoreBuildings.Off ? $", buildings missing in OpenStreetMap: {request.MoreBuildings}" : "") + (request.NewerMap ? ", with the newest map" : "") + (request.Rebuild ? ", every layer anew" : ""));
         int built = 0, failed = 0;
         var downloads = new DownloadLine();
         var clock = System.Diagnostics.Stopwatch.StartNew();

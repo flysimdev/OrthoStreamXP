@@ -1,8 +1,10 @@
+using OrthoLifeXP.Overture;
+
 namespace OrthoStreamXP.Setup;
 
 /// <summary>
-/// The world objects' own choices on the Build tab: how fine the tree heights are, and whether every road and railway
-/// gets lamps. Where the packages go is not a choice: X-Plane's Custom Scenery.
+/// The world objects' own choices on the Build tab: how fine the tree heights are, whether every road and railway
+/// gets lamps, and how many of the buildings OpenStreetMap lacks are added. Where the packages go is not a choice: X-Plane's Custom Scenery.
 /// </summary>
 internal sealed record SceneryObjectsPreferences
 {
@@ -14,6 +16,9 @@ internal sealed record SceneryObjectsPreferences
 
     /// <summary>Lamps along every road and railway, and not only where the map says they are lit or houses stand.</summary>
     public bool LampsEverywhere { get; init; }
+
+    /// <summary>How many of the buildings OpenStreetMap lacks are added from Overture Maps; none unless chosen.</summary>
+    public MoreBuildings MoreBuildings { get; init; }
 }
 
 /// <summary>Keeps the world objects' choices in <c>%LOCALAPPDATA%\OrthoStreamXP\scenery-objects.json</c>.</summary>

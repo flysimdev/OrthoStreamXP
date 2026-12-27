@@ -20,9 +20,9 @@ try {
     foreach ($file in 'SceneryObjects.dll', 'SceneryObjects.xml') {
         Copy-Item (Join-Path $out $file) $PSScriptRoot -Force
     }
-    # Its one package dependency must match Clipper2's version in src\OrthoStreamXP\OrthoStreamXP.csproj.
-    $clipper = Select-Xml -Path $project -XPath "//PackageReference[@Include='Clipper2']" | ForEach-Object { $_.Node.Version }
-    Write-Host "SceneryObjects.dll updated (it references Clipper2 $clipper)."
+    # Its packages must have the same versions in src\SceneryObjects.Worker\SceneryObjects.Worker.csproj, Clipper2 also in src\OrthoStreamXP\OrthoStreamXP.csproj.
+    $packages = Select-Xml -Path $project -XPath '//PackageReference' | ForEach-Object { "$($_.Node.Include) $($_.Node.Version)" }
+    Write-Host "SceneryObjects.dll updated (it references $($packages -join ', '))."
 }
 finally {
     Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue

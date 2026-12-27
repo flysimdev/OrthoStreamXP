@@ -71,9 +71,14 @@ The landmarks that X-Plane brings itself stay: the Empire State Building, the St
 Under **Options**:
 
 - **Tree detail** sets how many single trees are found, and how much is downloaded for a tile: from about 70 MB (coarse) to 1.8 GB (finest).
+- **Buildings missing in OpenStreetMap** adds buildings that Microsoft and Google found on satellite pictures, where OpenStreetMap has none. It is off by default, and matters most in Latin America, Africa and Asia.
+  - **Low** adds those from 100 m², **Medium** from 75 m² and **High** from 50 m². More buildings mean more for X-Plane to load and draw. Start with Medium in large cities, and choose Low if X-Plane runs slower.
+  - They are downloaded once for a tile, up to several hundred MB. The download is the same for every level, so trying another one only builds the tile again.
+  - Their heights are estimated, so tall buildings may come out too low. A few may not be buildings at all.
+  - Build the tiles again after changing it. With **Off** the added buildings are gone again.
 - **Lights on every road and railway** puts lamps along all roads and railways, open country included. It is off by default: then lamps stand only where the map says a road is lit, where houses stand, and on X-Plane's own lit streets. It means many more lamps, so X-Plane may run slower at night. Stretches that have lamps already get no more, bridges and tunnels get none, nor do private drives. Build the tiles again after changing it.
 - **Rebuild unchanged tiles** makes everything anew. Otherwise only what changed is made again.
-- **Downloaded maps** and **Downloaded tree heights** show how much space the downloads take. They are kept for the next build. **Delete…** frees the space after you confirm: the tiles you built stay, and what a later build needs is downloaded again.
+- **Downloaded maps**, **Downloaded tree heights** and **Downloaded extra buildings** show how much space the downloads take. They are kept for the next build. **Delete…** frees the space after you confirm: the tiles you built stay, and what a later build needs is downloaded again.
 
 To bring world objects you built before up to date, click **Check for newer maps** under the map. It asks Geofabrik which built tiles have a newer map, without downloading it. Choose how much newer it has to be (there is a new map every day, whether or not anything changed in a tile), click **Pick these tiles**, and build as usual. Picking them replaces the tiles picked before, and building them downloads their newer maps. Every other build uses the maps you already have.
 
@@ -99,7 +104,7 @@ Click **Build the picked tiles**. With corrected water, the map is read for all 
 - **Building again** skips the tiles that are already up to date, so you can add more areas at any time.
 - **While OrthoStreamXP runs**, you can build tiles for streaming, but they are streamed from its next start: stop and start OrthoStreamXP, with X-Plane closed.
 
-The packages are made from your own X-Plane installation and are not for redistribution. World objects and corrected water use map data © OpenStreetMap contributors (ODbL) and tree heights © Meta and World Resources Institute (CC BY 4.0).
+The packages are made from your own X-Plane installation and are not for redistribution. World objects and corrected water use map data © OpenStreetMap contributors (ODbL) and tree heights © Meta and World Resources Institute (CC BY 4.0). Buildings missing in OpenStreetMap come from the Overture Maps Foundation (ODbL), with data from Microsoft and Google Open Buildings (CC BY 4.0).
 
 ## Download kubilus1 packages
 

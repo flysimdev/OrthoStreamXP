@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
+using OrthoLifeXP.Overture;
 
 namespace OrthoStreamXP.Setup;
 
@@ -26,6 +27,9 @@ internal sealed record SceneryObjectsRequest(string XPlane, string Output, strin
     /// <summary>Lamps along every road and railway; tiles made with them lose them again when built without.</summary>
     public bool LampsEverywhere { get; init; }
 
+    /// <summary>How many of the buildings OpenStreetMap lacks are added; tiles made with them lose them again when built without.</summary>
+    public MoreBuildings MoreBuildings { get; init; }
+
     /// <summary>The packages whose DSFs are the ground of some tiles, in place of X-Plane's own, and the names of those tiles.</summary>
     public IReadOnlyList<(string Package, IReadOnlyList<string> Tiles)> Meshes { get; init; } = [];
 
@@ -36,6 +40,7 @@ internal sealed record SceneryObjectsRequest(string XPlane, string Output, strin
         .. NewerMap ? (string[])["--newer-map"] : [],
         .. Rebuild ? (string[])["--rebuild"] : [],
         .. LampsEverywhere ? (string[])["--lamps-everywhere"] : [],
+        .. MoreBuildings != MoreBuildings.Off ? (string[])["--more-buildings", MoreBuildings.ToString()] : [],
         .. Meshes.SelectMany(m => (string[])["--mesh", $"{m.Package}={string.Join(',', m.Tiles)}"]),
         .. Tiles,
     ];

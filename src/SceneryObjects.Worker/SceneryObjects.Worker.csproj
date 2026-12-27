@@ -29,7 +29,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- What the engine depends on, same versions: polygon clipping, and reading Overture Maps' buildings. -->
     <PackageReference Include="Clipper2" Version="2.0.0" />
+    <PackageReference Include="Parquet.Net" Version="6.0.3" />
     <Reference Include="SceneryObjects">
       <HintPath>..\..\lib\SceneryObjects\SceneryObjects.dll</HintPath>
       <Private>true</Private>

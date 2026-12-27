@@ -1,3 +1,4 @@
+using OrthoLifeXP.Overture;
 using OrthoStreamXP.Setup;
 
 namespace OrthoStreamXP.Tests;
@@ -47,6 +48,8 @@ public sealed class SceneryObjectsWorkerTests : IDisposable
         Assert.DoesNotContain("--rebuild", request.Arguments);
         Assert.DoesNotContain("--lamps-everywhere", request.Arguments);
         Assert.Equal(["--newer-map", "--lamps-everywhere", "+51+017", "+51+016"], (request with { LampsEverywhere = true }).Arguments.Skip(8));
+        Assert.DoesNotContain("--more-buildings", request.Arguments);
+        Assert.Equal(["--newer-map", "--more-buildings", "Medium", "+51+017", "+51+016"], (request with { MoreBuildings = MoreBuildings.Medium }).Arguments.Skip(8));
         Assert.Equal(["--newer-map", "--rebuild", "+51+017", "+51+016"], (request with { Rebuild = true }).Arguments.Skip(8));
     }
 
@@ -95,6 +98,18 @@ public sealed class SceneryObjectsWorkerTests : IDisposable
     public async Task What_keeps_it_from_starting_comes_back_as_its_message()
     {
         var error = await Assert.ThrowsAsync<IOException>(() => Worker.RunAsync(Request("north"), new Progress<WorkerMessage>(), TestContext.Current.CancellationToken));
+
+        Assert.Contains("north is not a tile", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(MoreBuildings.Low)]
+    [InlineData(MoreBuildings.Medium)]
+    [InlineData(MoreBuildings.High)]
+    public async Task The_program_knows_every_level_of_added_buildings(MoreBuildings level)
+    {
+        // It reads its arguments in order: the tile after the level is the first it does not know.
+        var error = await Assert.ThrowsAsync<IOException>(() => Worker.RunAsync(Request("north") with { MoreBuildings = level }, new Progress<WorkerMessage>(), TestContext.Current.CancellationToken));
 
         Assert.Contains("north is not a tile", error.Message, StringComparison.Ordinal);
     }

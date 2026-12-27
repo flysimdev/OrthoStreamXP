@@ -1,4 +1,5 @@
 using OrthoGlobalXP.Geo;
+using OrthoLifeXP.Overture;
 using OrthoStreamXP.Gui;
 using OrthoStreamXP.Scenery;
 using OrthoStreamXP.Setup;
@@ -84,15 +85,17 @@ public sealed class SceneryObjectsTests : IDisposable
     [Fact]
     public async Task Downloads_are_deleted_by_kind_and_nothing_else_beside_them()
     {
-        string[] maps = ["west-latest.osm.pbf", "east-latest.osm.pbf.part", "index-v1.json"], heights = ["canopy/a.canopy", "canopy-2/b.canopy"],
-            others = ["water/+51+017.water", "notes.txt", "canopy-2/notes.txt", "canopy-old/c.canopy", "mine/other.osm.pbf"];
-        foreach (string name in (string[])[.. maps, .. heights, .. others]) _tree.WriteText($"downloads/{name}", "12345");
+        string[] maps = ["west-latest.osm.pbf", "east-latest.osm.pbf.part", "index-v1.json"], heights = ["canopy/a.canopy", "canopy-2/b.canopy"], buildings = ["overture/-23-044.footprints", "overture/-24-047.footprints.part"],
+            others = ["overture/notes.txt", "water/+51+017.water", "notes.txt", "canopy-2/notes.txt", "canopy-old/c.canopy", "mine/other.osm.pbf"];
+        foreach (string name in (string[])[.. maps, .. heights, .. buildings, .. others]) _tree.WriteText($"downloads/{name}", "12345");
         BuildSceneryViewModel model = ObjectsOnly(() => XPlane);
-        DownloadedData map = model.Objects!.Downloaded.Single(d => d.Kind == DownloadKind.Maps), trees = model.Objects.Downloaded.Single(d => d.Kind == DownloadKind.TreeHeights);
+        DownloadedData map = model.Objects!.Downloaded.Single(d => d.Kind == DownloadKind.Maps), trees = model.Objects.Downloaded.Single(d => d.Kind == DownloadKind.TreeHeights),
+            added = model.Objects.Downloaded.Single(d => d.Kind == DownloadKind.MissingBuildings);
         bool Exists(string name) => File.Exists(_tree.PathOf($"downloads/{name}"));
         Assert.False(map.AskDelete.CanExecute(null));
         await map.MeasureAsync();
         await trees.MeasureAsync();
+        await added.MeasureAsync();
 
         map.AskDelete.Execute(null);
         Assert.True(map.Confirming);
@@ -101,11 +104,15 @@ public sealed class SceneryObjectsTests : IDisposable
 
         await DeleteAsync(map);
         Assert.All(maps, name => Assert.False(Exists(name)));
-        Assert.All([.. heights, .. others], name => Assert.True(Exists(name)));
+        Assert.All([.. heights, .. buildings, .. others], name => Assert.True(Exists(name)));
         Assert.Equal("None", map.Detail);
 
         await DeleteAsync(trees);
         Assert.All(heights, name => Assert.False(Exists(name)));
+        Assert.All([.. buildings, .. others], name => Assert.True(Exists(name)));
+
+        await DeleteAsync(added);
+        Assert.All(buildings, name => Assert.False(Exists(name)));
         Assert.All(others, name => Assert.True(Exists(name)));
         Assert.Contains(model.BuildLog, l => l.Contains("Downloaded tree heights: 2 files deleted", StringComparison.Ordinal));
 
@@ -130,6 +137,26 @@ public sealed class SceneryObjectsTests : IDisposable
 
         Assert.Equal(0, read.TreeLevel);
         Assert.True(read.LampsEverywhere);
+    }
+
+    [Fact]
+    public void Buildings_the_map_lacks_are_off_until_chosen_and_the_choice_is_kept()
+    {
+        WorldObjectsPart objects = ObjectsOnly(() => XPlane).Objects!;
+        Assert.Equal(MoreBuildings.Off, objects.MoreBuildings);
+        Assert.Equal(Enum.GetValues<MoreBuildings>(), WorldObjectsPart.MoreBuildingsLevels.Select(l => l.Level));
+        string before = objects.MoreBuildingsDetail;
+
+        objects.MoreBuildings = MoreBuildings.Medium;
+
+        Assert.NotEqual(before, objects.MoreBuildingsDetail);
+        Assert.Equal(MoreBuildings.Medium, ObjectsOnly(() => XPlane).Objects!.MoreBuildings);
+        Assert.Contains("\"Medium\"", File.ReadAllText(_tree.PathOf("scenery-objects.json")), StringComparison.Ordinal);
+        // Choices from before there was one, and a number none has.
+        _tree.WriteText("scenery-objects.json", """{ "TreeLevel": 1, "LampsEverywhere": true }""");
+        Assert.Equal((MoreBuildings.Off, true), (ObjectsOnly(() => XPlane).Objects!.MoreBuildings, ObjectsOnly(() => XPlane).Objects!.LampsEverywhere));
+        _tree.WriteText("scenery-objects.json", """{ "MoreBuildings": 9 }""");
+        Assert.Equal(MoreBuildings.Off, ObjectsOnly(() => XPlane).Objects!.MoreBuildings);
     }
 
     [Fact]
