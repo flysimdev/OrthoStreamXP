@@ -6,22 +6,22 @@ using System.Runtime.Intrinsics;
 namespace OrthoStreamXP.Textures;
 
 /// <summary>
-/// BC1 encoding by Intel's ISPC Texture Compressor (<c>ispc_texcomp.dll</c>, MIT, built by native\ispc_texcomp\build.ps1):
-/// on aerial textures 6-8 times faster than <see cref="Dds"/>'s own encoder (about twice with the refinement after it,
-/// <see cref="Bc1Refinement"/>) and sharper. The DLL is loaded
-/// from the program's folder once; without it <see cref="IsAvailable"/> is false and <see cref="Dds"/> encodes itself.
+/// BC1 encoding by Intel's ISPC Texture Compressor (MIT, see native/ispc_texcomp). The platform library is loaded
+/// once from the program's folder. If loading fails, <see cref="IsAvailable"/> is false and <see cref="Dds"/> uses range fit.
 /// </summary>
 internal static unsafe class IspcBc1
 {
-    private const string LibraryName = "ispc_texcomp.dll";
     /// <summary>Block rows converted to RGBA and encoded at a time: 32 pixel rows, 512 KB for a 4096 px level.</summary>
     private const int ChunkBlockRows = 8;
+
+    internal static string? LibraryName => OperatingSystem.IsMacOS() ? "libispc_texcomp.dylib" :
+        OperatingSystem.IsWindows() ? "ispc_texcomp.dll" : null;
 
     private static readonly delegate* unmanaged[Cdecl]<Surface*, byte*, void> CompressBlocksBC1 = Load();
     /// <summary>For each 8-bit value, the 5-bit (6-bit for green) endpoint pair whose 2/3 : 1/3 mix comes closest to it.</summary>
     private static readonly (byte E0, byte E1)[] Match5 = SingleColourTable(5), Match6 = SingleColourTable(6);
 
-    /// <summary>Whether the DLL was loaded; false where it is missing or not loadable.</summary>
+    /// <summary>Whether the platform library loaded and exposed the BC1 entry point.</summary>
     public static bool IsAvailable => CompressBlocksBC1 != null;
 
     /// <summary>
@@ -31,7 +31,7 @@ internal static unsafe class IspcBc1
     /// </summary>
     public static int Encode(byte[] input, int width, int height, byte[] output, int offset, int workers)
     {
-        if (!IsAvailable) throw new InvalidOperationException($"{LibraryName} is not loaded");
+        if (!IsAvailable) throw new InvalidOperationException($"{LibraryName ?? "The native BC1 encoder"} is not loaded");
         int blocksX = Math.Max(1, (width + 3) / 4), blocksY = Math.Max(1, (height + 3) / 4), length = blocksX * blocksY * 8;
         if (input.Length < width * height * 3) throw new ArgumentException("The image is smaller than its size", nameof(input));
         if (offset < 0 || output.Length - offset < length) throw new ArgumentException("The output cannot hold the blocks", nameof(output));
@@ -66,10 +66,10 @@ internal static unsafe class IspcBc1
     }
 
     /// <summary>
-    /// Pixel rows <paramref name="firstY"/> on of an RGB image as opaque RGBA, <paramref name="paddedWidth"/> wide; rows
+    /// Pixel rows starting at <paramref name="firstY"/> of an RGB image as opaque RGBA, <paramref name="paddedWidth"/> wide; rows
     /// and columns beyond the image repeat its last ones.
     /// </summary>
-    private static void ToRgba(byte[] input, int width, int height, int firstY, int rows, byte[] rgba, int paddedWidth)
+    internal static void ToRgba(byte[] input, int width, int height, int firstY, int rows, byte[] rgba, int paddedWidth)
     {
         Vector128<byte> spread = Vector128.Create((byte)0, 1, 2, 255, 3, 4, 5, 255, 6, 7, 8, 255, 9, 10, 11, 255);
         Vector128<byte> opaque = Vector128.Create(0xFF000000u).AsByte();
@@ -185,16 +185,19 @@ internal static unsafe class IspcBc1
 
     private static delegate* unmanaged[Cdecl]<Surface*, byte*, void> Load()
     {
-        if (!OperatingSystem.IsWindows()) return null;
-        string path = Path.Combine(AppContext.BaseDirectory, LibraryName);
-        return NativeLibrary.TryLoad(path, out nint library) && NativeLibrary.TryGetExport(library, "CompressBlocksBC1", out nint export)
-            ? (delegate* unmanaged[Cdecl]<Surface*, byte*, void>)export
-            : null;
+        if (LibraryName is not string name ||
+            !NativeLibrary.TryLoad(Path.Combine(AppContext.BaseDirectory, name), out nint library))
+            return null;
+        if (NativeLibrary.TryGetExport(library, "CompressBlocksBC1", out nint entry) && entry != 0)
+            return (delegate* unmanaged[Cdecl]<Surface*, byte*, void>)entry;
+
+        NativeLibrary.Free(library);
+        return null;
     }
 
     /// <summary>ISPC's <c>rgba_surface</c>.</summary>
     [StructLayout(LayoutKind.Sequential)]
-    private struct Surface
+    internal struct Surface
     {
         public byte* Pixels;
         public int Width;

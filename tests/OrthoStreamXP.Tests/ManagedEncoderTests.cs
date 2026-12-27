@@ -1,30 +1,77 @@
+using System.Diagnostics;
 using OrthoStreamXP.Textures;
 
 namespace OrthoStreamXP.Tests;
 
 public sealed class ManagedEncoderTests
 {
-    [Fact]
-    public void The_missing_native_library_falls_back_to_managed_BC1()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_unavailable_native_library_falls_back_to_managed_BC1(bool invalidLibrary)
     {
-        if (OperatingSystem.IsWindows() && File.Exists(Path.Join(AppContext.BaseDirectory, "ispc_texcomp.dll")))
+        const int width = 13, height = 7;
+        const int topLength = 64;
+        const string windowsLibrary = "ispc_texcomp.dll", macLibrary = "libispc_texcomp.dylib";
+        using var tree = new TempTree();
+        string probe = Path.Join(AppContext.BaseDirectory, "probe");
+        foreach (string path in Directory.EnumerateFiles(probe, "*", SearchOption.AllDirectories))
         {
-            Assert.True(IspcBc1.IsAvailable);
-            return;
+            if (Path.GetFileName(path) is windowsLibrary or macLibrary) continue;
+            string copy = tree.PathOf(Path.GetRelativePath(probe, path));
+            Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+            File.Copy(path, copy);
         }
 
-        Assert.False(IspcBc1.IsAvailable);
-        Assert.Equal("range-fit", Dds.Encoder);
-        const int width = 13, height = 7;
-        byte[] source = Gradient(width, height);
-        byte[] file = Dds.Encode(source, width, height, workers: 1, out _, out _);
-        using var tree = new TempTree();
+        Assert.Empty(Directory.EnumerateFiles(tree.Root, windowsLibrary, SearchOption.AllDirectories));
+        Assert.Empty(Directory.EnumerateFiles(tree.Root, macLibrary, SearchOption.AllDirectories));
+        if (invalidLibrary)
+            tree.WriteText(OperatingSystem.IsMacOS() ? macLibrary : windowsLibrary, "Invalid native library");
 
-        Assert.Equal((width, height), Dds.ReadDimensions(tree.WriteBytes("texture.dds", file)));
+        byte[] source = Gradient(width, height);
+        string output = tree.PathOf("texture.dds");
+        var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            WorkingDirectory = AppContext.BaseDirectory,
+        };
+        start.ArgumentList.Add(tree.PathOf("OrthoStreamXP.InstanceProbe.dll"));
+        start.ArgumentList.Add("bc1-fallback");
+        start.ArgumentList.Add(tree.WriteBytes("source.rgb", source));
+        start.ArgumentList.Add(output);
+        using Process child = Process.Start(start) ?? throw new IOException("InstanceProbe did not start.");
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(30));
+        try
+        {
+            Task<string> stdout = child.StandardOutput.ReadToEndAsync(deadline.Token);
+            Task<string> stderr = child.StandardError.ReadToEndAsync(deadline.Token);
+            await Task.WhenAll(child.WaitForExitAsync(deadline.Token), stdout, stderr);
+            Assert.True(child.ExitCode == 0, $"InstanceProbe exited with {child.ExitCode}: {await stderr}");
+            Assert.Equal("range-fit", (await stdout).Trim());
+        }
+        finally
+        {
+            if (!child.HasExited)
+            {
+                child.Kill(entireProcessTree: true);
+                using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                await child.WaitForExitAsync(cleanup.Token);
+            }
+        }
+
+        byte[] file = File.ReadAllBytes(output);
+        Assert.Equal((width, height), Dds.ReadDimensions(output));
         var (decoded, decodedWidth, decodedHeight) = Dds.DecodeTopLevel(file);
         Assert.Equal((width, height), (decodedWidth, decodedHeight));
-        Assert.Equal(Dds.HeaderSize + 64 + 16 + 8 + 8, file.Length);
+        Assert.Equal(Dds.HeaderSize + topLength + 16 + 8 + 8, file.Length);
         AssertQuality(source, decoded);
+
+        byte[] blocks = new byte[topLength];
+        Assert.Equal(topLength, Dds.EncodeRangeFit(source, width, height, blocks, offset: 0, workers: 1));
+        Assert.Equal(blocks, file.AsSpan(Dds.HeaderSize, topLength));
     }
 
     [Theory]

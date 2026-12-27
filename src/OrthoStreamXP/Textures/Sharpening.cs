@@ -122,6 +122,20 @@ internal static class Sharpening
                 sum.StoreUnsafe(ref target, (nuint)x);
             }
         }
+        else if (Vector128.IsHardwareAccelerated)
+        {
+            ref byte start = ref MemoryMarshal.GetReference(row);
+            ref int target = ref MemoryMarshal.GetReference(blurred);
+            for (; x + 4 + Radius <= width; x += 4)
+            {
+                ref byte at = ref Unsafe.Add(ref start, x - Radius);
+                Vector128<int> sum = (Four(ref at) + Four(ref Unsafe.Add(ref at, 6))) * 5
+                                     + (Four(ref Unsafe.Add(ref at, 1)) + Four(ref Unsafe.Add(ref at, 5))) * 55
+                                     + (Four(ref Unsafe.Add(ref at, 2)) + Four(ref Unsafe.Add(ref at, 4))) * 248
+                                     + Four(ref Unsafe.Add(ref at, 3)) * 408;
+                sum.StoreUnsafe(ref target, (nuint)x);
+            }
+        }
         for (; x < width; x++) blurred[x] = HorizontalAt(row, x);
     }
 
@@ -143,6 +157,13 @@ internal static class Sharpening
         return Vector256.Create(Vector128.WidenLower(words), Vector128.WidenUpper(words)).AsInt32();
     }
 
+    /// <summary>Four bytes from <paramref name="source"/> as ints. Only the initialized lanes survive both widens.</summary>
+    private static Vector128<int> Four(ref byte source)
+    {
+        Vector128<byte> bytes = Vector128.CreateScalarUnsafe(Unsafe.ReadUnaligned<uint>(ref source)).AsByte();
+        return Vector128.WidenLower(Vector128.WidenLower(bytes)).AsInt32();
+    }
+
     /// <summary>Row <paramref name="y"/>: each pixel moved away from its blurred brightness by the amount (in 1/256), red, green and blue alike.</summary>
     [SkipLocalsInit]
     private static void Sharpen(byte[] rgb, byte[] luma, int[] ring, int width, int height, int y, int amount)
@@ -150,12 +171,11 @@ internal static class Sharpening
         Span<int> offsets = stackalloc int[Taps];
         for (int d = -Radius; d <= Radius; d++) offsets[d + Radius] = Math.Clamp(y + d, 0, height - 1) % Taps * width;
         int rowStart = y * width, x = 0;
+        // The 32-bit vector lanes evaluate (difference * amount + 2^27) >> 28 exactly by splitting the
+        // difference into a signed high part and the low 12 bits. With D = hi * 2^12 + lo (0 <= lo < 2^12),
+        // floor((D a + 2^27) / 2^28) = floor((hi a + floor((lo a + 2^27) / 2^12)) / 2^16).
         if (Vector256.IsHardwareAccelerated)
         {
-            // The vertical blur and the change of eight pixels at a time, then each pixel's change as below. The change
-            // is (difference * amount + 2^27) >> 28, which needs 64 bits; it is made in 32-bit lanes from the
-            // difference's high and low 12 bits: with D = hi * 2^12 + lo (0 <= lo < 2^12), floor((D a + 2^27) / 2^28) =
-            // floor((hi a + floor((lo a + 2^27) / 2^12)) / 2^16), exactly, every term within 32 bits for a < 2^9.
             Span<int> deltas = stackalloc int[8];
             ref int ringStart = ref MemoryMarshal.GetArrayDataReference(ring);
             ref byte lumaRow = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(luma), rowStart);
@@ -181,6 +201,34 @@ internal static class Sharpening
                 }
             }
         }
+        else if (Vector128.IsHardwareAccelerated)
+        {
+            Span<int> deltas = stackalloc int[4];
+            ref int ringStart = ref MemoryMarshal.GetArrayDataReference(ring);
+            ref byte lumaRow = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(luma), rowStart);
+            Vector128<int> round = Vector128.Create(1 << (2 * KernelShift + 7));
+            Vector128<int> low = Vector128.Create((1 << 12) - 1);
+            for (; x + 4 <= width; x += 4)
+            {
+                Vector128<int> blurred = (Ring4(ref ringStart, offsets[0] + x) + Ring4(ref ringStart, offsets[6] + x)) * 5
+                                         + (Ring4(ref ringStart, offsets[1] + x) + Ring4(ref ringStart, offsets[5] + x)) * 55
+                                         + (Ring4(ref ringStart, offsets[2] + x) + Ring4(ref ringStart, offsets[4] + x)) * 248
+                                         + Ring4(ref ringStart, offsets[3] + x) * 408;
+                Vector128<int> difference = Vector128.ShiftLeft(Four(ref Unsafe.Add(ref lumaRow, x)), 2 * KernelShift) - blurred;
+                Vector128<int> high = Vector128.ShiftRightArithmetic(difference, 12) * amount;
+                Vector128<int> part = Vector128.ShiftRightArithmetic((difference & low) * amount + round, 12);
+                Vector128.ShiftRightArithmetic(high + part, 16).CopyTo(deltas);
+                for (int i = 0; i < 4; i++)
+                {
+                    int delta = deltas[i];
+                    if (delta == 0) continue;
+                    int at = (rowStart + x + i) * 3;
+                    rgb[at] = Clamp(rgb[at] + delta);
+                    rgb[at + 1] = Clamp(rgb[at + 1] + delta);
+                    rgb[at + 2] = Clamp(rgb[at + 2] + delta);
+                }
+            }
+        }
         for (; x < width; x++)
         {
             int blurred = 0; // in 1/2^20
@@ -195,6 +243,7 @@ internal static class Sharpening
         }
 
         static Vector256<int> Ring(ref int start, int index) => Vector256.LoadUnsafe(ref start, (nuint)index);
+        static Vector128<int> Ring4(ref int start, int index) => Vector128.LoadUnsafe(ref start, (nuint)index);
     }
 
     private static byte Clamp(int value) => (byte)Math.Clamp(value, 0, 255);

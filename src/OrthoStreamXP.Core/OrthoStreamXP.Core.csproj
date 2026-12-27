@@ -6,6 +6,22 @@
     <IsPackable>false</IsPackable>
     <AppSource>../OrthoStreamXP</AppSource>
   </PropertyGroup>
+  <PropertyGroup>
+    <IsRidAgnostic>false</IsRidAgnostic>
+    <Bc1Asset Condition="'$(RuntimeIdentifier)' == 'win-x64' Or
+        ('$(RuntimeIdentifier)' == '' And $([MSBuild]::IsOSPlatform('Windows')))">ispc_texcomp.dll</Bc1Asset>
+    <Bc1Asset Condition="'$(RuntimeIdentifier)' == 'osx-arm64' Or '$(RuntimeIdentifier)' == 'osx-x64' Or
+        ('$(RuntimeIdentifier)' == '' And $([MSBuild]::IsOSPlatform('OSX')))">libispc_texcomp.dylib</Bc1Asset>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Bc1Asset)' != ''">
+    <None Include="../../native/ispc_texcomp/$(Bc1Asset)" Link="$(Bc1Asset)"
+          TargetPath="$(Bc1Asset)" CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Bc1Asset)' == 'libispc_texcomp.dylib'">
+    <None Include="../../native/ispc_texcomp/LICENSE.txt" Link="ispc_texcomp.LICENSE.txt"
+          TargetPath="ispc_texcomp.LICENSE.txt" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
   <ItemGroup>
     <Compile Include="$(AppSource)/Configuration/**/*.cs;$(AppSource)/Infrastructure/**/*.cs;$(AppSource)/Scenery/**/*.cs;$(AppSource)/Setup/**/*.cs;$(AppSource)/Textures/**/*.cs;$(AppSource)/Tuning/**/*.cs;$(AppSource)/Mounting/*.cs"
              Exclude="$(AppSource)/Setup/Installation/Installation.cs;$(AppSource)/Setup/Installation/AppUpdates.cs;$(AppSource)/Setup/Installation/UpdateCheck.cs" />
@@ -21,9 +37,5 @@
     </Reference>
     <EmbeddedResource Include="$(AppSource)/Textures/Vegetation/ndvi-colormap.xml"
                       LogicalName="OrthoStreamXP.ndvi-colormap.xml" />
-    <None Include="../../native/ispc_texcomp/ispc_texcomp.dll" Link="ispc_texcomp.dll"
-          Condition="$([MSBuild]::IsOSPlatform('Windows'))"
-          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
-          ExcludeFromSingleFile="true" />
   </ItemGroup>
 </Project>

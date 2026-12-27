@@ -1,4 +1,19 @@
 using OrthoStreamXP;
+using OrthoStreamXP.Textures;
+
+if (args is ["bc1-fallback", string inputPath, string outputPath])
+{
+    if (IspcBc1.IsAvailable || Dds.Encoder != "range-fit")
+    {
+        Console.Error.WriteLine($"Expected range-fit, got {Dds.Encoder}.");
+        return 2;
+    }
+
+    byte[] rgb = File.ReadAllBytes(inputPath);
+    File.WriteAllBytes(outputPath, Dds.Encode(rgb, 13, 7, workers: 1, out _, out _));
+    Console.WriteLine(Dds.Encoder);
+    return 0;
+}
 
 if (args is ["appkit"] && OperatingSystem.IsMacOS())
 {

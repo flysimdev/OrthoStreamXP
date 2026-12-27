@@ -13,7 +13,11 @@
   </PropertyGroup>
 
   <ItemGroup Condition="'$(WindowsHead)' != 'true'">
-    <Compile Remove="AppThemeTests.cs;MapViewportTests.cs;SceneryViewModelTests.cs;TrayIconTests.cs;ViewsTests.cs;*.Desktop.cs;MountSmokeTests.cs;Bc1EncoderTests.cs" />
+    <Compile Remove="AppThemeTests.cs;MapViewportTests.cs;SceneryViewModelTests.cs;TrayIconTests.cs;ViewsTests.cs;*.Desktop.cs;MountSmokeTests.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="Bc1EncoderTests.cs" Condition="'$(WindowsHead)' != 'true' And !$([MSBuild]::IsOSPlatform('OSX'))" />
   </ItemGroup>
 
   <ItemGroup>

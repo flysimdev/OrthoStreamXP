@@ -10,8 +10,8 @@ namespace OrthoStreamXP.Textures;
 /// every pixel choose again, and keep the result only where the block's error went down. ISPC fits a block once;
 /// two passes bring aerial textures 0.3-0.4 dB closer (cached Bing imagery, 4096 px).
 /// <para>
-/// Eight pixels at a time in <see cref="Vector256"/>: X-Plane 12's least CPUs have AVX2, and without it .NET computes
-/// the same in software, only slower.
+/// Eight pixels at a time in <see cref="Vector256"/>. The runtime can lower these operations to narrower vectors
+/// or evaluate them in software when 256-bit instructions are unavailable.
 /// </para>
 /// </summary>
 internal static class Bc1Refinement
