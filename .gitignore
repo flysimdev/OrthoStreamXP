@@ -9,3 +9,4 @@ TestResults/
 .vscode
 site/
 .claude
+__pycache__/

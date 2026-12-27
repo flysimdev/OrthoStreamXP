@@ -4,7 +4,7 @@
 
 OrthoStreamXP streams photos onto scenery packages: the ground's shape (the mesh) for each area. The **Packages** page has two ways to get them, one on each tab:
 
-- **Build own packages** (the first tab): make packages for any part of the world from X-Plane's own Global Scenery, here on your PC. Nothing is downloaded to build them.
+- **Build own packages** (the first tab): make packages for any part of the world from X-Plane's own Global Scenery, on your computer. Nothing is downloaded to build them.
 - **Download kubilus1 packages**: download the mesh of a whole region (Europe, North America...) made by AutoOrtho's author.
 
 You can also use packages of your own. Whichever you use, keep each source in a folder of its own (see [One folder per source](#one-folder-per-source)).
@@ -20,7 +20,7 @@ The packages are made from the Global Scenery installed with your X-Plane (the `
 The card at the top shows the folder the packages are built in. It is your scenery packages folder (see [Settings › Folders](settings.md#folders)) unless you choose another.
 
 - **Choose…** picks another folder to build in.
-- **Open** opens the folder in Explorer.
+- **Open** opens the folder in Explorer or Finder.
 - **Stream from here** makes this folder your scenery packages folder, so OrthoStreamXP streams the packages built in it. It shows only while the folder is a different one, and works while OrthoStreamXP is stopped. Until then the card warns that *OrthoStreamXP will not stream the packages built here*.
 
 Keep this folder for the built packages only: don't build them into a folder with downloaded regions or packages from other tools (see [One folder per source](#one-folder-per-source)).
@@ -42,7 +42,7 @@ The packages are named after their continent and end in `_XP` (made from X-Plane
 Only the tiles your X-Plane has scenery for can be picked; tiles of open sea cannot.
 
 - **Pick by region or country:** type a continent, subregion, country, region or state, such as *Germany*, *Bavaria* or *Western Europe*, choose it in the list and click **Pick** (or press Enter). Every tile it touches that X-Plane has scenery for is picked, borders included, and the map shows them. **Unpick** drops its tiles again.
-- **On the map:** click a tile to pick or drop it, Shift+drag to pick a rectangle, Ctrl+drag to drop one (Command+drag also works on macOS). Drag to move the map and scroll to zoom. Zoomed in, the runways and the finer textures around them show. The buttons at the bottom right zoom in, zoom out and show the picked tiles.
+- **On the map:** click a tile to pick or drop it, Shift+drag to pick a rectangle, Ctrl+drag to drop one (Command+drag also works on macOS). Drag with the primary or secondary button to move the map. Scroll or pinch on a trackpad to zoom. Zoomed in, the runways and the finer textures around them show. The buttons at the bottom right zoom in, zoom out and show the picked tiles.
 - **Clear** drops every picked tile.
 
 The legend at the top of the map shows the tiles **In X-Plane** (outlined), **Picked**, **Built**, **Building** and **Failed**, and the **Airports**. Hovering over a tile names it, says whether it is built, and names the package it goes into. Under the map, **OpenStreetMap** shows the map's streets under the tiles (downloaded as you look, kept for two weeks), and **City names** names the cities.
@@ -96,7 +96,7 @@ they are added at a later start.
 
 ### Where they go
 
-Each region is installed as a package of its own in the **scenery packages folder** chosen in [Settings › Folders](settings.md#folders), shown at the top of the tab. **Open the folder** opens it in Explorer, and **Refresh** reads the folder and the list of releases again. Before you download a region, check that it is your folder for downloaded regions, not your own packages' folder or the one you build packages in. Don't have one yet? Choose a new, empty folder in [Settings › Folders](settings.md#folders), then install. Home warns that no scenery packages were found until the first region is in it.
+Each region is installed as a package of its own in the **scenery packages folder** chosen in [Settings › Folders](settings.md#folders), shown at the top of the tab. **Open the folder** opens it in Explorer or Finder, and **Refresh** reads the folder and the list of releases again. Before you download a region, check that it is your folder for downloaded regions, not your own packages' folder or the one you build packages in. Don't have one yet? Choose a new, empty folder in [Settings › Folders](settings.md#folders), then install. Home warns that no scenery packages were found until the first region is in it.
 
 Leave about 1.7 times the download size free on the drive: the files take more room once they are unpacked.
 
@@ -127,6 +127,8 @@ D:\Scenery\OrthoStream\    <- the regions downloaded in OrthoStreamXP
 D:\Scenery\Ortho4XP\       <- your Ortho4XP tiles
 D:\Scenery\OrthoStudio\    <- your OrthoStudio XP packages
 ```
+
+On macOS, the same folders could be `/Volumes/Scenery/OrthoGlobal`, `/Volumes/Scenery/OrthoStream`, `/Volumes/Scenery/Ortho4XP` and `/Volumes/Scenery/OrthoStudio`.
 
 Why:
 

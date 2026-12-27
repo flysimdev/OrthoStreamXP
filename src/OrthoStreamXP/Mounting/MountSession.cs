@@ -42,6 +42,7 @@ internal sealed class MountSession : IDisposable
     private readonly Lock _stopGate = new();
     private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _cleanupCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly HashSet<PackageMount> _detached = [];
     private Task? _stopTask;
     private bool _finished;
@@ -49,6 +50,7 @@ internal sealed class MountSession : IDisposable
     private readonly TaskCompletionSource _hurry = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public Task Completion => _completion.Task;
+    public Task CleanupCompletion => _cleanupCompletion.Task;
 
     private MountSession(MountSettings settings, IMountDriver driver)
     {
@@ -95,6 +97,7 @@ internal sealed class MountSession : IDisposable
             finally
             {
                 session._started.TrySetResult();
+                startError.Data[nameof(CleanupCompletion)] = session.CleanupCompletion;
             }
             throw;
         }
@@ -382,7 +385,7 @@ internal sealed class MountSession : IDisposable
         }
         Attempt(RemoveAddedSceneryPacks);
         // Shared state must stay alive while any of the volumes can still issue callbacks.
-        if (failure is not null && _detached.Count != _mounts.Count)
+        if (failure is not null)
             ExceptionDispatchInfo.Throw(failure);
 
         try
@@ -437,8 +440,16 @@ internal sealed class MountSession : IDisposable
             Attempt(() => _readLog?.Dispose());
             Attempt(_summaries.Dispose);
             if (summaries && !_hurry.Task.IsCompleted) Attempt(TrimCache);
-            if (failure is { } error) _completion.TrySetException(error);
-            else _completion.TrySetResult();
+            if (failure is { } error)
+            {
+                _cleanupCompletion.TrySetException(error);
+                _completion.TrySetException(error);
+            }
+            else
+            {
+                _cleanupCompletion.TrySetResult();
+                _completion.TrySetResult();
+            }
             lock (_stopGate) _finished = true;
         }
 
@@ -628,16 +639,9 @@ internal sealed class MountSession : IDisposable
             !_mounts.Any(mount => mount.Plan.Name.Equals(name, StringComparison.OrdinalIgnoreCase) && !_detached.Contains(mount)))];
         if (detached.Length == 0) return;
         string names = string.Join(", ", detached), file = Path.Join(customScenery, SceneryPacks.FileName);
-        try
-        {
-            if (SceneryPacks.RemoveEntries(customScenery, detached))
-                Log.Info($"Removed {names} from {file} (added at the start)");
-            _addedToSceneryPacks = [.. _addedToSceneryPacks.Except(detached, StringComparer.OrdinalIgnoreCase)];
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Log.Warning($"Could not remove {names} from {file}: {ex.Message}");
-        }
+        if (SceneryPacks.RemoveEntries(customScenery, detached))
+            Log.Info($"Removed {names} from {file} (added at the start)");
+        _addedToSceneryPacks = [.. _addedToSceneryPacks.Except(detached, StringComparer.OrdinalIgnoreCase)];
     }
 
     /// <summary>Stops without the summaries, if <see cref="StopAsync(bool)"/> was not called.</summary>

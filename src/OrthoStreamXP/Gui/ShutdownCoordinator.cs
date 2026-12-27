@@ -15,7 +15,11 @@ internal sealed class ShutdownCoordinator(
     Action finish)
 {
     public const int BuildPrompt = 0, MountPrompt = 1;
+    private readonly Lock _dispatchGate = new();
     private int _forced;
+    private Action? _restart;
+    private long _updateFaultBaseline;
+    public bool HasUpdate => _restart is not null;
     private readonly TaskCompletionSource _forcedCleanup = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _closing;
     public bool Committed { get; private set; }
@@ -55,9 +59,49 @@ internal sealed class ShutdownCoordinator(
         }
     }
 
+    public async Task RequestUpdateAsync(Action restart, Func<bool> current, Func<Task> verifyDetached)
+    {
+        if (IsShuttingDown || building() || mounted() || !current()) return;
+        _closing = true;
+        try
+        {
+            _updateFaultBaseline = UiWork.Failures;
+            blockStarts(true);
+            if (Volatile.Read(ref _forced) != 0 || building() || mounted() || !current()) return;
+            await stopBuilds().ConfigureAwait(true);
+            await settleMount().ConfigureAwait(true);
+            if (Volatile.Read(ref _forced) != 0 || building() || mounted() || !current()) return;
+            await stopMount().ConfigureAwait(true);
+            await verifyDetached().ConfigureAwait(true);
+            if (Volatile.Read(ref _forced) != 0 || mounted() || !current()) return;
+            _restart = restart;
+            Commit();
+        }
+        finally
+        {
+            _closing = false;
+            if (!Committed && Volatile.Read(ref _forced) == 0) blockStarts(false);
+        }
+    }
+
+    public void DispatchUpdate(bool cleanupSucceeded = true)
+    {
+        lock (_dispatchGate)
+        {
+            Action? restart = _restart;
+            _restart = null;
+            if (_forced != 0 || !Committed || !cleanupSucceeded || restart is null) return;
+            if (UiWork.Failures != _updateFaultBaseline)
+                throw new InvalidOperationException("A background operation failed during update shutdown.");
+            restart();
+        }
+    }
+
     public Task RequestSessionEnd()
     {
-        if (Interlocked.Exchange(ref _forced, 1) == 0)
+        bool first;
+        lock (_dispatchGate) first = Interlocked.Exchange(ref _forced, 1) == 0;
+        if (first)
         {
             blockStarts(true);
             _ = Task.Run(FastCloseAsync);

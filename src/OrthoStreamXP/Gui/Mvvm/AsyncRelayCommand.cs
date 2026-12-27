@@ -37,6 +37,8 @@ internal static class UiWork
 
     private static readonly Lock Gate = new();
     private static readonly HashSet<Task> Running = [];
+    private static long _failures;
+    public static long Failures => Interlocked.Read(ref _failures);
 
     public static void Observe(Func<Task> work, CancellationToken lifetime = default) => _ = Start(work, lifetime: lifetime);
 
@@ -67,6 +69,7 @@ internal static class UiWork
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         catch (Exception ex)
         {
+            Interlocked.Increment(ref _failures);
             Log.Error("A desktop operation failed", ex);
             try
             {

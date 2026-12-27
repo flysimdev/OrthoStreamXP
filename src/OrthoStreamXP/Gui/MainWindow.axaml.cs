@@ -38,6 +38,7 @@ internal sealed partial class MainWindow : Window, IDisposable
             {
                 if (blocked) _main.Mount.BlockStarts();
                 else _main.Mount.AllowStarts();
+                if (Dispatcher.UIThread.CheckAccess()) IsEnabled = !blocked;
             }, action => Dispatcher.UIThread.Post(action, DispatcherPriority.Background), finish);
 
         _main.Home.UpdateOffered += OnAppUpdateOffered;
@@ -60,6 +61,12 @@ internal sealed partial class MainWindow : Window, IDisposable
     }
 
     public bool Committed => _shutdown.Committed;
+    public bool HasUpdate => _shutdown.HasUpdate;
+    public void DispatchUpdate(bool cleanupSucceeded) => _shutdown.DispatchUpdate(cleanupSucceeded);
+
+    public Task ReportUpdateFailureAsync(string message) =>
+        new MessageDialog(new MessageDialogModel("Update could not restart",
+            $"{message}\n\nOpen OrthoStreamXP again and check for the update.", Severity.Error, false)).ShowDialog(this);
 
     public void RequestClose()
     {
@@ -87,12 +94,14 @@ internal sealed partial class MainWindow : Window, IDisposable
         _shutdown.IsShuttingDown || !IsVisible ? Task.CompletedTask :
             ShowDialogAsync(new MessageDialog(new MessageDialogModel("OrthoStreamXP", message, severity, false)));
 
-    private void OnAppUpdateOffered(object? sender, UpdateOffer offer) => QueueUpdate(offer,
-        () => _main.Home.IsCurrentOffer(offer), () =>
-        {
-            _main.Home.InstallConfirmedUpdate(offer);
-            return Task.CompletedTask;
-        });
+    private void OnAppUpdateOffered(object? sender, UpdateOffer offer)
+    {
+        if (_main.Home.ReadyUpdate(offer) is not { } target) return;
+        bool Current() => ReferenceEquals(_main.Home.ReadyUpdate(offer), target) && !_main.HasActiveMutation;
+        QueueUpdate(offer, () => _main.Mount.IsStopped && !_main.Mount.StartsBlocked && Current(),
+            () => _shutdown.RequestUpdateAsync(_main.Home.PrepareRestart(target), Current,
+                _main.Mount.VerifyStoppedForUpdateAsync));
+    }
 
     private void OnAddonUpdateOffered(object? sender, AddonUpdateOffer offer) => QueueUpdate(offer.Offer,
         () => _main.Addons.IsCurrentOffer(offer), () => _main.Addons.InstallAsync(offer.Card));

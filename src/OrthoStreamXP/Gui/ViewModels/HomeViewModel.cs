@@ -204,13 +204,11 @@ internal sealed class HomeViewModel : ObservableObject, IPage
             "Open Add-ons", open),
     };
 
-    /// <summary>Installs the downloaded version and restarts, once confirmed; not while the scenery streams.</summary>
-    public void InstallConfirmedUpdate(UpdateOffer offer)
-    {
-        if (IsCurrentOffer(offer)) _updates.ApplyAndRestart();
-    }
-    public bool IsCurrentOffer(UpdateOffer offer) =>
-        Mount.IsStopped && !Mount.StartsBlocked && _updates.ReadyVersion is { } version && AppUpdates.ReleasePage(version) == offer.ReleasePage;
+    public Velopack.UpdateInfo? ReadyUpdate(UpdateOffer offer) =>
+        _updates.Ready is { } ready && AppUpdates.ReleasePage(ready.TargetFullRelease.Version.ToString()) == offer.ReleasePage
+            ? ready : null;
+
+    public Action PrepareRestart(Velopack.UpdateInfo target) => _updates.PrepareRestart(target);
 
     public void StopBackgroundWork()
     {

@@ -39,14 +39,14 @@ internal sealed class GuiHost : IDisposable
         }
     }
 
-    public async Task StopWatcherAsync()
+    public async Task StopWatcherAsync(bool requireSuccess = false)
     {
         Activations.Stop();
         await _shutdown.CancelAsync().ConfigureAwait(false);
         if (_watcher is not { } watcher) return;
         try { await watcher.ConfigureAwait(false); }
         catch (OperationCanceledException) when (_shutdown.IsCancellationRequested) { }
-        catch (Exception ex) { Log.Error("The instance activation listener failed", ex); }
+        catch (Exception ex) when (!requireSuccess) { Log.Error("The instance activation listener failed", ex); }
     }
 
     public void Dispose()

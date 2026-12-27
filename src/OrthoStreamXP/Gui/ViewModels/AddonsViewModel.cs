@@ -59,6 +59,8 @@ internal sealed class AddonsViewModel : ObservableObject, IPage
         private set => Set(ref _added, value);
     }
 
+    public bool HasActiveMutation => _working;
+
     /// <summary>An update or a new add-on waits: the sidebar marks the page.</summary>
     public bool HasNews => Updates.Count > 0 || Added.Count > 0;
 

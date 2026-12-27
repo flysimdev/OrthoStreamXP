@@ -230,14 +230,14 @@ internal sealed class TileSource : IDisposable
         {
             try
             {
-                using HttpResponseMessage response = await _http.GetAsync(url, ct);
-                await response.Content.CopyToAsync(Stream.Null, ct);
+                using HttpResponseMessage response = await _http.GetAsync(url, ct).ConfigureAwait(false);
+                await response.Content.CopyToAsync(Stream.Null, ct).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
             {
                 // Warm-up is best effort.
             }
-        });
+        }).ConfigureAwait(false);
         Log.Info("Connection warm-up finished");
     }
 

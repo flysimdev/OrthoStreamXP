@@ -20,6 +20,8 @@ internal sealed class AirportsViewModel : ObservableObject, IPage
     private readonly Dictionary<string, FlattenableAirport> _airports = new(StringComparer.OrdinalIgnoreCase);
     private AirportFlattening? _flattening;
     private string _search = "";
+    public bool IsChanging => _changing;
+
     private bool _loading, _changing, _moreRows;
     private string? _message;
 

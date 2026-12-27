@@ -11,7 +11,7 @@ The **Add-ons** page in the sidebar lists FlySimDev's free plugins and liveries 
 - The line under the description says where the add-on stands: its version and download size, *Installed · version …*, or *Update available: … → …*. **Installed** next to the name means you have the newest version.
 - **GitHub page** opens the add-on's own page, with its instructions.
 - The page needs the **X-Plane folder** to be set in [Settings › Folders](settings.md#folders); until then it says *Choose your X-Plane folder in Settings first*.
-- The text under the title says where the add-ons go: plugins in X-Plane's `Resources\plugins` folder, liveries in their aircraft's `liveries` folder. **Open the plugins folder** opens it in Explorer.
+- The text under the title says where the add-ons go: plugins under `Resources/plugins`, and liveries under their aircraft's folder, for example `Aircraft/Laminar Research/Cessna 172 SP/liveries`. **Open the plugins folder** opens it in Explorer or Finder.
 
 ## Installing and updating
 
@@ -35,7 +35,7 @@ The bin button on an installed card asks *Remove …?* on the card itself. **Rem
 
 ## When X-Plane is running
 
-X-Plane loads plugins and liveries when it starts, so a change shows from its next start. A plugin can be installed while X-Plane runs, and the page reminds you of this. To update or remove a plugin, close X-Plane first: Windows does not let a plugin's files be changed while X-Plane uses them.
+X-Plane loads plugins and liveries when it starts, so a change shows from its next start. A plugin can be installed while X-Plane runs, and the page reminds you of this. Close X-Plane before updating or removing a plugin. Plugin binaries must match your operating system and the architecture X-Plane runs as. Check each plugin's release for the supported platforms. Liveries are aircraft textures and use the same files on either platform. PilotTabletXP supports browser use on macOS, while its in-simulator tablet window requires Windows. [PilotTabletXP compatibility](https://github.com/flysimdev/PilotTabletXP#compatibility)
 
 The page works whether OrthoStreamXP is running or stopped.
 

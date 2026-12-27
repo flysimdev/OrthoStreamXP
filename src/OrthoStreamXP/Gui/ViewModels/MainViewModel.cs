@@ -155,6 +155,8 @@ internal sealed class MainViewModel : ObservableObject, IDisposable
     /// <summary>The client mesh downloads share, the setup's and the Packages page's.</summary>
     public HttpClient MeshHttp { get; } = PackagesViewModel.CreateHttpClient();
     /// <summary>One region install or delete at a time, from the Packages page or the setup.</summary>
+    public bool HasActiveMutation => MeshInstalls.Busy || Addons.HasActiveMutation || Cache.Items.Any(item => item.Deleting) || Airports.IsChanging;
+
     public InstallSlot MeshInstalls { get; } = new(RelayCommand.Refresh);
     /// <summary>Photo-terrain packages made from X-Plane's own Global Scenery, for the tiles picked on a map: the Packages page's Build tab.</summary>
     public BuildSceneryViewModel BuildScenery { get; }

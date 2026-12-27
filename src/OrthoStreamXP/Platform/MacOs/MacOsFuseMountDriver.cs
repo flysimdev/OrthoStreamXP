@@ -44,7 +44,6 @@ internal sealed class MacOsFuseMountHost(SceneryFileOperations files, string vol
                 {
                     Volatile.Write(ref _stopping, 1);
                     if (_session == 0) ReleaseCallbacks();
-                    else _ = RetryAsync();
                 }
             }
         }
@@ -78,23 +77,6 @@ internal sealed class MacOsFuseMountHost(SceneryFileOperations files, string vol
         if (!_root.IsAllocated) return;
         ((MacOsFuseFileSystem)_root.Target!).Drain();
         _root.Free();
-    }
-
-    private async Task RetryAsync()
-    {
-        while (true)
-        {
-            await Task.Delay(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
-            try
-            {
-                Unmount();
-                return;
-            }
-            catch (IOException ex)
-            {
-                Log.Error("Waiting for failed macOS mount to release its resources", ex);
-            }
-        }
     }
 
     public void Dispose() => Unmount();

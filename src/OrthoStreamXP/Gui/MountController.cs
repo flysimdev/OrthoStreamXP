@@ -113,6 +113,7 @@ internal sealed class MountController(string? settingsPath = null, Func<IMountDr
     private readonly CancellationTokenSource _forcedStartupStop = new();
     private Task<(MountSession Session, IReadOnlyDictionary<string, string> Values)>? _workerStart;
     private Task? _starting, _pendingStop, _cleanup;
+    private readonly List<Task> _detachedSessions = [];
     private int _preventStarts;
 
     public bool StartsBlocked => Volatile.Read(ref _preventStarts) != 0;
@@ -169,10 +170,12 @@ internal sealed class MountController(string? settingsPath = null, Func<IMountDr
         }
         catch (OperationCanceledException) when (_forcedStartupStop.IsCancellationRequested)
         {
+            TrackStartupRollback(started.Exception?.GetBaseException());
             State = MountState.Stopped;
         }
         catch (Exception ex)
         {
+            TrackStartupRollback(ex);
             Log.Error("OrthoStreamXP could not start", ex);
             Problem = ex is MissingDriverException missing
                 ? new UserProblem("The filesystem driver is unavailable", missing.Driver.Remediation,
@@ -184,6 +187,24 @@ internal sealed class MountController(string? settingsPath = null, Func<IMountDr
         {
             published.TrySetResult();
         }
+    }
+
+    private void TrackStartupRollback(Exception? error)
+    {
+        if (error?.Data[nameof(MountSession.CleanupCompletion)] is Task cleanup) TrackDetached(cleanup);
+    }
+
+    private void TrackDetached(Task cleanup)
+    {
+        _detachedSessions.RemoveAll(task => task.IsCompletedSuccessfully);
+        if (!cleanup.IsCompletedSuccessfully) _detachedSessions.Add(cleanup);
+    }
+
+    public async Task VerifyStoppedForUpdateAsync()
+    {
+        if (!IsStopped || _session is not null)
+            throw new InvalidOperationException("Stop all scenery mounts before installing the update.");
+        await Task.WhenAll(_detachedSessions).WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(true);
     }
 
     public Task WhenStableAsync() => _pendingStop is { IsCompleted: false } stop ? stop : _starting ?? Task.CompletedTask;
@@ -252,6 +273,7 @@ internal sealed class MountController(string? settingsPath = null, Func<IMountDr
             Log.Step("OrthoStreamXP stopped: the photo scenery is no longer shown to X-Plane");
             LastReview = session.Review;
             LastReport = session.Report;
+            TrackDetached(session.CleanupCompletion);
             _session = null;
             StartedWith = null;
             State = MountState.Stopped;

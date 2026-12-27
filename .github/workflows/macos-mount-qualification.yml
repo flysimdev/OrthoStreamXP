@@ -1,0 +1,209 @@
+name: macOS mount qualification
+run-name: Qualify ${{ inputs.tag }} (release ${{ inputs.release-run }}.${{ inputs.release-attempt }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release candidate tag on the default branch
+        required: true
+        type: string
+      release-run:
+        description: Release run ID with signed packages (optional for driver-only testing)
+        type: string
+      release-attempt:
+        description: Release attempt containing the signed packages
+        type: string
+        default: '1'
+      default-backend:
+        description: Expected driver through normal discovery on both full-suite hosts
+        type: choice
+        options: [FUSE-T, macFUSE]
+        default: FUSE-T
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: orthostreamxp-macos-mount-hosts
+  cancel-in-progress: false
+
+jobs:
+  candidate:
+    if: github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    outputs:
+      revision: ${{ steps.resolve.outputs.revision }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: resolve
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+          RELEASE_RUN: ${{ inputs.release-run }}
+          RELEASE_ATTEMPT: ${{ inputs.release-attempt }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ $TAG =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]
+          revision=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
+          git merge-base --is-ancestor "$revision" HEAD
+          [[ $RELEASE_ATTEMPT =~ ^[1-9][0-9]*$ ]]
+          if [[ -n $RELEASE_RUN ]]; then
+            [[ $RELEASE_RUN =~ ^[1-9][0-9]*$ ]]
+            gh api "/repos/$GITHUB_REPOSITORY/actions/runs/$RELEASE_RUN/attempts/$RELEASE_ATTEMPT" |
+              jq -e --arg revision "$revision" --arg tag "$TAG" '
+                .path == ".github/workflows/release.yml" and .head_sha == $revision and
+                .head_branch == $tag and .event == "push"'
+          fi
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+
+  mount:
+    needs: candidate
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        architecture: [ARM64, X64]
+        profile: [fuse-t-nfs, fuse-t-smb, fuse-t-framework, macfuse]
+    runs-on: [self-hosted, macOS, "${{ matrix.architecture }}", orthostreamxp-fuse]
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+      FUSE_PROFILE: ${{ matrix.profile }}
+      RUNNER_ARCHITECTURE: ${{ matrix.architecture }}
+      REVISION: ${{ needs.candidate.outputs.revision }}
+      EVIDENCE: artifacts/qualification
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.candidate.outputs.revision }}
+          persist-credentials: false
+          clean: true
+      - name: Record host and exercise driver profile
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$REVISION"
+          mkdir -p "$EVIDENCE"
+          { git rev-parse HEAD; sw_vers; uname -m; sysctl -n machdep.cpu.brand_string; } | tee "$EVIDENCE/host.log"
+          if [[ $RUNNER_ARCHITECTURE == ARM64 ]]; then
+            test "$(uname -m)" = arm64
+          else
+            test "$(uname -m)" = x86_64
+          fi
+          export ORTHOSTREAMXP_EXPECTED_FUSE_BACKEND=FUSE-T
+          export ORTHOSTREAMXP_FUSE_LIB=/usr/local/lib/libfuse-t.dylib
+          case "$FUSE_PROFILE" in
+            fuse-t-nfs) ;;
+            fuse-t-framework) export ORTHOSTREAMXP_FUSE_LIB=/Library/Frameworks/fuse_t.framework/fuse_t ;;
+            macfuse)
+              export ORTHOSTREAMXP_FUSE_LIB=/usr/local/lib/libfuse.2.dylib
+              export ORTHOSTREAMXP_EXPECTED_FUSE_BACKEND=macFUSE
+              ;;
+            fuse-t-smb)
+              bridge=$(mktemp -d "$RUNNER_TEMP/orthostream-smb.XXXXXX")
+              trap 'rm -rf "$bridge"' EXIT
+              bash native/macos_fuse/build-macos.sh --smb "$bridge"
+              export QUALIFICATION_SHIM="$bridge/liborthostreamxp_fuse.dylib"
+              ;;
+            *) exit 2 ;;
+          esac
+          test -f "$ORTHOSTREAMXP_FUSE_LIB"
+          { file -L "$ORTHOSTREAMXP_FUSE_LIB"; otool -L "$ORTHOSTREAMXP_FUSE_LIB"; pkgutil --pkgs | grep -i fuse || true; } | tee "$EVIDENCE/driver.log"
+          bash native/macos_fuse/tests/run.sh 2>&1 | tee "$EVIDENCE/native.log"
+          bash .github/scripts/macos-test.sh live-mount 2>&1 | tee "$EVIDENCE/full.log"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: mount-${{ matrix.architecture }}-${{ matrix.profile }}-${{ needs.candidate.outputs.revision }}-${{ github.run_attempt }}
+          path: artifacts/qualification/
+          if-no-files-found: error
+
+  default-host:
+    needs: [candidate, mount]
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - architecture: ARM64
+            machine: arm64
+            rid: osx-arm64
+          - architecture: X64
+            machine: x86_64
+            rid: osx-x64
+    runs-on: [self-hosted, macOS, "${{ matrix.architecture }}", orthostreamxp-fuse]
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+      EVIDENCE: artifacts/qualification
+      REVISION: ${{ needs.candidate.outputs.revision }}
+      EXPECTED_MACHINE: ${{ matrix.machine }}
+      RID: ${{ matrix.rid }}
+      BACKEND: ${{ inputs.default-backend }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.candidate.outputs.revision }}
+          persist-credentials: false
+          clean: true
+      - name: Run the full solution with default driver discovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ $(uname -m) == "$EXPECTED_MACHINE" && $(git rev-parse HEAD) == "$REVISION" ]]
+          unset ORTHOSTREAMXP_FUSE_LIB QUALIFICATION_SHIM
+          export ORTHOSTREAMXP_EXPECTED_FUSE_BACKEND="$BACKEND"
+          mkdir -p "$EVIDENCE"
+          { git rev-parse HEAD; sw_vers; uname -m; sysctl -n machdep.cpu.brand_string; } | tee "$EVIDENCE/host.log"
+          bash .github/scripts/macos-test.sh live-full 2>&1 | tee "$EVIDENCE/full.log"
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: inputs.release-run != ''
+        with:
+          name: release-${{ matrix.rid }}-${{ inputs.release-attempt }}
+          path: artifacts/qualification-download
+          run-id: ${{ inputs.release-run }}
+          github-token: ${{ github.token }}
+
+      - name: Verify the signed installation and confirm the loaded driver
+        if: inputs.release-run != ''
+        shell: bash
+        env:
+          RELEASE_RUN: ${{ inputs.release-run }}
+          RELEASE_ATTEMPT: ${{ inputs.release-attempt }}
+        run: |
+          set -euo pipefail
+          unset ORTHOSTREAMXP_FUSE_LIB ORTHOSTREAMXP_EXPECTED_FUSE_BACKEND
+          work=$(mktemp -d "$RUNNER_TEMP/orthostream-installed.XXXXXX")
+          trap 'rm -rf "$work"' EXIT
+          pkg="artifacts/qualification-download/OrthoStreamXP-$RID-Setup.pkg"
+          zip="artifacts/qualification-download/OrthoStreamXP-$RID.zip"
+          /usr/sbin/pkgutil --check-signature "$pkg"
+          /usr/sbin/spctl --assess --type install -vv "$pkg"
+          xcrun stapler validate "$pkg"
+          /usr/bin/ditto -x -k "$zip" "$work"
+          installed=/Applications/OrthoStreamXP.app
+          /usr/bin/codesign --verify --deep --strict --all-architectures "$installed"
+          /usr/sbin/spctl --assess --type execute -vv "$installed"
+          xcrun stapler validate "$installed"
+          hash() { /usr/bin/codesign -d --verbose=4 "$1" 2>&1 | awk -F= '/^CDHash=/{print $2}'; }
+          expected=$(hash "$work/OrthoStreamXP.app")
+          [[ -n $expected && $(hash "$installed") == "$expected" ]]
+          installer/macos/verify-bundle.sh "$installed" "$RID" packed > "$EVIDENCE/installed-audit.log"
+          bash installer/macos/tests/launch-standalone.sh "$installed" "$BACKEND" | tee "$EVIDENCE/installed-launch.log"
+          jq -n --arg revision "$REVISION" --arg rid "$RID" --arg run "$RELEASE_RUN" --arg attempt "$RELEASE_ATTEMPT" \
+            --arg signature "$expected" '{revision:$revision,rid:$rid,releaseRun:$run,releaseAttempt:$attempt,cdhash:$signature}' \
+            > "$EVIDENCE/signed-installation.json"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: full-${{ matrix.rid }}-${{ needs.candidate.outputs.revision }}-${{ github.run_attempt }}
+          path: artifacts/qualification/
+          if-no-files-found: error

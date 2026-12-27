@@ -8,7 +8,7 @@ Settings can be changed only while OrthoStreamXP is stopped. While the scenery i
 
 At the bottom of every tab:
 
-- **Show the file** shows the settings file (`%LOCALAPPDATA%\OrthoStreamXP\orthostreamxp.ini`) in Explorer.
+- **Show the file** reveals the settings file in Explorer on Windows or Finder on macOS. The file is `%LOCALAPPDATA%\OrthoStreamXP\orthostreamxp.ini` on Windows and `~/Library/Application Support/OrthoStreamXP/orthostreamxp.ini` on macOS.
 - **Run the setup again** reopens the [first setup](first-setup.md).
 
 ## Quality
@@ -51,7 +51,7 @@ The card's text follows the base you choose, and Home names it, for example *Dyn
 
 On a descent, Dynamic looks four minutes ahead and goes back to full detail early, so the ground is sharp again before you come close to it. X-Plane does not load a photo again just because you came lower: one it loaded with less detail high up stays that way while X-Plane keeps it. That is why the switch back comes early.
 
-Dynamic shares its base's textures in the cache (Extra's by default), so you can switch between the two without downloading anything again, and photos already in the cache are shown as they are at any height. It needs X-Plane to send the aircraft's position, which it does on the same PC by itself. The heights can be changed in the settings file (**Show the file**): `dynamic-sharp-above` and `dynamic-balanced-above`, in feet.
+Dynamic shares its base's textures in the cache (Extra's by default), so you can switch between the two without downloading anything again, and photos already in the cache are shown as they are at any height. It needs X-Plane to send the aircraft's position, which it does on the same computer. The heights can be changed in the settings file (**Show the file**): `dynamic-sharp-above` and `dynamic-balanced-above`, in feet.
 
 ### Resolution
 
@@ -69,7 +69,7 @@ Try a lower resolution when a preset's card warns that its textures would not fi
 
 ### The cards
 
-Each card shows the imagery zoom, the metres per pixel, roughly how long a new area takes to load, and how much graphics memory the photo textures take. Until you have flown, that memory figure comes from a test flight; after your first long flight, it is measured on your PC.
+Each card shows the imagery zoom, the metres per pixel, roughly how long a new area takes to load, and how much graphics memory the photo textures take. Until you have flown, that memory figure comes from a test flight; after your first long flight, it is measured on your computer.
 
 - The **Recommended** badge marks the preset that suits your connection and graphics card, with the reason below it. When it fits only at a lower resolution, the badge says so, for example **Recommended at Medium**.
 - The other cards say in a line under the title whether they would suit your PC too: *Also suits your PC.* in green (or *Also suits your PC at Medium resolution*, when only a lower resolution fits your graphics card), or in amber why not, such as *Needs about 100 Mbit/s of downloads* or *Too large for your 4 GB graphics card, even at Low resolution*.
@@ -89,6 +89,7 @@ Your scenery packages are not changed: OrthoStreamXP adjusts the terrain files a
 
 ## Folders
 
+Use absolute paths to folders you can access, such as `D:/OrthoPackages` or `/Volumes/Scenery/OrthoPackages`. Keep removable drives connected while flying. On macOS, confirm any access prompts for the selected folders and volumes.
 ![Settings: Folders](images/settings-folders.png)
 
 - **X-Plane folder:** the X-Plane installation where the packages appear (in its `Custom Scenery` folder).
@@ -189,7 +190,7 @@ After flights of 10 minutes or more, Home may suggest settings for your preset (
 ![Settings: Other](images/settings-other.png)
 
 - **Keep the photo scenery below airports and overlays:** at every start, moves the packages to the end of X-Plane's `scenery_packs.ini`, so airports and overlays draw on top of the photos. Leave it on unless you order that list yourself. To see and change the list, use the [X-Plane Custom Scenery](custom-scenery.md) page.
-- **X-Plane address:** needed only when X-Plane runs on another PC.
+- **X-Plane address:** needed only when X-Plane runs on another computer.
 - **X-Plane start options:** command-line options added when **Start and fly** starts X-Plane, for example `--allow_reshade`. They take effect the next time X-Plane starts.
 
 Next: [Cache](cache.md)

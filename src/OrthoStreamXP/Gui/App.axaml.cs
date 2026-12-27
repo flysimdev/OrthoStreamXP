@@ -126,6 +126,8 @@ internal sealed partial class App : Application
 
         async Task FinishAsync()
         {
+            bool updating = window.HasUpdate;
+            Exception? failure = null;
             host.Activations.Stop();
             window.CloseDialog();
             try
@@ -135,10 +137,24 @@ internal sealed partial class App : Application
                 await main.StopBackgroundWorkAsync().WaitAsync(TimeSpan.FromSeconds(4)).ConfigureAwait(true);
                 main.Dispose();
             }
-            catch (Exception ex) { Log.Error("Could not finish desktop background work at exit", ex); }
+            catch (Exception ex)
+            {
+                failure = ex;
+                Log.Error("Could not finish desktop background work at exit", ex);
+            }
             try
             {
-                await host.StopWatcherAsync().ConfigureAwait(true);
+                await host.StopWatcherAsync(requireSuccess: updating).ConfigureAwait(true);
+                window.Dispose();
+                if (updating) window.DispatchUpdate(failure is null);
+            }
+            catch (Exception ex)
+            {
+                failure ??= ex;
+                Log.Error("Could not complete desktop shutdown", ex);
+            }
+            try
+            {
                 if (OperatingSystem.IsMacOS())
                 {
                     workspace?.Dispose();
@@ -147,9 +163,19 @@ internal sealed partial class App : Application
                 if (OperatingSystem.IsWindows()) Win32Properties.RemoveWndProcHookCallback(window, WindowsSessionEnding);
                 host.StopAfterLoop = null;
             }
+            catch (Exception ex)
+            {
+                failure ??= ex;
+                Log.Error("Could not release desktop session observers", ex);
+            }
+            try
+            {
+                if (updating && failure is not null && window.IsVisible)
+                    await window.ReportUpdateFailureAsync(failure.GetBaseException().Message).ConfigureAwait(true);
+            }
             finally
             {
-                desktop.Shutdown(0);
+                desktop.Shutdown(updating && failure is not null ? 1 : 0);
             }
         }
 
