@@ -11,7 +11,7 @@ You can also use packages of your own. Whichever you use, keep each source in a 
 
 ## Build own packages
 
-![The Build own packages tab: 24 tiles picked on the map, all of them built](images/packages-build.png)
+![The Build own packages tab: 9 tiles around Portland picked on the map, among tiles already built](images/packages-build.png)
 
 Check what to make at the top, pick the tiles on the map, and build. **Tiles for streaming** and **World objects** work alone or together:
 
@@ -21,6 +21,8 @@ Check what to make at the top, pick the tiles on the map, and build. **Tiles for
 With both checked, the tiles for streaming also get better shores (see [Corrected water](#corrected-water)).
 
 **How it works** opens a short guide with the steps and what each option is for; it can stay open while you build. Hold the mouse over a checkbox to read what it makes. **Options** opens the settings of what is checked.
+
+![The options of the tiles for streaming and the world objects](images/packages-options.png)
 
 ### Tiles for streaming
 
@@ -70,7 +72,7 @@ The landmarks that X-Plane brings itself stay: the Empire State Building, the St
 
 Under **Options**:
 
-- **Tree detail** sets how many single trees are found, and how much is downloaded for a tile: from about 70 MB (coarse) to 1.8 GB (finest).
+- **Tree detail** sets how many single trees are found, and how much is downloaded for a tile: from about 70 MB (coarse) to 1.8 GB (finest). Medium, about 200 MB, is chosen at first and suits most.
 - **Buildings missing in OpenStreetMap** adds buildings that Microsoft and Google found on satellite pictures, where OpenStreetMap has none. It is off by default, and matters most in Latin America, Africa and Asia.
   - **Low** adds those from 100 m², **Medium** from 75 m² and **High** from 50 m². More buildings mean more for X-Plane to load and draw. Start with Medium in large cities, and choose Low if X-Plane runs slower.
   - They are downloaded once for a tile, up to several hundred MB. The download is the same for every level, so trying another one only builds the tile again.
@@ -84,6 +86,16 @@ To bring world objects you built before up to date, click **Check for newer maps
 
 The maps and tree heights are downloaded once; a tile then takes a minute or so. Close X-Plane before you build world objects.
 
+#### How long it takes
+
+- **The first build** of an area takes the longest, because the maps, tree heights and extra buildings are downloaded. They are kept, so building the same area again is much quicker.
+- **Your internet speed** decides most of the first build; a lower **Tree detail** downloads less. The data comes from free public servers, which can be slow or busy even when your connection is fast.
+- **Your PC and the place** decide the rest: an older processor and large cities take longer. Try a few tiles first to see how long it takes for you.
+
+#### Flying without them
+
+To leave the world objects out for a while, switch their `OrthoLife_*` packages off on the [X-Plane Custom Scenery](custom-scenery.md) page. Each kind is a package of its own, so you can also switch off only the forests, for example.
+
 ### Picking the tiles
 
 Only the tiles your X-Plane has scenery for can be picked; tiles of open sea cannot.
@@ -92,7 +104,7 @@ Only the tiles your X-Plane has scenery for can be picked; tiles of open sea can
 - **On the map:** click a tile to pick or drop it, Shift+drag to pick a rectangle, Ctrl+drag to drop one. Drag to move the map and scroll to zoom. Zoomed in, the runways and the finer textures around them show. The buttons at the top right zoom in, zoom out and show the picked tiles.
 - **Unpick All**, beside **Pick** and **Unpick**, drops every picked tile.
 
-The legend at the top of the map shows the tiles **In X-Plane** (outlined), **Picked**, **Built**, **Building** and **Failed**, and the **Airports**. Zoomed in, the airports show their ICAO codes, those with the longest runways first; closer still, small airfields without one show the id X-Plane gives them. A tile shows as **Built** when it has everything checked at the top. Hovering over a tile names it, says which kinds it has, and names the package of its tile for streaming. At the map's bottom left, **Street map** shows OpenStreetMap under the tiles (downloaded as you look, kept for two weeks), and **City names** names the cities.
+The legend at the top of the map shows the tiles **In X-Plane** (outlined), **Picked**, **Built**, **Building** and **Failed**, and the **Airports**. Zoomed in, the airports show their ICAO codes, those with the longest runways first; closer still, small airfields without one show the id X-Plane gives them. A tile shows as **Built** when it has everything checked at the top; one that is built and picked again is blue-green. Hovering over a tile names it, says which kinds it has, and names the package of its tile for streaming. At the map's bottom left, **Street map** shows OpenStreetMap under the tiles (downloaded as you look, kept for two weeks), and **City names** names the cities.
 
 The page remembers the picked tiles for the next start.
 
@@ -115,10 +127,10 @@ The meshes are downloaded from a public collection on [GitHub](https://github.co
 | Region | Package | Download (with roads, forests and buildings) |
 |---|---|---|
 | Europe | `OrthoStream_Eur` | about 16 GB |
-| North America | `OrthoStream_NA` | about 25 GB |
+| North America | `OrthoStream_NA` | about 24 GB |
 | South America | `OrthoStream_SA` | about 9 GB |
 | Africa | `OrthoStream_Afr` | about 12 GB |
-| Asia | `OrthoStream_Asi` | about 33 GB |
+| Asia | `OrthoStream_Asi` | about 31 GB |
 | Australia and the Pacific | `OrthoStream_AusPac` | about 6 GB |
 
 The page shows the exact sizes of the current release.
