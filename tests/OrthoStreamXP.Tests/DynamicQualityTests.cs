@@ -259,7 +259,7 @@ public sealed class DynamicQualityTests : IDisposable
     [Fact]
     public void A_new_settings_file_keeps_Dynamics_base_and_reads_as_settings()
     {
-        SettingsDocument settings = SettingsDocument.CreateNew(_tree.PathOf("orthostreamxp.ini"), @"C:\X-Plane 12", @"C:\Packages", @"D:\cache", QualityPreset.DynamicSharp);
+        SettingsDocument settings = SettingsDocument.CreateNew(_tree.PathOf("orthostreamxp.ini"), _tree.PathOf("X-Plane 12"), _tree.PathOf("Base Packages"), _tree.PathOf("Cache"), QualityPreset.DynamicSharp);
 
         Assert.Equal(("sharp", -1, true), (settings.Get(QualityPreset.DynamicBaseKey), settings.GetInt("level-change"), settings.GetBool("dynamic-quality") == true));
         Assert.Same(QualityPreset.DynamicSharp, QualityPreset.DynamicIn(settings));

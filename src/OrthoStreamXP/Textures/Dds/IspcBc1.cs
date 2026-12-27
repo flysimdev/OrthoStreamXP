@@ -185,6 +185,7 @@ internal static unsafe class IspcBc1
 
     private static delegate* unmanaged[Cdecl]<Surface*, byte*, void> Load()
     {
+        if (!OperatingSystem.IsWindows()) return null;
         string path = Path.Combine(AppContext.BaseDirectory, LibraryName);
         return NativeLibrary.TryLoad(path, out nint library) && NativeLibrary.TryGetExport(library, "CompressBlocksBC1", out nint export)
             ? (delegate* unmanaged[Cdecl]<Surface*, byte*, void>)export

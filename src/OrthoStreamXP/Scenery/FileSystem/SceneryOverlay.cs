@@ -213,9 +213,9 @@ internal sealed class SceneryOverlay
             return []; // DSF references terrain definitions by path; X-Plane opens them directly.
         var entries = new Dictionary<string, FileSystemInfo>(StringComparer.OrdinalIgnoreCase);
         // Lowest priority first, so later folders replace same-named entries.
-        foreach (string path in _roots.SourceFolders(directory).Reverse())
+        foreach (string path in _roots.ExistingSourceFolders(directory).Reverse())
             AddEntries(entries, directory, path, fromSource: true);
-        AddEntries(entries, directory, _roots.CachePath(directory), fromSource: false);
+        if (_roots.FindCached(directory) is { } cache) AddEntries(entries, directory, cache, fromSource: false);
         return [.. entries.Values.OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase)];
     }
 
@@ -223,10 +223,16 @@ internal sealed class SceneryOverlay
     {
         var folder = new DirectoryInfo(path);
         if (!folder.Exists) return;
+        var names = OperatingSystem.IsWindows() ? null : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (FileSystemInfo child in folder.EnumerateFileSystemInfos())
         {
             if (directory.IsRoot && HiddenRootEntries.Contains(child.Name, StringComparer.OrdinalIgnoreCase)) continue;
             if (fromSource && SceneryRoots.IsPackagePhoto(directory.Child(child.Name))) continue;
+            if (names is not null && !names.Add(child.Name))
+            {
+                entries.Remove(child.Name);
+                continue;
+            }
             entries[child.Name] = child;
         }
     }

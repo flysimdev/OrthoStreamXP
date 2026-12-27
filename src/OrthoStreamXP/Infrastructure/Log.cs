@@ -203,7 +203,7 @@ internal static class Log
             _file.WriteLine(line);
             if (_file.BaseStream.Length >= MaxFileBytes) Rotate(path);
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Console.Error.WriteLine($"Log file {path} cannot be written: {ex.Message}");
             Volatile.Write(ref _path, null);
@@ -225,7 +225,7 @@ internal static class Log
             }
             File.Move(path, $"{path}.1", overwrite: true);
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Another process holds an old log open; keep appending to the current file.
         }

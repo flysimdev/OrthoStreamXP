@@ -54,7 +54,7 @@ internal sealed class BuildSceneryViewModel : ObservableObject, IPage
         _setPackagesFolder = setPackagesFolder;
         _store = store;
         _choices = store.Load();
-        Regions = new RegionSearch(RegionCatalog.All);
+        Regions = new RegionSearch(RegionCatalog.All, RelayCommand.Refresh);
         Map.Changed += (_, _) =>
         {
             Raise(nameof(SelectionText));
@@ -458,19 +458,7 @@ internal sealed class BuildSceneryViewModel : ObservableObject, IPage
         while (BuildLog.Count > MaxLogLines) BuildLog.RemoveAt(0);
     }
 
-    internal static bool SamePath(string a, string b)
-    {
-        if (string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(b)) return false;
-        try
-        {
-            return string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)),
-                StringComparison.OrdinalIgnoreCase);
-        }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            return false;
-        }
-    }
+    internal static bool SamePath(string a, string b) => MountSettings.SamePath(a, b);
 
     private static string Invariant(FormattableString text) => FormattableString.Invariant(text);
 }

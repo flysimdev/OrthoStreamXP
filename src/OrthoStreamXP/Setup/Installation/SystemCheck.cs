@@ -12,6 +12,7 @@ internal static class SystemCheck
     /// <summary>Whether WinFsp (the driver that shows the scenery to X-Plane) is installed.</summary>
     public static bool WinFspInstalled()
     {
+        if (!OperatingSystem.IsWindows()) return false;
         string? folder = Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\WinFsp", "InstallDir", null) as string
                          ?? Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "WinFsp");
         return File.Exists(Path.Join(folder, "bin", "winfsp-x64.dll"));
@@ -24,6 +25,7 @@ internal static class SystemCheck
     /// <summary>X-Plane 12 installs: the ones its installer recorded, then the usual places.</summary>
     public static IReadOnlyList<string> FindXPlaneFolders()
     {
+        if (!OperatingSystem.IsWindows()) return [];
         var candidates = new List<string>();
         string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         foreach (string record in new[] { "x-plane_install_12.txt", "x-plane_install_11.txt" })
@@ -89,6 +91,7 @@ internal static class SystemCheck
     /// <summary>X-Plane's program in its folder (X-Plane.exe), or null when it is not there.</summary>
     public static string? XPlaneProgram(string? folder)
     {
+        if (!OperatingSystem.IsWindows()) return null;
         if (string.IsNullOrWhiteSpace(folder)) return null;
         string exe = Path.Join(folder, "X-Plane.exe");
         return File.Exists(exe) ? exe : null;
@@ -101,6 +104,7 @@ internal static class SystemCheck
     /// <param name="arguments">Added to its command line, such as --allow_reshade; null or empty for none.</param>
     public static void StartXPlane(string program, string? arguments = null)
     {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
         string folder = Path.GetDirectoryName(program)!, options = arguments?.Trim() ?? "";
         if (DesktopShell.TryStart(program, options, folder)) return;
         Process.Start(new ProcessStartInfo(program, options) { WorkingDirectory = folder, UseShellExecute = true })?.Dispose();

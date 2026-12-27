@@ -87,17 +87,32 @@ internal sealed class RegionInstaller(AssetDownload download, string packagesFol
     /// <summary>Bytes of a region already downloaded or unpacked by an install that stopped: what it will not download again.</summary>
     public long AlreadyDone(MeshRegion region, bool withOverlays)
     {
+        if (!MeshRegion.IsKnown(region.Id) || region.Mesh.Concat(region.Overlays).Any(a => !a.IsUsable) ||
+            (region.Supplement is { } tiles && tiles.Assets(withOverlays).Any(a => !a.IsUsable))) return 0;
+        try
+        {
+            return MeasureDone(region, withOverlays);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            Log.Warning($"Could not inspect the {region.Name} download: {ex.Message}");
+            return 0;
+        }
+    }
+
+    private long MeasureDone(MeshRegion region, bool withOverlays)
+    {
         string work = WorkOf(region);
         State state = LoadState(work);
         long done = region.Mesh.Where(a => state.Unpacked.Contains(a.Name)).Sum(a => a.Size);
         if (withOverlays && state.OverlayFiles is not null) done += region.OverlaysSize;
         foreach (MeshAsset asset in Pending(region, withOverlays, state))
-            done += Math.Min(asset.Size, Length(Path.Join(work, "zips", asset.Name)));
+            done += Math.Min(asset.Size, Length(DownloadPath(work, asset)));
         if (region.Supplement is { } supplement)
         {
-            done += state.SupplementMesh == supplement.Version ? supplement.Mesh.Size : Math.Min(supplement.Mesh.Size, Length(Path.Join(work, "zips", supplement.Mesh.Name)));
+            done += state.SupplementMesh == supplement.Version ? supplement.Mesh.Size : Math.Min(supplement.Mesh.Size, Length(DownloadPath(work, supplement.Mesh)));
             if (withOverlays && supplement.Overlays is { } overlays)
-                done += state.SupplementOverlays == supplement.Version ? overlays.Size : Math.Min(overlays.Size, Length(Path.Join(work, "zips", overlays.Name)));
+                done += state.SupplementOverlays == supplement.Version ? overlays.Size : Math.Min(overlays.Size, Length(DownloadPath(work, overlays)));
         }
         return done;
     }
@@ -143,7 +158,7 @@ internal sealed class RegionInstaller(AssetDownload download, string packagesFol
                 await Task.Run(() =>
                 {
                     using FileStream file = File.OpenRead(zip);
-                    ZipUnpacker.Unpack(file, Path.Join(work, "mesh"), stop.Token);
+                    ZipUnpacker.Unpack(file, ZipUnpacker.PathInside(work, "mesh"), stop.Token);
                 }, stop.Token).ConfigureAwait(false);
                 // Recorded only once whole: a stop in the middle unpacks the zip again next time, over what is there.
                 state.Unpacked.Add(name);
@@ -165,7 +180,7 @@ internal sealed class RegionInstaller(AssetDownload download, string packagesFol
                 MeshAsset[] todo = [.. region.Mesh.Where(a => !state.Unpacked.Contains(a.Name))];
                 foreach (MeshAsset asset in todo)
                 {
-                    string zip = Path.Join(work, "zips", asset.Name);
+                    string zip = DownloadPath(work, asset);
                     await download.GetAsync(asset, zip, Downloaded, stop.Token).ConfigureAwait(false);
                     // One unpack at a time, in the list's order: the one before ends first.
                     if (!unpacking.IsCompleted) progress.Report(new InstallProgress($"Unpacking {unpackingName}", done, total));
@@ -178,7 +193,7 @@ internal sealed class RegionInstaller(AssetDownload download, string packagesFol
                 if (overlays)
                     foreach (MeshAsset part in region.Overlays) // while the last mesh zip is unpacked
                     {
-                        string file = Path.Join(work, "zips", part.Name);
+                        string file = DownloadPath(work, part);
                         await download.GetAsync(part, file, Downloaded, stop.Token).ConfigureAwait(false);
                         parts.Add(file);
                     }
@@ -187,7 +202,7 @@ internal sealed class RegionInstaller(AssetDownload download, string packagesFol
                 if (overlays)
                 {
                     progress.Report(new InstallProgress($"Unpacking the {region.Name} overlays", done, total));
-                    IReadOnlyList<string> files = await UnpackPartsAsync(parts, Path.Join(work, "overlays"), cancel).ConfigureAwait(false);
+                    IReadOnlyList<string> files = await UnpackPartsAsync(parts, ZipUnpacker.PathInside(work, "overlays"), cancel).ConfigureAwait(false);
                     state = state with { OverlayFiles = [.. files] };
                     SaveState(work, state);
                     foreach (string part in parts) File.Delete(part);
@@ -235,12 +250,12 @@ internal sealed class RegionInstaller(AssetDownload download, string packagesFol
     private async Task<(State State, int? Version)> AddSupplementToWorkAsync(MeshRegion region, RegionSupplement supplement, bool withOverlays,
         string work, State state, Action<long> downloaded, CancellationToken cancel)
     {
-        string staging = Path.Join(work, "supplement");
+        string staging = ZipUnpacker.PathInside(work, "supplement");
         try
         {
             if (state.SupplementMesh != supplement.Version)
             {
-                string from = Path.Join(staging, "mesh"), to = Path.Join(work, "mesh");
+                string from = ZipUnpacker.PathInside(staging, "mesh"), to = ZipUnpacker.PathInside(work, "mesh");
                 IReadOnlyList<string> files = await DownloadAndUnpackAsync(supplement.Mesh, work, from, downloaded, cancel).ConfigureAwait(false);
                 HashSet<string> ours = Set(state.SupplementMeshFiles);
                 List<string> placing = Placeable(files, to, ours);
@@ -252,7 +267,7 @@ internal sealed class RegionInstaller(AssetDownload download, string packagesFol
             }
             if (withOverlays && state.OverlayFiles is { } overlayFiles && supplement.Overlays is { } overlays && state.SupplementOverlays != supplement.Version)
             {
-                string from = Path.Join(staging, "overlays"), to = Path.Join(work, "overlays");
+                string from = ZipUnpacker.PathInside(staging, "overlays"), to = ZipUnpacker.PathInside(work, "overlays");
                 IReadOnlyList<string> files = await DownloadAndUnpackAsync(overlays, work, from, downloaded, cancel).ConfigureAwait(false);
                 HashSet<string> ours = Set(state.SupplementOverlayFiles);
                 var autoOrtho = new HashSet<string>(overlayFiles.Where(f => !ours.Contains(f)), StringComparer.OrdinalIgnoreCase);
@@ -272,8 +287,8 @@ internal sealed class RegionInstaller(AssetDownload download, string packagesFol
         {
             Log.Warning($"The tiles AutoOrtho lacks could not be added to the {region.Name} mesh ({ex.Message}); it is installed without them, and they are added later");
             // The overlays recorded before they moved, some perhaps not there: the region takes only those that are.
-            string overlaysFolder = Path.Join(work, "overlays");
-            bool There(string file) => File.Exists(Path.Join(overlaysFolder, file));
+            string overlaysFolder = ZipUnpacker.PathInside(work, "overlays");
+            bool There(string file) => File.Exists(ZipUnpacker.PathInside(overlaysFolder, file));
             return (state with
             {
                 OverlayFiles = state.OverlayFiles is { } all ? [.. all.Where(There)] : null,
@@ -297,12 +312,12 @@ internal sealed class RegionInstaller(AssetDownload download, string packagesFol
         string name = MeshRegion.NameOf(regionId);
         if (Installed().GetValueOrDefault(regionId) is not { } installed)
             throw new InstallException($"The {name} mesh is not installed: the tiles AutoOrtho lacks are added with it.");
-        string package = Path.Join(PackagesFolder, MeshRegion.PackageOf(regionId));
-        string work = Path.Join(WorkRoot, regionId + SupplementWorkSuffix, supplement.Version.ToString(CultureInfo.InvariantCulture));
+        string package = ZipUnpacker.PathInside(PackagesFolder, MeshRegion.PackageOf(regionId));
+        string work = ZipUnpacker.PathInside(PackagesFolder, $"{WorkFolderName}/{regionId}{SupplementWorkSuffix}/{supplement.Version.ToString(CultureInfo.InvariantCulture)}");
         PrepareWork(work);
         bool withOverlays = installed.Overlays && supplement.Overlays is not null;
         long total = supplement.DownloadSize(withOverlays);
-        long done = supplement.Assets(withOverlays).Sum(a => Math.Min(a.Size, Length(Path.Join(work, "zips", a.Name))));
+        long done = supplement.Assets(withOverlays).Sum(a => Math.Min(a.Size, Length(DownloadPath(work, a))));
         CheckSpace(total - done, 0);
         Log.Info($"Adding the {supplement.Tiles.Count} tiles AutoOrtho lacks (version {supplement.Version}) to the {name} mesh in {PackagesFolder}");
         void Downloaded(long bytes)
@@ -311,11 +326,11 @@ internal sealed class RegionInstaller(AssetDownload download, string packagesFol
             progress.Report(new InstallProgress($"Downloading the tiles AutoOrtho lacks for {name}", done, total));
         }
 
-        string marker = Path.Join(package, MarkerName);
+        string marker = ZipUnpacker.PathInside(package, MarkerName);
         int mesh, overlays = 0;
         try
         {
-            string staging = Path.Join(work, "mesh");
+            string staging = ZipUnpacker.PathInside(work, "mesh");
             IReadOnlyList<string> files = await DownloadAndUnpackAsync(supplement.Mesh, work, staging, Downloaded, cancel).ConfigureAwait(false);
             HashSet<string> ours = Set(installed.SupplementFiles);
             List<string> placing = Placeable(files, package, ours);
@@ -326,7 +341,7 @@ internal sealed class RegionInstaller(AssetDownload download, string packagesFol
             mesh = placing.Count;
             if (withOverlays)
             {
-                string overlayStaging = Path.Join(work, "overlays");
+                string overlayStaging = ZipUnpacker.PathInside(work, "overlays");
                 files = await DownloadAndUnpackAsync(supplement.Overlays!, work, overlayStaging, Downloaded, cancel).ConfigureAwait(false);
                 HashSet<string> oursOverlays = Set(installed.SupplementOverlayFiles);
                 IReadOnlyList<string> placed = Overlays.Append(regionId, overlayStaging, files, oursOverlays);
@@ -351,7 +366,7 @@ internal sealed class RegionInstaller(AssetDownload download, string packagesFol
     /// <summary>Downloads a zip into the work folder, unpacks it into <paramref name="destination"/> and deletes it; returns its files, relative.</summary>
     private async Task<IReadOnlyList<string>> DownloadAndUnpackAsync(MeshAsset asset, string work, string destination, Action<long> downloaded, CancellationToken cancel)
     {
-        string zip = Path.Join(work, "zips", asset.Name);
+        string zip = DownloadPath(work, asset);
         await download.GetAsync(asset, zip, downloaded, cancel).ConfigureAwait(false);
         IReadOnlyList<string> files = await Task.Run(() =>
         {
@@ -367,20 +382,25 @@ internal sealed class RegionInstaller(AssetDownload download, string packagesFol
     /// there before (<paramref name="ours"/>), which a newer one replaces. Any other file there is AutoOrtho's and stays.
     /// </summary>
     private static List<string> Placeable(IEnumerable<string> files, string folder, HashSet<string> ours) =>
-        [.. files.Where(f => ours.Contains(f) || !File.Exists(Path.Join(folder, f)))];
+        [.. files.Where(f =>
+        {
+            string path = ZipUnpacker.PathInside(folder, f);
+            return ours.Contains(f) || !File.Exists(path);
+        })];
 
     /// <summary>Moves <paramref name="files"/> (relative) from <paramref name="from"/> to the same places under <paramref name="to"/>.</summary>
     private static void MoveAll(string from, IEnumerable<string> files, string to)
     {
-        foreach (string file in files)
+        var moves = files.Select(file => (Source: ZipUnpacker.PathInside(from, file), Target: ZipUnpacker.PathInside(to, file))).ToArray();
+        foreach (var (source, target) in moves)
         {
-            string target = Path.Join(to, file);
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Move(Path.Join(from, file), target, overwrite: true);
+            File.Move(source, target, overwrite: true);
         }
     }
 
-    private static HashSet<string> Set(IEnumerable<string>? files) => new(files ?? [], StringComparer.OrdinalIgnoreCase);
+    private static HashSet<string> Set(IEnumerable<string>? files) =>
+        new((files ?? []).Select(PortableName.NormalizeRelative), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The downloaded parts of the overlays zip, unpacked as the one zip they make; returns the files, relative.</summary>
     private static Task<IReadOnlyList<string>> UnpackPartsAsync(IReadOnlyList<string> parts, string destination, CancellationToken cancel) =>
@@ -408,10 +428,11 @@ internal sealed class RegionInstaller(AssetDownload download, string packagesFol
     /// <exception cref="InstallException">A package still under its old name could not be renamed.</exception>
     public void Delete(string regionId)
     {
+        if (!MeshRegion.IsKnown(regionId)) throw new InstallException($"'{regionId}' is not a region OrthoStreamXP knows.");
         MoveOldNames();
-        string package = Path.Join(PackagesFolder, MeshRegion.PackageOf(regionId));
+        string package = ZipUnpacker.PathInside(PackagesFolder, MeshRegion.PackageOf(regionId));
         // The marker first: a region half deleted is no longer taken for installed.
-        string marker = Path.Join(package, MarkerName);
+        string marker = ZipUnpacker.PathInside(package, MarkerName);
         if (File.Exists(marker)) File.Delete(marker);
         if (Directory.Exists(package)) Directory.Delete(package, recursive: true);
         Overlays.Remove(regionId);
@@ -420,9 +441,9 @@ internal sealed class RegionInstaller(AssetDownload download, string packagesFol
 
     private void PutInPlace(MeshRegion region, string work, IReadOnlyList<string>? overlayFiles, InstalledRegion marker)
     {
-        string package = Path.Join(PackagesFolder, region.PackageName);
-        string mesh = Path.Join(work, "mesh");
-        string old = Path.Join(work, "old");
+        string package = ZipUnpacker.PathInside(PackagesFolder, region.PackageName);
+        string mesh = ZipUnpacker.PathInside(work, "mesh");
+        string old = ZipUnpacker.PathInside(work, "old");
         if (Directory.Exists(package)) Directory.Move(package, old); // an update: the new release takes its place
         try
         {
@@ -433,11 +454,11 @@ internal sealed class RegionInstaller(AssetDownload download, string packagesFol
             if (Directory.Exists(old) && !Directory.Exists(package)) Directory.Move(old, package);
             throw new InstallException($"The {region.Name} mesh could not be put in place: {ex.Message}", ex);
         }
-        AtomicFile.Write(Path.Join(package, MarkerName), JsonSerializer.SerializeToUtf8Bytes(marker));
+        AtomicFile.Write(ZipUnpacker.PathInside(package, MarkerName), JsonSerializer.SerializeToUtf8Bytes(marker));
 
         OverlayPackage overlays = Overlays;
         overlays.Remove(region.Id);
-        if (overlayFiles is not null) overlays.Add(region.Id, Path.Join(work, "overlays"), overlayFiles);
+        if (overlayFiles is not null) overlays.Add(region.Id, ZipUnpacker.PathInside(work, "overlays"), overlayFiles);
 
         Directory.Delete(work, recursive: true);
         DeleteIfEmpty(Path.GetDirectoryName(work)!);
@@ -468,7 +489,10 @@ internal sealed class RegionInstaller(AssetDownload download, string packagesFol
         if (Directory.Exists(regionWork))
             foreach (string other in Directory.EnumerateDirectories(regionWork))
                 if (!string.Equals(Path.GetFullPath(other), Path.GetFullPath(work), StringComparison.OrdinalIgnoreCase))
+                {
+                    ZipUnpacker.RejectLink(other);
                     Directory.Delete(other, recursive: true);
+                }
         Directory.CreateDirectory(work);
         File.SetAttributes(WorkRoot, File.GetAttributes(WorkRoot) | FileAttributes.Hidden);
     }
@@ -514,16 +538,24 @@ internal sealed class RegionInstaller(AssetDownload download, string packagesFol
         region.Mesh.Where(a => !state.Unpacked.Contains(a.Name))
             .Concat(withOverlays && state.OverlayFiles is null ? region.Overlays : []);
 
-    private string WorkOf(MeshRegion region) => Path.Join(WorkRoot, region.Id, Safe(region.Release));
+    private string WorkOf(MeshRegion region) =>
+        ZipUnpacker.PathInside(PackagesFolder, $"{WorkFolderName}/{region.Id}/{PortableName.Sanitize(region.Release)}");
 
-    private static string Safe(string release) => string.Concat(release.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+    private static string DownloadPath(string work, MeshAsset asset) => ZipUnpacker.PathInside(work, $"zips/{asset.Name}");
 
     private static State LoadState(string work)
     {
-        string file = Path.Join(work, "state.json");
+        string file = ZipUnpacker.PathInside(work, "state.json");
         try
         {
-            return File.Exists(file) ? JsonSerializer.Deserialize<State>(File.ReadAllText(file)) ?? new State([], null) : new State([], null);
+            State? state = File.Exists(file) ? JsonSerializer.Deserialize<State>(File.ReadAllText(file)) : null;
+            return state is null ? new State([], null) : state with
+            {
+                Unpacked = [.. (state.Unpacked ?? []).Where(PortableName.IsValid)],
+                OverlayFiles = Normalize(state.OverlayFiles),
+                SupplementMeshFiles = Normalize(state.SupplementMeshFiles),
+                SupplementOverlayFiles = Normalize(state.SupplementOverlayFiles),
+            };
         }
         catch (JsonException)
         {
@@ -532,7 +564,10 @@ internal sealed class RegionInstaller(AssetDownload download, string packagesFol
     }
 
     private static void SaveState(string work, State state) =>
-        AtomicFile.Write(Path.Join(work, "state.json"), JsonSerializer.SerializeToUtf8Bytes(state));
+        AtomicFile.Write(ZipUnpacker.PathInside(work, "state.json"), JsonSerializer.SerializeToUtf8Bytes(state));
+
+    private static List<string>? Normalize(List<string>? files) =>
+        files is null ? null : [.. files.Select(PortableName.NormalizeRelative).Distinct(StringComparer.OrdinalIgnoreCase)];
 
     private static long Length(string path) => File.Exists(path) ? new FileInfo(path).Length : 0;
 }

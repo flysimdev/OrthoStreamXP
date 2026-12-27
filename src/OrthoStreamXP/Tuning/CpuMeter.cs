@@ -12,7 +12,8 @@ internal static partial class SystemCpu
     private static partial bool GetSystemTimes(out long idle, out long kernel, out long user);
 
     /// <summary>(idle, total) so far, or null if Windows does not say.</summary>
-    public static (long Idle, long Total)? Now() => GetSystemTimes(out long idle, out long kernel, out long user) ? (idle, kernel + user) : null;
+    public static (long Idle, long Total)? Now() =>
+        OperatingSystem.IsWindows() && GetSystemTimes(out long idle, out long kernel, out long user) ? (idle, kernel + user) : null;
 }
 
 /// <summary>One sample of <see cref="CpuMeter"/>: the share of every processor (0 to 1) this process and all of Windows used, each null if not measured.</summary>

@@ -160,7 +160,8 @@ internal sealed class TerrainDecals
         Span<byte> table = stackalloc byte[256];
         double keep = strength / 100.0;
         for (int v = 0; v < 256; v++) table[v] = (byte)Math.Clamp(Math.Round(128 + ((v - 128) * keep)), 0, 255);
-        Span<byte> pixels = bitmap.GetPixelSpan();
+        Span<byte> pixels = System.Runtime.InteropServices.MemoryMarshal.CreateSpan(
+            ref System.Runtime.InteropServices.MemoryMarshal.GetReference(bitmap.GetPixelSpan()), bitmap.ByteCount);
         for (int i = 0; i < pixels.Length; i++) pixels[i] = table[pixels[i]];
 
         using SKData encoded = bitmap.Encode(SKEncodedImageFormat.Png, 100) ?? throw new InvalidDataException("PNG encode failed");

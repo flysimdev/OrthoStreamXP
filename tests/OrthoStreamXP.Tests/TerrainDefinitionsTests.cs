@@ -103,7 +103,7 @@ public sealed class TerrainDefinitionsTests : IDisposable
     {
         var info = new SkiaSharp.SKImageInfo(rgba.Length / 4, 1, SkiaSharp.SKColorType.Rgba8888, SkiaSharp.SKAlphaType.Unpremul);
         using var bitmap = new SkiaSharp.SKBitmap(info);
-        rgba.CopyTo(bitmap.GetPixelSpan());
+        System.Runtime.InteropServices.Marshal.Copy(rgba, 0, bitmap.GetPixels(), rgba.Length);
         using SkiaSharp.SKData png = bitmap.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
         return png.ToArray();
     }

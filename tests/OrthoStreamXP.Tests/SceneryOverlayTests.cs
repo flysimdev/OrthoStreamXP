@@ -108,9 +108,9 @@ public sealed class SceneryOverlayTests : IDisposable
     {
         var roots = new SceneryRoots(_tree.PathOf("source"), _tree.PathOf("cache"), null, new TexturePlan(-1));
         VirtualPath texture = VirtualPath.Of("textures", "87520_143440_BI18.dds");
-        Assert.Equal(_tree.PathOf(@"cache\textures\43760_71720_PX17.dds"), roots.CachePath(texture));
-        Assert.Equal(_tree.PathOf(@"cache\.xpstream\mips\43760_71720_PX17.mip2"), roots.ChainPath(new TextureName(87520, 143440, "BI", 18), 2));
-        Assert.Equal(_tree.PathOf(@"cache\textures\water_transition.png"), roots.CachePath(VirtualPath.Of("textures", "water_transition.png")));
+        Assert.Equal(_tree.PathOf("cache/textures/43760_71720_PX17.dds"), roots.CachePath(texture));
+        Assert.Equal(_tree.PathOf("cache/.xpstream/mips/43760_71720_PX17.mip2"), roots.ChainPath(new TextureName(87520, 143440, "BI", 18), 2));
+        Assert.Equal(_tree.PathOf("cache/textures/water_transition.png"), roots.CachePath(VirtualPath.Of("textures", "water_transition.png")));
 
         Directory.CreateDirectory(_tree.PathOf("source"));
         string cached = _tree.WriteText("cache/textures/10940_17930_PX15.dds", "DDS "); // Overlay() is at level -3
@@ -135,8 +135,53 @@ public sealed class SceneryOverlayTests : IDisposable
     }
 
     [Theory]
+    [InlineData('/')]
+    [InlineData('\\')]
+    public void Nested_virtual_paths_use_native_disk_paths(char separator)
+    {
+        string preferred = _tree.WriteText("source/textures/Masks/Shore.PNG", "preferred");
+        _tree.WriteText("source/_textures/masks/shore.png", "alternate");
+        string alternate = _tree.WriteText("source/_textures/masks/lake.png", "alternate");
+        string cached = _tree.WriteText("cache/Earth nav data/+40-120/tile.dsf", "cached");
+        string stored = _tree.WriteText("store/nested/custom.png", "stored");
+        SceneryOverlay overlay = Overlay("store");
+        var roots = new SceneryRoots(_tree.PathOf("source"), _tree.PathOf("cache"), null, new TexturePlan(-1));
+
+        string VirtualName(string path) => path.Replace('/', separator);
+
+        Assert.Equal(preferred, overlay.Resolve(VirtualName("/textures/Masks/Shore.PNG")));
+        Assert.Equal("preferred", File.ReadAllText(overlay.Resolve(VirtualName("/textures/masks/shore.png"))));
+        Assert.Equal("alternate", File.ReadAllText(overlay.Resolve(VirtualName("/textures/MASKS/LAKE.PNG"))));
+        Assert.Equal(alternate, overlay.Resolve(VirtualName("/textures/masks/lake.png")));
+        Assert.Equal(["lake.png", "Shore.PNG"], overlay.List(VirtualPath.Parse(VirtualName("/textures/masks"))).Select(e => e.Name));
+        Assert.Equal(cached, overlay.Resolve(VirtualName("/Earth nav data/+40-120/tile.dsf")));
+        Assert.Equal(stored, overlay.Resolve(VirtualName("/textures/nested/custom.png")));
+        Assert.Equal(_tree.PathOf("cache/.xpstream/provisional/textures/nested/custom.png"),
+            roots.ProvisionalPath(VirtualPath.Parse(VirtualName("/textures/nested/custom.png"))));
+        Assert.Equal(roots.Cache, roots.CachePath(VirtualPath.Parse(VirtualName("/"))));
+        Assert.Contains(overlay.List(VirtualPath.Parse(VirtualName("/"))), e => e.Name == "Earth nav data");
+    }
+
+    [Fact]
+    public void A_case_alias_is_refused_when_two_entries_in_the_same_source_match()
+    {
+        string exact = _tree.WriteText("source/textures/masks/Shore.png", "first");
+        if (File.Exists(_tree.PathOf("source/textures/masks/shore.png"))) return;
+        SceneryOverlay overlay = Overlay();
+        Assert.Equal(exact, overlay.Resolve("/textures/masks/SHORE.PNG"));
+
+        _tree.WriteText("source/textures/masks/shore.png", "second");
+
+        Assert.Equal(exact, overlay.Resolve("/textures/masks/Shore.png"));
+        Assert.Equal(NtStatus.ObjectNameNotFound,
+            Assert.Throws<NtStatusException>(() => overlay.Resolve("/textures/masks/SHORE.PNG")).Status);
+        Assert.Empty(overlay.List(VirtualPath.Parse("/textures/masks")));
+    }
+
+    [Theory]
     [InlineData(@"\textures\..\secret")]
     [InlineData(@"\textures\a.dds:stream")]
+    [InlineData("/textures/a\0.dds")]
     public void Traversal_and_stream_names_are_refused(string fileName)
     {
         var refused = Assert.Throws<NtStatusException>(() => VirtualPath.Parse(fileName));

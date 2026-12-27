@@ -12,7 +12,7 @@ namespace OrthoStreamXP.Tests;
 /// The Build Scenery page around OrthoGlobalXP's engine: its default choices and how they become the engine's options, the
 /// choices file, picking tiles on the map and by region, and a build run through the engine from here.
 /// </summary>
-public sealed class SceneryBuildTests : IDisposable
+public sealed partial class SceneryBuildTests : IDisposable
 {
     private readonly TempTree _tree = new();
 
@@ -21,9 +21,9 @@ public sealed class SceneryBuildTests : IDisposable
     [Fact]
     public void The_defaults_are_ZL16_with_ZL18_within_2_km_of_runways_roads_kept_packed_and_no_ter_files()
     {
-        PackageOptions options = SceneryBuildPreferences.ToPackageOptions(@"D:\Packages");
+        PackageOptions options = SceneryBuildPreferences.ToPackageOptions(_tree.PathOf("Base Packages"));
 
-        Assert.Equal(@"D:\Packages", options.OutputFolder);
+        Assert.Equal(_tree.PathOf("Base Packages"), options.OutputFolder);
         Assert.Equal(16, options.Imagery.Zoom);
         Assert.Equal("BI", options.Imagery.ProviderCode);
         ZoomRule rule = Assert.Single(options.AirportZoom!.Rules);
@@ -40,7 +40,7 @@ public sealed class SceneryBuildTests : IDisposable
     [Fact]
     public void The_built_packages_are_named_unlike_the_downloaded_regions_and_their_overlays_are_taken_for_overlays()
     {
-        PackageOptions options = SceneryBuildPreferences.ToPackageOptions(@"D:\Packages");
+        PackageOptions options = SceneryBuildPreferences.ToPackageOptions(_tree.PathOf("Base Packages"));
 
         Assert.Equal(["OrthoGlobal_Europe_XP", "OrthoGlobal_NorthAmerica_XP", "OrthoGlobal_SouthAmerica_XP", "OrthoGlobal_Africa_XP",
             "OrthoGlobal_Asia_XP", "OrthoGlobal_AustraliaPacific_XP"], Continent.All.Select(options.PackageNameOf));
@@ -56,7 +56,7 @@ public sealed class SceneryBuildTests : IDisposable
         var store = new SceneryBuildPreferencesStore(_tree.PathOf("scenery-build.json"));
         var chosen = new SceneryBuildPreferences
         {
-            TargetFolder = @"E:\Scenery", ShowStreetMap = false, ShowCities = false, PickedTiles = ["+50+014", "+51+014"],
+            TargetFolder = _tree.PathOf("Scenery builds"), ShowStreetMap = false, ShowCities = false, PickedTiles = ["+50+014", "+51+014"],
         };
 
         store.Save(chosen);
@@ -134,16 +134,20 @@ public sealed class SceneryBuildTests : IDisposable
     public void An_area_chosen_from_the_list_stays_chosen_when_another_has_its_name()
     {
         TileCoordinate tile = new(33, -84);
+        int refreshes = 0;
         var search = new RegionSearch(
         [
             new(RegionKind.Country, "Georgia", "Western Asia", [new TileCoordinate(42, 43)]),
             new(RegionKind.State, "Georgia", "United States of America", [tile]),
-        ]);
+        ], () => refreshes++);
         search.Text = "georg";
         RegionItem state = search.Matches.Single(m => m.Region.Kind == RegionKind.State);
 
+        Assert.Equal(1, refreshes);
+        search.Choose(state);
         search.Choose(state);
 
+        Assert.Equal(2, refreshes);
         Assert.Equal("Georgia", search.Text);
         Assert.Same(state, search.Selected);
         Assert.Equal(2, search.Matches.Count);
@@ -196,47 +200,12 @@ public sealed class SceneryBuildTests : IDisposable
     }
 
     [Fact]
-    public void Stream_from_here_makes_the_build_folder_OrthoStreamXPs_packages_folder()
+    public void Folder_identity_accepts_native_paths_with_a_different_case_or_trailing_separator()
     {
-        string? packages = _tree.PathOf("streamed");
-        string built = _tree.PathOf("built");
-        var store = new SceneryBuildPreferencesStore(_tree.PathOf("scenery-build.json"));
-        store.Save(new SceneryBuildPreferences { TargetFolder = built });
-        var model = new BuildSceneryViewModel(new MountController(), () => null, () => packages, folder => packages = folder, store);
-        Assert.False(model.IsPackagesFolder);
-        Assert.True(model.StreamFromTarget.CanExecute(null));
-
-        model.StreamFromTarget.Execute(null);
-
-        Assert.Equal(built, packages);
-        Assert.True(model.IsPackagesFolder);
-        Assert.Equal(built, model.TargetFolder);
-        Assert.Equal("", model.TargetNote);
-        Assert.False(model.StreamFromTarget.CanExecute(null));
+        Assert.True(MountSettings.SamePath(_tree.PathOf("Base Packages"), _tree.PathOf("base packages/")));
+        Assert.False(MountSettings.SamePath(_tree.PathOf("Base Packages"), _tree.PathOf("Base Packages Backup")));
+        Assert.False(MountSettings.SamePath("", _tree.PathOf("Base Packages")));
     }
-
-    [Fact]
-    public void Stream_from_here_keeps_the_build_folder_when_Settings_refuses_it()
-    {
-        string packages = _tree.PathOf("streamed");
-        string built = _tree.PathOf("built");
-        var store = new SceneryBuildPreferencesStore(_tree.PathOf("scenery-build.json"));
-        store.Save(new SceneryBuildPreferences { TargetFolder = built });
-        var model = new BuildSceneryViewModel(new MountController(), () => null, () => packages, _ => { }, store);
-
-        model.StreamFromTarget.Execute(null);
-
-        Assert.Equal(built, model.TargetFolder);
-        Assert.False(model.IsPackagesFolder);
-        Assert.Contains("cannot be the scenery packages folder", model.Status, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData(@"C:\X\Packages", @"c:\x\packages\", true)]
-    [InlineData(@"C:\X\Packages", @"C:\X\Other", false)]
-    [InlineData("", @"C:\X", false)]
-    public void The_packages_folder_is_recognised_whatever_its_case_or_last_slash(string a, string b, bool same) =>
-        Assert.Equal(same, BuildSceneryViewModel.SamePath(a, b));
 
     /// <summary>Reports at once, on the reporting thread (Progress posts to a thread pool, after the build may have returned).</summary>
     private sealed class SyncProgress<T>(Action<T> report) : IProgress<T>

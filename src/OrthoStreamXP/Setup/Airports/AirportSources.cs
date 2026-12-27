@@ -23,12 +23,26 @@ internal sealed class AirportSources(string xplane)
             bool global = entry.IsAt(GlobalAirportsEntry);
             globalListed |= global;
             if (!entry.Enabled || entry.IsAt(FlattenedAirports.EntryPath)) continue;
-            string folder = global ? GlobalAirportsFolder : Path.IsPathRooted(entry.Path) ? entry.Path : Path.Join(xplane, entry.Path);
-            Add(sources, global ? "Global Airports" : entry.Name, entry.Path, folder);
+            string? folder = global ? GlobalAirportsFolder : PackageFolder(entry.Path);
+            if (folder is not null) Add(sources, global ? "Global Airports" : entry.Name, entry.Path, folder);
         }
         // X-Plane loads its own airports below the custom scenery when the list does not place them.
         if (!globalListed) Add(sources, "Global Airports", GlobalAirportsEntry, GlobalAirportsFolder);
         return sources;
+    }
+
+    private string? PackageFolder(string path)
+    {
+        if (!OperatingSystem.IsWindows() &&
+            (path.StartsWith('\\') || path.StartsWith("//", StringComparison.Ordinal) ||
+             (path.Length >= 2 && char.IsAsciiLetter(path[0]) && path[1] == ':')))
+        {
+            Log.Warning($"Ignoring incompatible absolute scenery path: {path}");
+            return null;
+        }
+
+        if (Path.IsPathRooted(path)) return path;
+        return Path.Join(xplane, path.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar));
     }
 
     private string GlobalAirportsFolder => Path.Join(xplane, "Global Scenery", "Global Airports");

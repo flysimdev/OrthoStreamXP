@@ -8,7 +8,7 @@ namespace OrthoStreamXP.Gui;
 /// downloaded. It takes the install slot like any install; when an install has it, or a download fails, the tiles are
 /// added at the next start.
 /// </summary>
-internal sealed class SupplementUpdater(HttpClient http, SupplementCatalog catalog, InstallSlot slot, Func<string?> folder)
+internal sealed class SupplementUpdater(HttpClient http, SupplementCatalog catalog, InstallSlot slot, Func<string?> folder, Action? refresh = null)
 {
     /// <returns>The names of the regions the tiles were added to.</returns>
     public async Task<IReadOnlyList<string>> RunAsync(IProgress<InstallProgress> progress, CancellationToken cancel)
@@ -44,7 +44,7 @@ internal sealed class SupplementUpdater(HttpClient http, SupplementCatalog catal
         finally
         {
             slot.Release();
-            RelayCommand.Refresh();
+            refresh?.Invoke();
         }
         return added;
     }

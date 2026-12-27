@@ -1,13 +1,21 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
-    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <SelfContained>false</SelfContained>
+    <WindowsHead>$([MSBuild]::IsOSPlatform('Windows'))</WindowsHead>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <AssemblyName>orthostreamxp</AssemblyName>
     <RootNamespace>OrthoStreamXP</RootNamespace>
     <Version>1.1.0</Version>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(WindowsHead)' == 'true'">
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <SelfContained>false</SelfContained>
     <ApplicationIcon>orthostreamxp.ico</ApplicationIcon>
     <!-- The program is the window; app.manifest keeps Explorer from opening a console. -->
     <UseWPF>true</UseWPF>
@@ -16,22 +24,26 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- WPF's Windows 11 (Fluent) theme is marked experimental. -->
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <!-- "dotnet publish" produces one orthostreamxp.exe (the .NET 10 runtime is still required). -->
+    <!-- Publishing for an explicit RID produces one orthostreamxp.exe (the .NET 10 runtime is still required). -->
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <PublishReadyToRun>true</PublishReadyToRun>
-    <DebugType>embedded</DebugType>
     <!-- WinFsp installs its managed API next to the native DLLs; override with -p:WinFspDir=... if needed. -->
     <WinFspDir Condition="'$(WinFspDir)' == ''">$(MSBuildProgramFiles32)\WinFsp</WinFspDir>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Image decoding only (JPEG/PNG tiles); resizing is our own code, BC1 encoding Intel's ISPC (below). -->
-    <PackageReference Include="SkiaSharp" Version="4.153.1" />
+    <ProjectReference Include="../OrthoStreamXP.Core/OrthoStreamXP.Core.csproj" />
+    <InternalsVisibleTo Include="OrthoStreamXP.Tests" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(WindowsHead)' == 'true'">
+    <Compile Include="Program.cs;Gui/**/*.cs;Mounting/MountSession.cs;Mounting/PackageMount.cs;Scenery/FileSystem/SceneryFileSystem.cs;Setup/Installation/Installation.cs;Setup/Installation/AppUpdates.cs;Setup/Installation/UpdateCheck.cs" />
     <PackageReference Include="Velopack" Version="1.2.161" />
-    <!-- Laminar's 7z-packed Global Scenery DSFs, read and written by OrthoGlobalXP.Core (below): its one dependency, same version. -->
-    <PackageReference Include="SharpCompress" Version="0.50.10" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(WindowsHead)' != 'true'">
+    <Compile Include="Gui/Home/ReleaseNotes.cs;Gui/Home/XPlaneWatch.cs;Gui/Settings/ColourPreview.cs;Gui/Settings/SettingNames.cs;Gui/Scenery/SceneryPackSearch.cs;Gui/Packages/InstallSlot.cs;Gui/Packages/SupplementUpdater.cs;Gui/Map/TileMapModel.cs;Gui/ViewModels/LogLine.cs;Gui/Mvvm/ObservableObject.cs;Gui/Building/RegionSearch.cs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -45,26 +57,16 @@
     </Reference>
   </ItemGroup>
 
-  <ItemGroup>
-    <!--
-      Intel's ISPC Texture Compressor (MIT), the BC1 encoder (Textures\Dds\IspcBc1.cs): built by native\ispc_texcomp\build.ps1.
-      It sits next to orthostreamxp.exe, outside the single-file bundle, where the program loads it by path.
-    -->
-    <None Include="..\..\native\ispc_texcomp\ispc_texcomp.dll" Link="ispc_texcomp.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
-  </ItemGroup>
-
-  <ItemGroup>
+  <ItemGroup Condition="'$(WindowsHead)' == 'true'">
     <!-- Only the example is shipped, so publishing never overwrites the user's orthostreamxp.ini. -->
     <None Update="orthostreamxp.example.ini" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
 
-  <ItemGroup>
+  <ItemGroup Condition="'$(WindowsHead)' == 'true'">
     <Resource Include="orthostreamxp.ico" />
     <Resource Include="orthostreamxp.png" />
     <!-- City names for the maps: Natural Earth's populated places (public domain). -->
     <EmbeddedResource Include="Gui\Map\cities.csv" LogicalName="OrthoStreamXP.cities.csv" />
-    <!-- The colours of NASA GIBS's vegetation index pictures (its colour map MODIS_L3_NDVI), for the seasons' satellite record. -->
-    <EmbeddedResource Include="Textures\Vegetation\ndvi-colormap.xml" LogicalName="OrthoStreamXP.ndvi-colormap.xml" />
     <!-- WPF projects leave these out of the implicit usings; the engine uses them everywhere. -->
     <Using Include="System.IO" />
     <Using Include="System.Net.Http" />
@@ -73,19 +75,14 @@
     <Using Remove="System.Drawing" />
   </ItemGroup>
 
-  <ItemGroup>
+  <ItemGroup Condition="'$(WindowsHead)' == 'true'">
     <Reference Include="winfsp-msil">
       <HintPath>$(WinFspDir)\bin\winfsp-msil.dll</HintPath>
       <Private>true</Private>
     </Reference>
   </ItemGroup>
 
-  <ItemGroup>
-    <InternalsVisibleTo Include="OrthoStreamXP.Tests" />
-    <InternalsVisibleTo Include="OrthoStreamXP.Benchmarks" />
-  </ItemGroup>
-
-  <ItemGroup>
+  <ItemGroup Condition="'$(WindowsHead)' == 'true'">
     <!--
       Every decoded tile (196 KB) and build picture (up to 64 MB) is a large object, which .NET does not move by default:
       a flight's hundreds of thousands of them among the long-lived cached ones can leave the heap mostly free gaps
@@ -100,7 +97,7 @@
     symbols (~96 MB) or WinFsp API docs. winfsp-msil.dll stays a separate file because it checks its own
     file version at start-up, which fails inside a single-file bundle (its location is empty there).
   -->
-  <Target Name="ShapePublishFolder" AfterTargets="ComputeResolvedFilesToPublishList">
+  <Target Name="ShapePublishFolder" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(WindowsHead)' == 'true'">
     <ItemGroup>
       <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb' or '%(Extension)' == '.xml'" />
       <ResolvedFileToPublish Condition="'%(Filename)' == 'winfsp-msil'">

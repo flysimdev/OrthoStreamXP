@@ -32,12 +32,12 @@ internal static class SceneryPacks
     /// (such as Custom Scenery\z_autoortho\scenery). The packages are mounted into that Custom Scenery, so ones kept there would
     /// be in it twice. A folder of the person's own that is only named Custom Scenery does not count.
     /// </summary>
-    public static bool IsInCustomScenery(string folder, string xplane)
+    public static bool IsInCustomScenery(string folder, string xplane, StringComparison comparison = StringComparison.OrdinalIgnoreCase)
     {
         string customScenery = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Join(xplane, "Custom Scenery")));
         string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
-        return full.Equals(customScenery, StringComparison.OrdinalIgnoreCase)
-               || full.StartsWith(customScenery + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        return full.Equals(customScenery, comparison)
+               || full.StartsWith(customScenery + Path.DirectorySeparatorChar, comparison);
     }
 
     /// <summary>
@@ -152,11 +152,10 @@ internal static class SceneryPacks
     /// </summary>
     private static string? PackageOf(string line, IReadOnlyList<string> packageNames, out bool isDisabled)
     {
-        string trimmed = line.Trim();
-        isDisabled = trimmed.StartsWith(Disabled, StringComparison.Ordinal);
-        if (!isDisabled && !trimmed.StartsWith(Enabled, StringComparison.Ordinal)) return null;
-        string path = Normalize(trimmed[(isDisabled ? Disabled : Enabled).Length..]);
-        string folderName = path[(path.LastIndexOf('/') + 1)..];
+        SceneryPackEntry? entry = SceneryPackEntry.Parse(line);
+        isDisabled = entry is { Enabled: false };
+        if (entry is null) return null;
+        string folderName = entry.Name;
         return packageNames.FirstOrDefault(name => folderName.Equals(name, StringComparison.OrdinalIgnoreCase));
     }
 
@@ -164,6 +163,4 @@ internal static class SceneryPacks
     internal static bool IsOverlays(string packageName) => packageName.Contains("Overlays", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsDownloadedMesh(string packageName) => packageName.StartsWith(DownloadedPrefix, StringComparison.OrdinalIgnoreCase);
-
-    private static string Normalize(string path) => path.Trim().Replace('\\', '/').TrimEnd('/');
 }

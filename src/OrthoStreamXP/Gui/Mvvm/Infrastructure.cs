@@ -1,25 +1,8 @@
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Runtime.CompilerServices;
 using System.Windows.Input;
 
 namespace OrthoStreamXP.Gui;
-
-/// <summary>Base for view models: raises PropertyChanged for the bindings.</summary>
-internal abstract class ObservableObject : INotifyPropertyChanged
-{
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    protected bool Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
-    {
-        if (EqualityComparer<T>.Default.Equals(field, value)) return false;
-        field = value;
-        Raise(name);
-        return true;
-    }
-
-    protected void Raise([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-}
 
 /// <summary>A button's action; it is re-checked whenever WPF re-checks commands (or <see cref="Refresh"/> asks it to).</summary>
 internal sealed class RelayCommand(Action execute, Func<bool>? canExecute = null) : ICommand

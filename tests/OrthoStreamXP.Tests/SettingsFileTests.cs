@@ -1,3 +1,5 @@
+using OrthoStreamXP.Setup;
+
 namespace OrthoStreamXP.Tests;
 
 public sealed class SettingsFileTests : IDisposable
@@ -30,6 +32,28 @@ public sealed class SettingsFileTests : IDisposable
         Assert.False(parsed.Flag("background-textures"));
         Assert.Equal(120, parsed.Double("prefetch-lookahead-seconds", 0));
         Assert.False(parsed.Has("lazy-texture-store"));
+    }
+
+    [Theory]
+    [InlineData(-2)]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void Native_paths_with_spaces_and_Unicode_round_trip_for_each_preset(int level)
+    {
+        string path = _tree.PathOf("local.ini");
+        string xplane = _tree.PathOf("X-Plane près de Genève");
+        string packages = _tree.PathOf("Scenery Zürich");
+        string cache = _tree.PathOf("Cache München");
+        SettingsDocument document = SettingsDocument.CreateNew(path, xplane, packages, cache, QualityPreset.ForLevel(level)!);
+        document.Save();
+
+        SettingValues parsed = SettingsOptions.Schema.ReadFile(path);
+
+        Assert.Equal(xplane, parsed.Required("xplane"));
+        Assert.Equal(packages, parsed.Required("base-packages"));
+        Assert.Equal(cache, parsed.Required("cache"));
+        Assert.Equal(level, parsed.Int("level-change", 99));
     }
 
     [Fact]

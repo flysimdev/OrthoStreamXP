@@ -130,7 +130,7 @@ public sealed class TextureResolutionTests : IDisposable
     [Fact]
     public void A_new_settings_file_lists_every_presets_resolution_and_the_setup_sets_them_in_place()
     {
-        SettingsDocument settings = SettingsDocument.CreateNew(_tree.PathOf("orthostreamxp.ini"), @"C:\X-Plane 12", @"C:\Packages", @"D:\cache", QualityPreset.Ultra);
+        SettingsDocument settings = SettingsDocument.CreateNew(_tree.PathOf("orthostreamxp.ini"), _tree.PathOf("X-Plane 12"), _tree.PathOf("Base Packages"), _tree.PathOf("Cache"), QualityPreset.Ultra);
         Assert.All(QualityPreset.Choices, p => Assert.Same(TextureResolution.Full, p.ResolutionIn(settings)));
         int lines = settings.Lines.Count;
 

@@ -142,7 +142,7 @@ public sealed class SceneryPacksTests : IDisposable
         Package("BP/XPME_Europe");
         Package("BP/XPME_Africa");
         Directory.CreateDirectory(_tree.PathOf("BP/downloads"));
-        SettingValues args = TestSettings.Of($"base-packages = {_tree.PathOf("BP")}\\", $"xplane = {_tree.PathOf("X-Plane 12")}", "cache = unused");
+        SettingValues args = TestSettings.Of($"base-packages = {_tree.PathOf("BP")}{Path.DirectorySeparatorChar}", $"xplane = {_tree.PathOf("X-Plane 12")}", "cache = unused");
 
         var plan = MountSettings.PlanPackages(args, _tree.PathOf("cache"), out string? customScenery, out var notPackages);
 
@@ -255,14 +255,26 @@ public sealed class SceneryPacksTests : IDisposable
     }
 
     [Theory]
-    [InlineData(@"C:\X-Plane 12\Custom Scenery", true)]
-    [InlineData(@"C:\X-Plane 12\Custom Scenery\", true)]
-    [InlineData(@"C:\X-Plane 12\custom scenery\z_autoOrtho\scenery", true)]
-    [InlineData(@"D:\OrthoStreamXP\Base Packages", false)]
-    [InlineData(@"D:\OrthoStreamXP\Custom Scenery\XPME", false)]
-    [InlineData(@"C:\X-Plane 12\Custom Scenery Backup\XPME", false)]
-    [InlineData(@"C:\X-Plane 12", false)]
-    [InlineData(@"D:\X-Plane 12\Custom Scenery\z_autoOrtho\scenery", false)]
+    [InlineData("X-Plane 12/Custom Scenery", true)]
+    [InlineData("X-Plane 12/Custom Scenery/", true)]
+    [InlineData("X-Plane 12/Custom Scenery/z_autoOrtho/scenery", true)]
+    [InlineData("OrthoStreamXP/Base Packages", false)]
+    [InlineData("Another X-Plane/Custom Scenery/XPME", false)]
+    [InlineData("X-Plane 12/Custom Scenery Backup/XPME", false)]
+    [InlineData("X-Plane 12", false)]
     public void Only_the_chosen_X_Planes_Custom_Scenery_counts(string folder, bool inCustomScenery) =>
-        Assert.Equal(inCustomScenery, SceneryPacks.IsInCustomScenery(folder, @"C:\X-Plane 12\"));
+        Assert.Equal(inCustomScenery, SceneryPacks.IsInCustomScenery(_tree.PathOf(folder), _tree.PathOf("X-Plane 12/")));
+
+    [Theory]
+    [InlineData(StringComparison.OrdinalIgnoreCase, true)]
+    [InlineData(StringComparison.Ordinal, false)]
+    public void Custom_Scenery_containment_uses_the_selected_case_policy(StringComparison comparison, bool inside) =>
+        Assert.Equal(inside, SceneryPacks.IsInCustomScenery(
+            _tree.PathOf("X-Plane 12/custom scenery/z_autoOrtho"), _tree.PathOf("X-Plane 12"), comparison));
+
+    [Fact(Skip = "Drive letters are Windows paths", SkipUnless = nameof(IsWindows))]
+    public void Custom_Scenery_on_another_drive_is_outside_the_chosen_X_Plane() =>
+        Assert.False(SceneryPacks.IsInCustomScenery(@"D:\X-Plane 12\Custom Scenery\z_autoOrtho\scenery", @"C:\X-Plane 12\"));
+
+    public static bool IsWindows => OperatingSystem.IsWindows();
 }

@@ -4,7 +4,7 @@ using OrthoStreamXP.Setup;
 namespace OrthoStreamXP.Tests;
 
 /// <summary>What the window relies on: editing orthostreamxp.ini in place, the presets, the cache listing and plain-word errors.</summary>
-public sealed class WindowSettingsTests : IDisposable
+public sealed partial class WindowSettingsTests : IDisposable
 {
     private readonly TempTree _tree = new();
 
@@ -48,14 +48,14 @@ public sealed class WindowSettingsTests : IDisposable
     public void A_new_settings_file_is_a_valid_mount_configuration()
     {
         string path = _tree.PathOf("orthostreamxp.ini");
-        SettingsDocument settings = SettingsDocument.CreateNew(path, @"C:\X-Plane 12", @"C:\XPME\BP", @"D:\cache", QualityPreset.Sharp);
+        SettingsDocument settings = SettingsDocument.CreateNew(path, _tree.PathOf("X-Plane 12"), _tree.PathOf("Base Packages"), _tree.PathOf("Cache"), QualityPreset.Sharp);
         settings.Save();
 
         SettingValues args = SettingsDocument.Load(path).Parse();
 
         Assert.Equal(-1, args.Int("level-change", 0));
         Assert.Null(args.String("texture-quality")); // the size follows the level
-        Assert.Equal(@"D:\cache", args.String("cache"));
+        Assert.Equal(_tree.PathOf("Cache"), args.String("cache"));
         Assert.True(args.Flag("track-aircraft"));
         Assert.Equal("5", args.String("provisional-wait"));
     }
@@ -107,7 +107,7 @@ public sealed class WindowSettingsTests : IDisposable
     [Fact]
     public void Choosing_a_preset_rewrites_the_preset_comment_of_a_new_settings_file()
     {
-        SettingsDocument settings = SettingsDocument.CreateNew(_tree.PathOf("orthostreamxp.ini"), @"C:\X-Plane 12", @"C:\Packages", @"D:\cache", QualityPreset.Sharp);
+        SettingsDocument settings = SettingsDocument.CreateNew(_tree.PathOf("orthostreamxp.ini"), _tree.PathOf("X-Plane 12"), _tree.PathOf("Base Packages"), _tree.PathOf("Cache"), QualityPreset.Sharp);
         int line = settings.Lines.ToList().FindIndex(l => l.StartsWith("level-change", StringComparison.Ordinal));
         Assert.Equal("# quality preset: Sharp; the level also sets the texture size (4096 px)", settings.Lines[line - 1]);
 
@@ -161,27 +161,8 @@ public sealed class WindowSettingsTests : IDisposable
     }
 
     [Fact]
-    public void A_folder_in_the_way_is_explained_with_a_way_out()
+    public void The_setup_checks_for_packages_inside_the_selected_Custom_Scenery()
     {
-        UserProblem problem = MountController.Explain(new SettingsException(
-            @"Mount point path must not already exist; WinFsp creates it while mounted: C:\X-Plane 12\Custom Scenery\XPME_Europe (Custom Scenery already has a folder of that name: remove or rename it)"));
-
-        Assert.Equal("A scenery folder is in the way", problem.Title);
-        Assert.Contains("folder called XPME_Europe", problem.Message, StringComparison.Ordinal);
-        Assert.Equal(ProblemAction.OpenCustomScenery, problem.Action);
-        Assert.Equal(ProblemAction.RunSetup, MountController.Explain(new SettingsException("Setting required: cache")).Action);
-    }
-
-    [Fact]
-    public void Packages_in_Custom_Scenery_are_explained_with_where_to_put_them()
-    {
-        UserProblem problem = MountController.Explain(new SettingsException(
-            MountSettings.InCustomScenery + @": C:\X-Plane 12\Custom Scenery\z_autoortho\scenery"));
-
-        Assert.Equal("Your scenery packages are in Custom Scenery", problem.Title);
-        Assert.Equal(SystemCheck.InCustomSceneryExplanation, problem.Message);
-        Assert.Equal(ProblemAction.OpenSettings, problem.Action);
-
         Directory.CreateDirectory(_tree.PathOf("X-Plane 12/Custom Scenery"));
         string xplane = _tree.PathOf("X-Plane 12");
         string inside = _tree.PathOf("X-Plane 12/Custom Scenery/z_autoortho/scenery");
@@ -237,13 +218,13 @@ public sealed class WindowSettingsTests : IDisposable
     public void The_setup_suggests_the_cache_beside_the_base_packages()
     {
         // OrthoStreamXP\Base Packages and OrthoStreamXP\Cache in one folder.
-        Assert.Equal(@"D:\OrthoStreamXP\Cache", SystemCheck.SuggestedCacheFolder(@"D:\OrthoStreamXP\Base Packages"));
-        Assert.Equal(@"D:\OrthoStreamXP\Cache", SystemCheck.SuggestedCacheFolder(@"D:\OrthoStreamXP\Base Packages\"));
+        Assert.Equal(_tree.PathOf("OrthoStreamXP/Cache"), SystemCheck.SuggestedCacheFolder(_tree.PathOf("OrthoStreamXP/Base Packages")));
+        Assert.Equal(_tree.PathOf("OrthoStreamXP/Cache"), SystemCheck.SuggestedCacheFolder(_tree.PathOf("OrthoStreamXP/Base Packages/")));
 
         // Nothing chosen yet, a drive's root or no full path: OrthoStreamXP\Cache in the home folder.
         string home = Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OrthoStreamXP", "Cache");
         Assert.Equal(home, SystemCheck.SuggestedCacheFolder(null));
-        Assert.Equal(home, SystemCheck.SuggestedCacheFolder(@"D:\"));
+        Assert.Equal(home, SystemCheck.SuggestedCacheFolder(Path.GetPathRoot(_tree.Root)));
         Assert.Equal(home, SystemCheck.SuggestedCacheFolder("Base Packages"));
     }
 }

@@ -235,7 +235,7 @@ internal sealed class MainViewModel : ObservableObject
         IReadOnlyList<string> added = [];
         try
         {
-            var updater = new SupplementUpdater(MeshHttp, PackagesViewModel.Supplements(MeshHttp), MeshInstalls, PackagesFolder);
+            var updater = new SupplementUpdater(MeshHttp, PackagesViewModel.Supplements(MeshHttp), MeshInstalls, PackagesFolder, RelayCommand.Refresh);
             added = await updater.RunAsync(progress, CancellationToken.None).ConfigureAwait(true);
         }
         catch (Exception ex)

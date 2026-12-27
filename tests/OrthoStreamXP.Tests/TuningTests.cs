@@ -211,7 +211,7 @@ public sealed class TuningTests : IDisposable
 
     private SettingsDocument Settings(QualityPreset preset)
     {
-        SettingsDocument settings = SettingsDocument.CreateNew(_tree.PathOf("orthostreamxp.ini"), @"C:\X-Plane 12", @"C:\Packages", @"D:\cache", preset);
+        SettingsDocument settings = SettingsDocument.CreateNew(_tree.PathOf("orthostreamxp.ini"), _tree.PathOf("X-Plane 12"), _tree.PathOf("Base Packages"), _tree.PathOf("Cache"), preset);
         settings.Set("download-workers", 160);
         return settings;
     }

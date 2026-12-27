@@ -17,7 +17,7 @@ dotnet tool restore
 if (Test-Path artifacts\publish) { Remove-Item artifacts\publish -Recurse -Force }
 # A local build starts clean: Velopack refuses a version it already packed there.
 if (Test-Path artifacts\releases) { Remove-Item artifacts\releases -Recurse -Force }
-dotnet publish $project -c Release -o artifacts\publish -p:Version=$Version
+dotnet publish $project -c Release -r win-x64 --self-contained false -o artifacts\publish -p:Version=$Version
 if ($LASTEXITCODE -ne 0) { throw 'publish failed' }
 
 # The licence page: the notice (beta, the imagery's terms), then the full GPL-3.0.

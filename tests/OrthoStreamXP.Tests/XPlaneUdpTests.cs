@@ -84,6 +84,14 @@ public sealed class XPlaneUdpTests
         try { await fake; } catch (OperationCanceledException) { }
     }
 
+    [Fact]
+    public void Stopping_a_position_listener_before_Start_does_not_throw()
+    {
+        var options = new PositionOptions(0, new IPEndPoint(IPAddress.Loopback, 49000), 10, 4, 30);
+        using var listener = new AircraftPositionListener([], options);
+        listener.Stop();
+    }
+
     private static byte[] Answer(params (int Index, float Value)[] values)
     {
         byte[] packet = new byte[5 + 8 * values.Length];

@@ -44,6 +44,21 @@ public sealed class AirportFlatteningTests : IDisposable
     private static FlattenableAirport Find(IReadOnlyList<FlattenableAirport> airports, string ident) => airports.Single(a => a.Ident == ident);
 
     [Fact]
+    public void Airport_sources_resolve_relative_backslashes_and_native_absolute_paths()
+    {
+        string relative = _tree.WriteText("X-Plane 12/Custom Scenery/Regional/Earth nav data/apt.dat", AptDat());
+        string absolute = _tree.WriteText("External scenery/Coast/Earth nav data/apt.dat", AptDat());
+        string absoluteEntry = _tree.PathOf("External scenery/Coast") + Path.DirectorySeparatorChar;
+        WriteSceneryPacks(@"SCENERY_PACK Custom Scenery\Regional\", $"SCENERY_PACK {absoluteEntry}",
+            @"SCENERY_PACK C:\Foreign scenery\Ignored\");
+
+        var sources = new AirportSources(XPlane).Find();
+
+        Assert.Equal([relative, absolute], sources.Select(source => source.AptDat));
+        Assert.Equal(new[] { @"Custom Scenery\Regional\", absoluteEntry }, sources.Select(source => source.EntryPath));
+    }
+
+    [Fact]
     public void An_apt_dat_lists_its_airports_with_their_place_and_flatten_flag()
     {
         string file = _tree.WriteText("apt.dat", AptDat(Ebbr, Lfmn, Lsez).ReplaceLineEndings("\r\n"));

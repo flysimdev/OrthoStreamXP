@@ -8,8 +8,7 @@ namespace OrthoStreamXP;
 internal sealed record PackagePlan(string Name, string Source, string Cache, string Mountpoint);
 
 /// <summary>
-/// Everything a mount needs, read from the mount options and checked: the window
-/// both start a <see cref="MountSession"/> from it.
+/// The validated mount options and package plans used to start a mount session.
 /// </summary>
 internal sealed record MountSettings
 {
@@ -350,6 +349,17 @@ internal sealed record MountSettings
 
     private static string? FullPath(string? path) => path is null ? null : Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
 
-    private static bool SamePath(string a, string b) =>
-        string.Equals(Path.TrimEndingDirectorySeparator(a), Path.TrimEndingDirectorySeparator(b), StringComparison.OrdinalIgnoreCase);
+    internal static bool SamePath(string a, string b)
+    {
+        if (string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(b)) return false;
+        try
+        {
+            return string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)),
+                StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+    }
 }

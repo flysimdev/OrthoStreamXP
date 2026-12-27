@@ -36,7 +36,7 @@ internal sealed class VirtualPath
     {
         string[] parts = fileName.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries);
         foreach (string part in parts)
-            if (part is "." or ".." || part.Contains(':')) throw new NtStatusException(NtStatus.AccessDenied);
+            if (part is "." or ".." || part.Contains(':') || part.Contains('\0')) throw new NtStatusException(NtStatus.AccessDenied);
         return new VirtualPath(parts);
     }
 
@@ -72,6 +72,8 @@ internal sealed class SceneryRoots
         Textures = textures;
     }
 
+    private readonly ScenerySourceIndex _sourceIndex = new();
+
     public string Source { get; }
     public string Cache { get; }
     public string? TextureStore { get; }
@@ -85,11 +87,12 @@ internal sealed class SceneryRoots
     public static readonly string[] SourceTextureFolders = ["textures", "_textures"];
 
     /// <summary>The existing file or directory at <paramref name="parts"/> under <paramref name="root"/>, or null.</summary>
-    public static string? Find(string root, IEnumerable<string> parts)
-    {
-        string candidate = Path.Join(root, string.Join('\\', parts));
-        return File.Exists(candidate) || Directory.Exists(candidate) ? candidate : null;
-    }
+    private string? Find(string root, IEnumerable<string> parts) =>
+        Existing(Path.Join(root, string.Join(Path.DirectorySeparatorChar.ToString(), parts)));
+
+    private string? Existing(string candidate) =>
+        File.Exists(candidate) || Directory.Exists(candidate) ? candidate
+        : OperatingSystem.IsWindows() ? null : _sourceIndex.Find(candidate);
 
     private static bool IsTexturesTree(VirtualPath path) =>
         path.Parts.Length >= 1 && path.Parts[0].Equals("textures", StringComparison.OrdinalIgnoreCase);
@@ -97,16 +100,18 @@ internal sealed class SceneryRoots
     /// <summary>The source package's real folders behind a virtual directory (several for the textures tree).</summary>
     public IEnumerable<string> SourceFolders(VirtualPath path) =>
         IsTexturesTree(path)
-            ? SourceTextureFolders.Select(folder => Path.Join(Source, folder, string.Join('\\', path.Parts[1..])))
-            : [Path.Join(Source, string.Join('\\', path.Parts))];
+            ? SourceTextureFolders.Select(folder => Path.Join(Source, folder, string.Join(Path.DirectorySeparatorChar, path.Parts[1..])))
+            : [Path.Join(Source, string.Join(Path.DirectorySeparatorChar, path.Parts))];
 
     /// <summary>
     /// The existing source file or directory behind a virtual path, looking in textures\ then _textures\.
     /// The package's own photo textures are never found (see <see cref="IsPackagePhoto"/>).
     /// </summary>
     public string? FindInSource(VirtualPath path) =>
-        IsPackagePhoto(path) ? null
-        : SourceFolders(path).FirstOrDefault(candidate => File.Exists(candidate) || Directory.Exists(candidate));
+        IsPackagePhoto(path) ? null : ExistingSourceFolders(path).FirstOrDefault();
+
+    public IEnumerable<string> ExistingSourceFolders(VirtualPath path) =>
+        SourceFolders(path).Select(Existing).OfType<string>();
 
     /// <summary>
     /// Whether a path names a photo texture (textures\21904_35824_BI16.dds). The package's own copies of these
@@ -122,7 +127,7 @@ internal sealed class SceneryRoots
     public string CachePath(VirtualPath path) =>
         PhotoTexture(path) is { } name
             ? Path.Join(Cache, "textures", Textures.CacheStem(name) + ".dds")
-            : Path.Join(Cache, string.Join('\\', path.Parts));
+            : Path.Join(Cache, string.Join(Path.DirectorySeparatorChar, path.Parts));
 
     /// <summary>The level chain file of a photo texture: .xpstream\mips\43760_71720_PX17.mip2.</summary>
     public string ChainPath(TextureName name, int level) =>
@@ -131,14 +136,10 @@ internal sealed class SceneryRoots
     private static TextureName? PhotoTexture(VirtualPath path) =>
         path.Parts.Length == 2 && path.IsDds && TextureName.TryParseFile(path.Name, out TextureName name) ? name : null;
 
-    public string ProvisionalPath(VirtualPath path) => Path.Join(Cache, ".xpstream", "provisional", string.Join('\\', path.Parts));
+    public string ProvisionalPath(VirtualPath path) => Path.Join(Cache, ".xpstream", "provisional", string.Join(Path.DirectorySeparatorChar, path.Parts));
 
     /// <summary>The existing cached file or directory behind a virtual path, or null.</summary>
-    public string? FindCached(VirtualPath path)
-    {
-        string candidate = CachePath(path);
-        return File.Exists(candidate) || Directory.Exists(candidate) ? candidate : null;
-    }
+    public string? FindCached(VirtualPath path) => Existing(CachePath(path));
 
     /// <summary>A usable cached file: non-DDS files always, a photo texture only at the size it is built at now.</summary>
     public string? CachedFile(VirtualPath path)
@@ -158,7 +159,8 @@ internal sealed class SceneryRoots
         foreach (var (folder, pattern) in new[] { (Path.Join(Cache, "textures"), "*.dds"), (Path.Join(Cache, ".xpstream", "mips"), "*.mip*") })
         {
             if (!Directory.Exists(folder)) continue;
-            foreach (string file in Directory.EnumerateFiles(folder, pattern))
+            foreach (string file in Directory.EnumerateFiles(folder, pattern, new EnumerationOptions
+                     { MatchCasing = MatchCasing.CaseInsensitive, AttributesToSkip = 0, IgnoreInaccessible = false }))
             {
                 string fileName = Path.GetFileName(file);
                 int dot = fileName.IndexOf('.', StringComparison.Ordinal);

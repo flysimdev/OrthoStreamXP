@@ -22,6 +22,7 @@ internal static class DesktopShell
     /// </summary>
     public static bool TryStart(string program, string arguments, string workingDirectory)
     {
+        if (!OperatingSystem.IsWindows()) return false;
         var pending = new List<object>();
         try
         {

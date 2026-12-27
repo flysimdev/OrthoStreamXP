@@ -22,6 +22,7 @@ internal static partial class XPlaneWindow
     /// <returns>True when X-Plane's window settled in front.</returns>
     public static async Task<bool> HandOverAsync(TimeSpan settle, TimeSpan timeout, CancellationToken cancellationToken = default)
     {
+        if (!OperatingSystem.IsWindows()) return false;
         var waited = Stopwatch.StartNew();
         nint shown = 0;
         TimeSpan? inFrontSince = null;

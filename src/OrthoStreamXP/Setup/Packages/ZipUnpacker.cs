@@ -17,46 +17,96 @@ internal static class ZipUnpacker
     public static IReadOnlyList<string> Unpack(Stream zip, string destination, CancellationToken cancel)
     {
         using var archive = new ZipArchive(zip, ZipArchiveMode.Read, leaveOpen: true);
-        string prefix = PackagePrefix(archive.Entries.Select(e => e.FullName.Replace('\\', '/')))
+        string[] names = EntryNames(archive, cancel);
+        string prefix = PackagePrefix(names)
                         ?? throw new InvalidDataException("The zip holds no scenery package (no Earth nav data folder)");
-        string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destination)) + Path.DirectorySeparatorChar;
-        var written = new List<string>();
-        foreach (ZipArchiveEntry entry in archive.Entries)
-        {
-            cancel.ThrowIfCancellationRequested();
-            string name = entry.FullName.Replace('\\', '/');
-            if (!name.StartsWith(prefix, StringComparison.Ordinal) || name.EndsWith('/')) continue;
-            string relative = name[prefix.Length..];
-            string path = PathInside(root, relative, entry.FullName);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            string part = path + ".part";
-            entry.ExtractToFile(part, overwrite: true);
-            File.Move(part, path, overwrite: true);
-            written.Add(relative.Replace('/', Path.DirectorySeparatorChar));
-        }
-        return written;
-    }
-
-    /// <summary>
-    /// Where a zip entry lands under <paramref name="root"/> (a full path ending in a separator): refused when it would land
-    /// outside, or names a drive, an NTFS stream or characters no path may hold.
-    /// </summary>
-    /// <exception cref="InvalidDataException">The entry is not a usable file name, or points outside the folder.</exception>
-    internal static string PathInside(string root, string relative, string entryName)
-    {
-        if (relative.Contains(':', StringComparison.Ordinal) || relative.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
-            throw new InvalidDataException($"The zip entry {entryName} is not a usable file name");
-        string path;
+        string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destination));
+        RejectLink(root);
+        string staging = CreateStagingDirectory(Path.GetDirectoryName(root) ?? root);
         try
         {
-            path = Path.GetFullPath(Path.Join(root, relative));
+            string temporary = Path.Join(staging, "entry");
+            var written = new List<string>();
+            for (int i = 0; i < names.Length; i++)
+            {
+                cancel.ThrowIfCancellationRequested();
+                string name = names[i];
+                if (!name.StartsWith(prefix, StringComparison.Ordinal) || name.EndsWith('/')) continue;
+                string relative = name[prefix.Length..];
+                string path = PathInside(root, relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                archive.Entries[i].ExtractToFile(temporary);
+                File.Move(temporary, path, overwrite: true);
+                written.Add(relative);
+            }
+            return written;
         }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        finally
         {
-            throw new InvalidDataException($"The zip entry {entryName} is not a usable file name", ex);
+            Directory.Delete(staging, recursive: true);
         }
-        if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException($"The zip entry {entryName} points outside the package");
+    }
+
+    /// <summary>Checks every entry before an archive's directory prefix is selected or removed.</summary>
+    internal static string[] EntryNames(ZipArchive archive, CancellationToken cancel)
+    {
+        var names = new string[archive.Entries.Count];
+        for (int i = 0; i < names.Length; i++)
+        {
+            cancel.ThrowIfCancellationRequested();
+            ZipArchiveEntry entry = archive.Entries[i];
+            const int UnixFileType = 0xF000, UnixSymlink = 0xA000;
+            if (((entry.ExternalAttributes >> 16) & UnixFileType) == UnixSymlink ||
+                (entry.ExternalAttributes & (int)FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException($"The zip entry {entry.FullName} is a symbolic link");
+
+            string name = entry.FullName.Replace('\\', '/');
+            bool directory = name.EndsWith('/');
+            string path = PortableName.NormalizeRelative(directory ? name[..^1] : name);
+            names[i] = directory ? path + "/" : path;
+        }
+        return names;
+    }
+
+    /// <summary>Validates relative package paths and refuses links from the extraction root through the destination.</summary>
+    internal static string PathInside(string root, string relative)
+    {
+        root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        string portable = PortableName.NormalizeRelative(relative);
+        string native = portable.Replace('/', Path.DirectorySeparatorChar);
+        string path = Path.GetFullPath(Path.Join(root, native));
+        string prefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
+        if (!path.StartsWith(prefix, StringComparison.Ordinal))
+            throw new InvalidDataException($"The package path {relative} points outside the package");
+
+        RejectLink(root);
+        string componentPath = root;
+        foreach (string component in portable.Split('/'))
+        {
+            componentPath = Path.Join(componentPath, component);
+            RejectLink(componentPath);
+        }
+        return path;
+    }
+
+    internal static void RejectLink(string path)
+    {
+        try
+        {
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException($"The package path {path} is a symbolic link");
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            // A new file or directory has no attributes yet.
+        }
+    }
+
+    internal static string CreateStagingDirectory(string parent)
+    {
+        string path = Path.Join(parent, $".orthostreamxp-stage-{Guid.NewGuid():N}");
+        if (OperatingSystem.IsWindows()) Directory.CreateDirectory(path);
+        else Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         return path;
     }
 

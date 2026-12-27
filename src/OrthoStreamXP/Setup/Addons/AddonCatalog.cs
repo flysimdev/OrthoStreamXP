@@ -108,14 +108,14 @@ internal sealed partial class AddonCatalog(HttpClient http, string cacheFile)
         string? picture = e.TryGetProperty("picture", out JsonElement p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
         string? acf = e.TryGetProperty("acf", out JsonElement f) && f.ValueKind == JsonValueKind.String ? f.GetString() : null;
         bool usable = kind is not null && IdPattern().IsMatch(id) && name.Length > 0 && RepositoryPattern().IsMatch(repository)
-                      && IsPlainName(folder) && (kind == AddonKind.Plugin ? aircraft is null && acf is null : aircraft is not null && IsRelativePath(aircraft))
-                      && (acf is null || (IsPlainName(acf) && acf.EndsWith(".acf", StringComparison.OrdinalIgnoreCase)));
+                      && PortableName.IsValid(folder) && (kind == AddonKind.Plugin ? aircraft is null && acf is null : aircraft is not null && PortableName.IsRelativePath(aircraft))
+                      && (acf is null || (PortableName.IsValid(acf) && acf.EndsWith(".acf", StringComparison.OrdinalIgnoreCase)));
         if (!usable) return null;
         Uri? pictureUri = null;
         if (!string.IsNullOrEmpty(picture))
         {
             pictureUri = Uri.TryCreate(picture, UriKind.Absolute, out Uri? absolute) ? absolute
-                : IsRelativePath(picture) ? new Uri(FilesBase, picture) : null;
+                : PortableName.IsRelativePath(picture) ? new Uri(FilesBase, picture) : null;
             if (pictureUri?.Scheme != Uri.UriSchemeHttps) return null;
         }
         return new Addon(id, kind!.Value, name, Text(e, "summary"), repository, folder, aircraft?.Replace('\\', '/'), pictureUri, acf);
@@ -123,13 +123,6 @@ internal sealed partial class AddonCatalog(HttpClient http, string cacheFile)
 
     private static string Text(JsonElement e, string property) =>
         e.ValueKind == JsonValueKind.Object && e.TryGetProperty(property, out JsonElement v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
-
-    /// <summary>One folder or file name: no separator, no drive, nothing Windows refuses, not '.' or '..'.</summary>
-    internal static bool IsPlainName(string name) =>
-        name.Length > 0 && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && name.Trim('.', ' ').Length > 0 && name == name.Trim();
-
-    /// <summary>Folders below another one: plain names joined by '/' (or '\').</summary>
-    internal static bool IsRelativePath(string path) => path.Split('/', '\\').All(IsPlainName);
 
     private IReadOnlyList<Addon>? ReadCache()
     {

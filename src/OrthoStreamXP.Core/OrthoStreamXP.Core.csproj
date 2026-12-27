@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>OrthoStreamXP</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+    <AppSource>../OrthoStreamXP</AppSource>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(AppSource)/Configuration/**/*.cs;$(AppSource)/Infrastructure/**/*.cs;$(AppSource)/Scenery/**/*.cs;$(AppSource)/Setup/**/*.cs;$(AppSource)/Textures/**/*.cs;$(AppSource)/Tuning/**/*.cs;$(AppSource)/Mounting/MountStatus.cs"
+             Exclude="$(AppSource)/Scenery/FileSystem/SceneryFileSystem.cs;$(AppSource)/Setup/Installation/Installation.cs;$(AppSource)/Setup/Installation/AppUpdates.cs;$(AppSource)/Setup/Installation/UpdateCheck.cs" />
+    <InternalsVisibleTo Include="orthostreamxp" />
+    <InternalsVisibleTo Include="OrthoStreamXP.Tests" />
+    <InternalsVisibleTo Include="OrthoStreamXP.Benchmarks" />
+    <PackageReference Include="SkiaSharp" Version="2.88.9" />
+    <PackageReference Include="SharpCompress" Version="0.50.10" />
+    <Reference Include="OrthoGlobalXP.Core">
+      <HintPath>../../lib/OrthoGlobalXP.Core/OrthoGlobalXP.Core.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <EmbeddedResource Include="$(AppSource)/Textures/Vegetation/ndvi-colormap.xml"
+                      LogicalName="OrthoStreamXP.ndvi-colormap.xml" />
+    <None Include="../../native/ispc_texcomp/ispc_texcomp.dll" Link="ispc_texcomp.dll"
+          Condition="$([MSBuild]::IsOSPlatform('Windows'))"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
+          ExcludeFromSingleFile="true" />
+  </ItemGroup>
+</Project>

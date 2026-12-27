@@ -1,3 +1,4 @@
+using OrthoStreamXP.Setup;
 using OrthoStreamXP.Textures;
 
 namespace OrthoStreamXP.Tests;
@@ -29,5 +30,17 @@ public sealed class ExampleSettingsTests
         int lod = settings.Int("provisional-lod", 0);
         int zl16Level = new TexturePlan(level, TextureSizing.MaxSize).LevelFor(16);
         if (lod > 0) Assert.InRange(Math.Max(-4, zl16Level - lod), -2, -1);
+
+        using var tree = new TempTree();
+        string copy = tree.PathOf(name);
+        File.Copy(ExampleFile(name), copy);
+        string cache = tree.PathOf("Cache für Zürich");
+        SettingsDocument example = SettingsDocument.Load(copy);
+        example.Set("cache", cache);
+        example.Save();
+
+        SettingValues native = SettingsOptions.Schema.ReadFile(copy);
+        Assert.Equal(cache, native.Required("cache"));
+        Assert.Equal(level, native.Int("level-change", 99));
     }
 }
