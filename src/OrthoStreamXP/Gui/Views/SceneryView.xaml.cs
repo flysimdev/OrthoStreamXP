@@ -24,6 +24,7 @@ internal sealed partial class SceneryView
     private DragGhost? _ghost;
     private double _ghostLeft;
     private ReorderPreview? _preview;
+    private SceneryPackRow[]? _dragOrder;
 
     public SceneryView() => InitializeComponent();
 
@@ -63,7 +64,7 @@ internal sealed partial class SceneryView
 
     private void OnRowMouseMove(object sender, MouseEventArgs e)
     {
-        if (_pressed is not { } row || e.LeftButton != MouseButtonState.Pressed || Model is not { CanDrag: true }) return;
+        if (_pressed is not { } row || e.LeftButton != MouseButtonState.Pressed || Model is not { CanDrag: true } model) return;
         Vector moved = e.GetPosition(this) - _pressedAt;
         if (Math.Abs(moved.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(moved.Y) < SystemParameters.MinimumVerticalDragDistance) return;
         _pressed = null;
@@ -76,6 +77,9 @@ internal sealed partial class SceneryView
         layer?.Add(_ghost);
         MoveGhost(e.GetPosition(this));
         _preview = new ReorderPreview(List, from);
+        _dragOrder = [.. model.Shown];
+        model.PropertyChanged += OnDragStateChanged;
+        ((System.Collections.Specialized.INotifyCollectionChanged)model.Shown).CollectionChanged += OnDragOrderChanged;
         try
         {
             DragDrop.DoDragDrop((DependencyObject)sender, new DataObject(typeof(SceneryPackRow), row), DragDropEffects.Move);
@@ -84,15 +88,37 @@ internal sealed partial class SceneryView
         {
             _preview?.Reset(animate: true); // not dropped on the list: everything slides back
             _preview = null;
+            model.PropertyChanged -= OnDragStateChanged;
+            ((System.Collections.Specialized.INotifyCollectionChanged)model.Shown).CollectionChanged -= OnDragOrderChanged;
+            _dragOrder = null;
             layer?.Remove(_ghost);
             _ghost = null;
         }
     }
 
+    private void OnDragStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SceneryViewModel.CanDrag) && Model is not { CanDrag: true })
+            _dragOrder = null;
+    }
+
+    private void OnDragOrderChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e) =>
+        _dragOrder = null;
+
+    private bool CanContinueDrag() =>
+        Model is { CanDrag: true } model && _dragOrder is { } order && model.Shown.SequenceEqual(order);
+
+    private void OnQueryContinueDrag(object sender, QueryContinueDragEventArgs e)
+    {
+        if (CanContinueDrag()) return;
+        e.Action = DragAction.Cancel;
+        e.Handled = true;
+    }
+
     private void OnListDragOver(object sender, DragEventArgs e)
     {
         e.Handled = true;
-        if (_preview is null || !e.Data.GetDataPresent(typeof(SceneryPackRow)))
+        if (!CanContinueDrag() || _preview is null || !e.Data.GetDataPresent(typeof(SceneryPackRow)))
         {
             e.Effects = DragDropEffects.None;
             return;
@@ -104,7 +130,7 @@ internal sealed partial class SceneryView
     private void OnListDrop(object sender, DragEventArgs e)
     {
         e.Handled = true;
-        if (_preview is not { } preview || e.Data.GetData(typeof(SceneryPackRow)) is not SceneryPackRow row) return;
+        if (!CanContinueDrag() || _preview is not { } preview || e.Data.GetData(typeof(SceneryPackRow)) is not SceneryPackRow row) return;
         int insertAt = preview.InsertIndex(e);
         // The rows go back to their places at once and the list takes the new order in the same frame: no jump.
         preview.Reset(animate: false);

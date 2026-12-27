@@ -16,9 +16,9 @@ internal sealed class CacheItem : ObservableObject
         Entry = entry;
         InUse = inUse;
         Open = new RelayCommand(() => Shell.Open(entry.Path));
-        AskDelete = new RelayCommand(() => Confirming = true, () => !InUse && !Deleting);
+        AskDelete = new RelayCommand(() => Confirming = true, () => _owner.CanDelete(this));
         CancelDelete = new RelayCommand(() => Confirming = false);
-        Delete = new RelayCommand(() => _ = _owner.DeleteAsync(this), () => !InUse && !Deleting);
+        Delete = new AsyncRelayCommand(_ => _owner.DeleteAsync(this), () => _owner.CanDelete(this));
     }
 
     public CacheEntry Entry { get; }
@@ -30,10 +30,10 @@ internal sealed class CacheItem : ObservableObject
 
     public string Glyph => Entry.Kind switch
     {
-        CacheEntryKind.Base => "", // World
-        CacheEntryKind.Logs => "",
-        CacheEntryKind.Other => "",
-        _ => "",
+        CacheEntryKind.Base => Icons.World, // World
+        CacheEntryKind.Logs => Icons.ReportDocument,
+        CacheEntryKind.Other => Icons.Folder,
+        _ => Icons.Photo,
     };
 
     public string Title
@@ -104,13 +104,21 @@ internal sealed class CacheViewModel : ObservableObject, IPage
     {
         _main = main;
         Map = new CacheMapViewModel(this);
-        Refresh = new RelayCommand(() => _ = ScanAsync(), () => !Scanning);
-        OpenRoot = new RelayCommand(() => Shell.Open(Root), () => Directory.Exists(Root));
+        Refresh = new AsyncRelayCommand(_ => ScanAsync(), () => !Scanning);
+        OpenRoot = new DirectoryCommand(() => Root);
         ChangeFolder = new RelayCommand(() =>
         {
             _main.Settings.Tab = SettingsViewModel.FoldersTab;
             _main.Show(_main.Settings);
         });
+        main.Mount.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(MountController.State)) return;
+            Raise(nameof(InUse));
+            Raise(nameof(InUseNote));
+            Items = [.. Items.Select(item => MakeItem(item.Entry))];
+            RelayCommand.Refresh();
+        };
     }
 
     public ICommand Refresh { get; }
@@ -140,7 +148,7 @@ internal sealed class CacheViewModel : ObservableObject, IPage
     {
         get
         {
-            string value = SettingsDocument.Load(SettingsDocument.DefaultPath).Get("cache-limit") ?? "0";
+            string value = SettingsDocument.Load(_main.SettingsPath).Get("cache-limit") ?? "0";
             return LimitChoices.FirstOrDefault(c => c.Value == value) ?? new Choice($"{value} GB", value);
         }
         set
@@ -148,7 +156,7 @@ internal sealed class CacheViewModel : ObservableObject, IPage
             if (value is null) return;
             try
             {
-                SettingsDocument settings = SettingsDocument.Load(SettingsDocument.DefaultPath);
+                SettingsDocument settings = SettingsDocument.Load(_main.SettingsPath);
                 settings.Set("cache-limit", value.Value == "0" ? null : value.Value);
                 settings.Save();
             }
@@ -219,13 +227,13 @@ internal sealed class CacheViewModel : ObservableObject, IPage
         private set => Set(ref _error, value);
     }
 
-    public void OnShown() => _ = ScanAsync();
+    public void OnShown() => UiWork.Observe(() => ScanAsync());
 
     private async Task ScanAsync()
     {
         // A newer scan (the page shown again, a delete) replaces this one's result.
         int number = ++_scanNumber;
-        Root = SettingsDocument.Load(SettingsDocument.DefaultPath).Get("cache") ?? "";
+        Root = SettingsDocument.Load(_main.SettingsPath).Get("cache") ?? "";
         Scanning = true;
         Summary = "Measuring…";
         Error = null;
@@ -238,11 +246,7 @@ internal sealed class CacheViewModel : ObservableObject, IPage
             _areaBytes = areas.Sum(a => a.Bytes);
             Map.Show(areas, root);
             foreach (string name in new[] { nameof(Limit), nameof(LimitText), nameof(InUse), nameof(InUseNote) }) Raise(name);
-            // By name: the same folder can be written with a short (8.3) or a long path.
-            string? inUse = _main.Mount.Running?.Textures.FolderName;
-            bool running = _main.Mount.IsRunning;
-            Items = [.. entries.Select(e => new CacheItem(this, e,
-                (running && e.Name == inUse) || (running && e.Kind is CacheEntryKind.Logs or CacheEntryKind.Base)))];
+            Items = [.. entries.Select(MakeItem)];
             long total = entries.Sum(e => e.Bytes);
             string free = SystemCheck.FreeBytes(root) is { } bytes ? $" · {CacheInventory.FormatBytes(bytes)} free on this drive" : "";
             Summary = root.Length == 0 ? "No cache folder is set yet." : $"{CacheInventory.FormatBytes(total)} in use{free}";
@@ -257,8 +261,17 @@ internal sealed class CacheViewModel : ObservableObject, IPage
         }
     }
 
+    private CacheItem MakeItem(CacheEntry entry) => new(this, entry, EntryInUse(entry));
+
+    private bool EntryInUse(CacheEntry entry) => _main.Mount.IsTransitioning ||
+        (_main.Mount.IsRunning && (entry.Name == _main.Mount.Running?.Textures.FolderName ||
+                                   entry.Kind is CacheEntryKind.Logs or CacheEntryKind.Base));
+
+    internal bool CanDelete(CacheItem item) => !item.InUse && !item.Deleting && !EntryInUse(item.Entry);
+
     internal async Task DeleteAsync(CacheItem item)
     {
+        if (!CanDelete(item) || !Items.Contains(item)) return;
         item.Deleting = true;
         try
         {
@@ -268,6 +281,10 @@ internal sealed class CacheViewModel : ObservableObject, IPage
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Error = $"{item.Title} could not be deleted completely: {ex.Message}";
+        }
+        finally
+        {
+            item.Deleting = false;
         }
         await ScanAsync().ConfigureAwait(true);
     }

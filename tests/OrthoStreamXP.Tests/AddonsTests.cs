@@ -505,7 +505,7 @@ public sealed partial class AddonsTests : IDisposable
         return AddonReleases.ParseLatest(Encoding.UTF8.GetString(_server.Files[$"https://api.github.com/repos/{repository}/releases/latest"]))!;
     }
 
-    private sealed class FakeGitHub : HttpMessageHandler
+    internal sealed class FakeGitHub : HttpMessageHandler
     {
         public Dictionary<string, byte[]> Files { get; } = [];
 

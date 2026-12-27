@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows.Input;
-using System.Windows.Threading;
+using Avalonia.Threading;
+using Avalonia.Media.Imaging;
 using OrthoStreamXP.Setup;
 using OrthoStreamXP.Textures;
 using OrthoStreamXP.Tuning;
@@ -22,7 +23,7 @@ internal sealed class HomeViewModel : ObservableObject, IPage
     private string _qualityTitle = "", _qualityText = "";
     private FlightReview? _review;
     private FlightReport? _report;
-    private System.Windows.Media.ImageSource? _reportBackdrop;
+    private Bitmap? _reportBackdrop;
     private string? _reviewPath;
     private Notice? _tuningNotice;
     private Notice? _tilesNotice;
@@ -34,12 +35,12 @@ internal sealed class HomeViewModel : ObservableObject, IPage
     public HomeViewModel(MainViewModel main)
     {
         _main = main;
-        StartStop = new RelayCommand(() => _ = ToggleAsync(), () => Mount.State is MountState.Stopped or MountState.Running);
-        Fly = new RelayCommand(() => _ = FlyAsync(), () => ShowFly);
+        StartStop = new AsyncRelayCommand(_ => ToggleAsync(), () => Mount.State is MountState.Stopped or MountState.Running);
+        Fly = new AsyncRelayCommand(_ => FlyAsync(), () => ShowFly);
         ChangeQuality = new RelayCommand(() => _main.Show(_main.Settings));
         OpenLog = new RelayCommand(() => _main.Show(_main.LogPage));
         OpenAddons = new RelayCommand(() => _main.Show(_main.Addons));
-        RestartMount = new RelayCommand(() => _ = Mount.RestartAsync(), () => Mount.IsRunning);
+        RestartMount = new AsyncRelayCommand(_ => Mount.RestartAsync(), () => Mount.IsRunning);
         ApplyReview = new RelayCommand(Apply);
         DismissReview = new RelayCommand(() =>
         {
@@ -49,18 +50,18 @@ internal sealed class HomeViewModel : ObservableObject, IPage
         _timer.Tick += (_, _) => Update();
         // Installed only when chosen (after the release notes), and only while the scenery is not streaming: OrthoStreamXP restarts to do it.
         InstallUpdate = new RelayCommand(OfferUpdate, () => _updates.Ready is not null && Mount.State == MountState.Stopped);
-        _updateTimer.Tick += async (_, _) =>
+        _updateTimer.Tick += (_, _) => UiWork.Observe(async () =>
         {
             _updateTimer.Interval = TimeSpan.FromHours(6);
-            _ = _main.Addons.CheckForNewsAsync();
-            if (await _updates.CheckAsync().ConfigureAwait(true) == UpdateCheck.Downloaded) Notices = BuildNotices();
-        };
-        CheckForUpdates = new RelayCommand(() => _ = CheckForUpdatesAsync(), () => !_updates.IsChecking);
-        _updateTimer.Start();
+            if (_updates.IsChecking) return;
+            await Task.WhenAll(_main.Addons.CheckForNewsAsync(), CheckForUpdatesAsync(report: false)).ConfigureAwait(true);
+        });
+        CheckForUpdates = new AsyncRelayCommand(_ => CheckForUpdatesAsync(report: true), () => !_updates.IsChecking);
+        if (main.StartBackgroundWork) _updateTimer.Start();
         Mount.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is not (nameof(MountController.State) or nameof(MountController.Problem))) return;
-            if (e.PropertyName == nameof(MountController.State)) LoadPackages(SettingsDocument.Load(SettingsDocument.DefaultPath));
+            if (e.PropertyName == nameof(MountController.State)) LoadPackages(SettingsDocument.Load(_main.SettingsPath));
             if (Mount.State == MountState.Stopped)
             {
                 LoadReview();
@@ -129,15 +130,23 @@ internal sealed class HomeViewModel : ObservableObject, IPage
 
     public string CheckForUpdatesText => _updates.IsChecking ? "Checking…" : "Check for updates";
 
-    private async Task CheckForUpdatesAsync()
+    private async Task CheckForUpdatesAsync(bool report)
     {
         Task<UpdateCheck> check = _updates.CheckAsync();
         Raise(nameof(CheckForUpdatesText));
-        CommandManager.InvalidateRequerySuggested();
-        UpdateCheck result = await check.ConfigureAwait(true);
-        Raise(nameof(CheckForUpdatesText));
-        CommandManager.InvalidateRequerySuggested();
-        Notices = BuildNotices();
+        RelayCommand.Refresh();
+        UpdateCheck result;
+        try
+        {
+            result = await check.ConfigureAwait(true);
+            Notices = BuildNotices();
+        }
+        finally
+        {
+            Raise(nameof(CheckForUpdatesText));
+            RelayCommand.Refresh();
+        }
+        if (!report) return;
         string? message = result switch
         {
             UpdateCheck.UpToDate => $"No updates are available. You have the newest version of OrthoStreamXP ({_updates.CurrentVersion}).",
@@ -196,10 +205,20 @@ internal sealed class HomeViewModel : ObservableObject, IPage
     };
 
     /// <summary>Installs the downloaded version and restarts, once confirmed; not while the scenery streams.</summary>
-    public void InstallConfirmedUpdate()
+    public void InstallConfirmedUpdate(UpdateOffer offer)
     {
-        if (Mount.State == MountState.Stopped) _updates.ApplyAndRestart();
+        if (IsCurrentOffer(offer)) _updates.ApplyAndRestart();
     }
+    public bool IsCurrentOffer(UpdateOffer offer) =>
+        Mount.IsStopped && !Mount.StartsBlocked && _updates.ReadyVersion is { } version && AppUpdates.ReleasePage(version) == offer.ReleasePage;
+
+    public void StopBackgroundWork()
+    {
+        _timer.Stop();
+        _updateTimer.Stop();
+        ReportBackdrop = null;
+    }
+
     public ICommand ApplyReview { get; }
     public ICommand DismissReview { get; }
 
@@ -237,7 +256,7 @@ internal sealed class HomeViewModel : ObservableObject, IPage
         _ => "Start",
     };
 
-    public string StartStopGlyph => Mount.State == MountState.Running ? "" : "";
+    public string StartStopGlyph => Mount.State == MountState.Running ? Icons.Stop : Icons.Play;
 
     public bool IsBusy => Mount.State is MountState.Starting or MountState.Stopping;
 
@@ -251,11 +270,11 @@ internal sealed class HomeViewModel : ObservableObject, IPage
 
     public string StatusGlyph => StatusKind switch
     {
-        "Good" => "",
-        "Ready" => "",
-        "Error" => "",
-        "Busy" => "",
-        _ => "",
+        "Good" => Icons.Airplane,
+        "Ready" => Icons.CheckMark,
+        "Error" => Icons.ErrorBadge,
+        "Busy" => Icons.Sync,
+        _ => Icons.Pause,
     };
 
     public string StatusTitle => Mount.State switch
@@ -333,7 +352,7 @@ internal sealed class HomeViewModel : ObservableObject, IPage
         : _status?.Aircraft is not null ? "Paused or in the menu"
         : "Waiting for X-Plane";
 
-    public string XPlaneGlyph => Connected ? "" : "";
+    public string XPlaneGlyph => Connected ? Icons.Airplane : Icons.Globe;
 
     public string XPlaneText
     {
@@ -388,9 +407,12 @@ internal sealed class HomeViewModel : ObservableObject, IPage
     /// <summary>Notes where X-Plane is installed and whether it runs (on start-up and every few seconds).</summary>
     private void CheckXPlane()
     {
-        _xplaneProgram = SystemCheck.XPlaneProgram(SettingsDocument.Load(SettingsDocument.DefaultPath).Get("xplane"));
+        string? previousProgram = _xplaneProgram;
+        bool? previousRunning = _xplaneRunning;
+        _xplaneProgram = SystemCheck.XPlaneProgram(SettingsDocument.Load(_main.SettingsPath).Get("xplane"));
         _runningSimulators = SystemCheck.RunningXPlane();
         _xplaneRunning = _runningSimulators is { } running ? running.Count > 0 : null;
+        if (previousProgram != _xplaneProgram || previousRunning != _xplaneRunning) RelayCommand.Refresh();
         if (_xplaneWatch.QuitSince(_xplaneRunning)) XPlaneQuit?.Invoke(this, EventArgs.Empty);
     }
 
@@ -418,7 +440,7 @@ internal sealed class HomeViewModel : ObservableObject, IPage
         }
         try
         {
-            string? arguments = SettingsDocument.Load(SettingsDocument.DefaultPath).Get("xplane-arguments");
+            string? arguments = SettingsDocument.Load(_main.SettingsPath).Get("xplane-arguments");
             Log.Step(string.IsNullOrWhiteSpace(arguments) ? "Starting X-Plane" : $"Starting X-Plane with {arguments.Trim()}");
             if (OperatingSystem.IsMacOS())
                 await Task.Run(() => SystemCheck.StartXPlane(program, arguments)).ConfigureAwait(true);
@@ -452,7 +474,7 @@ internal sealed class HomeViewModel : ObservableObject, IPage
     /// <summary>The quality and packages as the settings file has them (for when OrthoStreamXP is stopped).</summary>
     private void LoadSettingsSummary()
     {
-        SettingsDocument settings = SettingsDocument.Load(SettingsDocument.DefaultPath);
+        SettingsDocument settings = SettingsDocument.Load(_main.SettingsPath);
         int? level = settings.GetInt("level-change");
         QualityPreset? preset = QualityPreset.Current(level ?? 0, settings.GetBool(QualityPreset.DynamicQualityKey) == true);
         TexturePlan plan = QualityPreset.PlanIn(settings);
@@ -496,7 +518,7 @@ internal sealed class HomeViewModel : ObservableObject, IPage
         if (!Mount.IsStopped) return false;
         try
         {
-            SettingsDocument settings = SettingsDocument.Load(SettingsDocument.DefaultPath);
+            SettingsDocument settings = SettingsDocument.Load(_main.SettingsPath);
             settings.Set(SkippedPackages.Setting, SkippedPackages.Parse(settings.Get(SkippedPackages.Setting)).With(row.Name, skipped: !mounted).ToValue());
             settings.Save();
             Log.Info($"{row.Name} {(mounted ? "is mounted again" : "is left out of the mount")} from the next start");
@@ -519,7 +541,7 @@ internal sealed class HomeViewModel : ObservableObject, IPage
         {
             Set(ref _report, value);
             ReportBackdrop = null;
-            if (value is not null) _ = PaintBackdropAsync(value);
+            if (value is not null) UiWork.Observe(() => PaintBackdropAsync(value));
             foreach (string name in new[] { nameof(ShowReport), nameof(ShowGettingStarted), nameof(ReportTitle), nameof(ReportVerdict), nameof(ReportStats) })
                 Raise(name);
         }
@@ -531,26 +553,29 @@ internal sealed class HomeViewModel : ObservableObject, IPage
         : $"Last flight · {r.StartedUtc.ToLocalTime():d MMM, HH:mm} · {(int)r.Duration.TotalHours} h {r.Duration.Minutes:00} min";
 
     /// <summary>The place under the route, from the cache's low-zoom base.</summary>
-    public System.Windows.Media.ImageSource? ReportBackdrop
+    public Bitmap? ReportBackdrop
     {
         get => _reportBackdrop;
-        private set => Set(ref _reportBackdrop, value);
+        private set
+        {
+            Bitmap? old = _reportBackdrop;
+            if (Set(ref _reportBackdrop, value)) old?.Dispose();
+        }
     }
 
     private async Task PaintBackdropAsync(FlightReport report)
     {
-        string? cache = SettingsDocument.Load(SettingsDocument.DefaultPath).Get("cache");
+        string? cache = SettingsDocument.Load(_main.SettingsPath).Get("cache");
         if (cache is null || RouteView.For(report) is not { } view) return;
         // Twice the map's size, for a sharp picture on a high-resolution screen.
         const int width = (int)(RouteView.Width * 2), height = (int)(RouteView.Height * 2);
-        System.Windows.Media.ImageSource? picture = await Task.Run(() =>
-        {
-            if (CacheAreas.BasePicture(cache, view, width, height) is not { } bgra) return null;
-            var bitmap = System.Windows.Media.Imaging.BitmapSource.Create(width, height, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null, bgra, width * 4);
-            bitmap.Freeze();
-            return bitmap;
-        }).ConfigureAwait(true);
-        if (ReferenceEquals(report, Report)) ReportBackdrop = picture;
+        byte[]? bgra = await Task.Run(() => CacheAreas.BasePicture(cache, view, width, height)).ConfigureAwait(false);
+        if (bgra is not null)
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (ReferenceEquals(report, Report) && !_main.Lifetime.IsCancellationRequested)
+                    ReportBackdrop = UiBitmaps.FromBgra(bgra, width, height, width * 4);
+            });
     }
 
     /// <summary>The report in one line: smooth, a few blurry moments, or often blurry, and why.</summary>
@@ -567,21 +592,21 @@ internal sealed class HomeViewModel : ObservableObject, IPage
             Report = fresh;
             return;
         }
-        string? cache = SettingsDocument.Load(SettingsDocument.DefaultPath).Get("cache");
-        Report = FlightReport.Load(FlightReport.PathFor(AppPaths.History));
+        string? cache = SettingsDocument.Load(_main.SettingsPath).Get("cache");
+        Report = FlightReport.Load(FlightReport.PathFor(_main.HistoryPath));
     }
 
     /// <summary>The saved review of the last flight, if it is for the preset the settings are at now.</summary>
     private void LoadReview()
     {
         if (Mount.State != MountState.Stopped) return;
-        SettingsDocument settings = SettingsDocument.Load(SettingsDocument.DefaultPath);
+        SettingsDocument settings = SettingsDocument.Load(_main.SettingsPath);
         if (settings.Get("cache") is not { } cache)
         {
             ShowReviewOf(null);
             return;
         }
-        _reviewPath = FlightReview.PathFor(AppPaths.History);
+        _reviewPath = FlightReview.PathFor(_main.HistoryPath);
         FlightReview? review = FlightReview.Load(_reviewPath);
         if (review is not null && review.Level != (settings.GetInt("level-change") ?? 0))
         {
@@ -605,7 +630,7 @@ internal sealed class HomeViewModel : ObservableObject, IPage
         if (_review is not { } review) return;
         try
         {
-            SettingsDocument settings = SettingsDocument.Load(SettingsDocument.DefaultPath);
+            SettingsDocument settings = SettingsDocument.Load(_main.SettingsPath);
             TunedStore store = TunedStore.Load(settings.Path);
             if (TunedSettings.Apply(review, settings, store))
             {

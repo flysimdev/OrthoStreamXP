@@ -38,7 +38,7 @@ internal sealed class SetupViewModel : ObservableObject
 
     private readonly MainViewModel _main;
     private int _step;
-    private DriverInfo _driver;
+    private DesktopDriver _driver;
     private string? _xplane, _packages;
     private string _cache;
     /// <summary>The cache folder came from the settings or the person: it no longer follows the packages folder.</summary>
@@ -52,12 +52,12 @@ internal sealed class SetupViewModel : ObservableObject
     public SetupViewModel(MainViewModel main)
     {
         _main = main;
-        SettingsDocument existing = SettingsDocument.Load(SettingsDocument.DefaultPath);
-        _driver = MountDrivers.Current.Detect();
+        SettingsDocument existing = SettingsDocument.Load(_main.SettingsPath);
+        _driver = DesktopDriver.Probe();
         // Before the folders are chosen below: each choice tells it where packages would be built. "Stream from here" and a
         // build that made tiles both make that folder this setup's packages folder.
         Builder = new BuildSceneryViewModel(_main.Mount, () => _xplane, () => BuildFolder, UsePackagesFolder,
-            new SceneryBuildPreferencesStore(SceneryBuildPreferencesStore.DefaultPath));
+            new SceneryBuildPreferencesStore(Path.Join(_main.ProfileRoot, "scenery-build.json")), _main.FolderPicker, () => ReferenceEquals(_main.Setup, this));
         Builder.TilesBuilt += (_, folder) => UsePackagesFolder(folder);
 
         XPlaneOptions = [.. SystemCheck.FindXPlaneFolders().Select(f => new FolderOption(f, "X-Plane found here", ChooseXPlane))];
@@ -100,39 +100,34 @@ internal sealed class SetupViewModel : ObservableObject
 
         Back = new RelayCommand(() => Step--, () => Step > 0);
         Next = new RelayCommand(() => Step++, () => Step < StepTitles.Length - 1 && CanLeave(Step));
-        Finish = new RelayCommand(() => _ = FinishAsync(), () => Step == StepTitles.Length - 1);
-        Cancel = new RelayCommand(() =>
+        Finish = new AsyncRelayCommand(_ => FinishAsync(), () => Step == StepTitles.Length - 1);
+        Cancel = new AsyncRelayCommand(async _ =>
         {
-            // A build started here does not go on unseen once the setup is closed.
-            if (Builder.Stop.CanExecute(null)) Builder.Stop.Execute(null);
-            _main.CloseSetup();
-        });
+            await Builder.StopAndJoinAsync().ConfigureAwait(true);
+            if (ReferenceEquals(_main.Setup, this)) _main.CloseSetup();
+        }, lifetime: main.Lifetime);
         CheckDriver = new RelayCommand(() =>
         {
-            _driver = MountDrivers.Current.Detect();
+            _driver = DesktopDriver.Probe();
             Raise(nameof(DriverOk));
             Raise(nameof(DriverText));
             Raise(nameof(DriverName));
             Raise(nameof(GetDriverText));
+            RelayCommand.Refresh();
         });
-        GetDriver = new RelayCommand(() => Shell.Open(_driver.Help.AbsoluteUri));
-        BrowseXPlane = new RelayCommand(() =>
-        {
-            if (Shell.PickFolder("Choose the folder X-Plane is installed in", _xplane) is { } folder)
-                Select(XPlaneOptions, folder, ChooseXPlane, SystemCheck.IsXPlaneFolder(folder) ? "Chosen by you" : "Not an X-Plane folder");
-        });
-        BrowsePackages = new RelayCommand(() =>
-        {
-            if (Shell.PickFolder("Choose the folder that holds your scenery packages", _packages) is { } folder)
-                Select(PackageOptions, folder, ChoosePackages, null);
-        });
-        BrowseCache = new RelayCommand(() =>
-        {
-            if (Shell.PickFolder("Choose a folder for the cache", CacheFolder) is { } folder) CacheFolder = folder;
-        });
+        GetDriver = new RelayCommand(() => Shell.Open(_driver.DownloadUri.AbsoluteUri));
+        bool CanBrowse() => ReferenceEquals(_main.Setup, this) && _main.Mount.IsStopped && Builder.IsIdle;
+        BrowseXPlane = FolderPicker.Command(main.FolderPicker, "Choose the folder X-Plane is installed in",
+            () => _xplane, folder => Select(XPlaneOptions, folder, ChooseXPlane,
+                SystemCheck.IsXPlaneFolder(folder) ? "Chosen by you" : "Not an X-Plane folder"), CanBrowse, () => Step, main.Lifetime);
+        BrowsePackages = FolderPicker.Command(main.FolderPicker, "Choose the folder that holds your scenery packages",
+            () => _packages, folder => Select(PackageOptions, folder, ChoosePackages, null), CanBrowse, () => (Step, _xplane), main.Lifetime);
+        BrowseCache = FolderPicker.Command(main.FolderPicker, "Choose a folder for the cache",
+            () => CacheFolder, folder => CacheFolder = folder, CanBrowse, () => (Step, _packages), main.Lifetime);
         ShowBuilder = new RelayCommand(() =>
         {
             BuilderShown = true;
+            RelayCommand.Refresh();
             Builder.OnShown();
         }, () => !BuilderShown);
     }
@@ -200,10 +195,10 @@ internal sealed class SetupViewModel : ObservableObject
     /// <summary>The step indicator: each step's number, title and whether it is done, current or still to come.</summary>
     public IReadOnlyList<SetupStep> Steps => [.. StepTitles.Select((title, i) => new SetupStep(i + 1, title, i < Step, i == Step))];
 
-    public bool DriverOk => _driver.Installed;
-    public string DriverName => _driver.Name;
-    public string GetDriverText => $"Get {DriverName}";
-    public string DriverText => MountDrivers.StatusText(_driver, OperatingSystem.IsWindows(), setup: true);
+    public bool DriverOk => _driver.Available;
+    public string DriverName => _driver.DisplayName;
+    public string GetDriverText => _driver.DownloadLabel;
+    public string DriverText => _driver.Remediation;
 
     public bool XPlaneOk => SystemCheck.IsXPlaneFolder(_xplane);
 
@@ -375,7 +370,7 @@ internal sealed class SetupViewModel : ObservableObject
     {
         try
         {
-            string path = SettingsDocument.DefaultPath;
+            string path = _main.SettingsPath;
             SettingsDocument settings;
             if (File.Exists(path))
             {

@@ -586,14 +586,11 @@ public sealed partial class MeshPackagesTests : IDisposable
             { "schema": 1, "regions": { "na": { "version": 3, "tiles": ["+44-124"],
               "mesh": { "name": "z_na_supplement.zip", "url": "{{Host}}z_na_supplement.zip", "size": {{_server.Files[Host + "z_na_supplement.zip"].Length}} } } } }
             """);
-        var slot = new OrthoStreamXP.Gui.InstallSlot();
+        var busy = new List<bool>();
+        OrthoStreamXP.Gui.InstallSlot slot = null!;
+        slot = new OrthoStreamXP.Gui.InstallSlot(() => busy.Add(slot.Busy));
         var catalog = new SupplementCatalog(_http, _tree.PathOf("mesh-supplements.json"));
-        int refreshes = 0;
-        var updater = new OrthoStreamXP.Gui.SupplementUpdater(_http, catalog, slot, () => Packages, () =>
-        {
-            Assert.False(slot.Busy);
-            refreshes++;
-        });
+        var updater = new OrthoStreamXP.Gui.SupplementUpdater(_http, catalog, slot, () => Packages);
         using var stop = new CancellationTokenSource();
         if (cancelDownload)
         {
@@ -604,13 +601,13 @@ public sealed partial class MeshPackagesTests : IDisposable
                 return Task.FromCanceled(token);
             };
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => updater.RunAsync(NoProgress, stop.Token));
-            Assert.Equal(1, refreshes);
+            Assert.Equal([true, false], busy);
             Assert.Null(Installer().Installed()["na"].Supplement);
             return;
         }
 
         Assert.Equal(["North America"], await updater.RunAsync(NoProgress, stop.Token));
-        Assert.Equal(1, refreshes);
+        Assert.Equal([true, false], busy);
 
         Assert.Equal("our dsf", File.ReadAllText(Path.Join(Packages, "OrthoStream_NA", "Earth nav data", "+40-130", "+44-124.dsf")));
         Assert.Equal(3, Installer().Installed()["na"].Supplement);

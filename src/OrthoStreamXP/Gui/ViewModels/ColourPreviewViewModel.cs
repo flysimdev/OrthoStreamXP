@@ -1,6 +1,5 @@
 using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
+using Avalonia.Media.Imaging;
 using OrthoStreamXP.Setup;
 
 namespace OrthoStreamXP.Gui;
@@ -13,20 +12,22 @@ internal sealed class ColourPreviewViewModel : ObservableObject
 {
     private readonly Func<string?> _cache;
     private readonly Func<ColourAdjustments> _settings;
+    private readonly string _history;
     private ColourPreview? _preview;
     private string? _previewCache;
     private IReadOnlyList<PreviewPhoto> _photos = [];
     private int _photo;
     private int _version;
     private bool _shown;
-    private ImageSource? _before, _after;
+    private Bitmap? _before, _after;
     private string _place = "", _notes = "", _status = "";
 
     /// <param name="cache">The cache folder the settings name now.</param>
     /// <param name="settings">The colour settings the page shows now.</param>
-    public ColourPreviewViewModel(Func<string?> cache, Func<ColourAdjustments> settings)
+    public ColourPreviewViewModel(Func<string?> cache, Func<ColourAdjustments> settings, string history)
     {
         _cache = cache;
+        _history = history;
         _settings = settings;
         NextPhoto = new RelayCommand(() =>
         {
@@ -37,13 +38,13 @@ internal sealed class ColourPreviewViewModel : ObservableObject
 
     public ICommand NextPhoto { get; }
 
-    public ImageSource? Before
+    public Bitmap? Before
     {
         get => _before;
         private set => Set(ref _before, value);
     }
 
-    public ImageSource? After
+    public Bitmap? After
     {
         get => _after;
         private set => Set(ref _after, value);
@@ -91,20 +92,23 @@ internal sealed class ColourPreviewViewModel : ObservableObject
         ColourAdjustments settings = _settings();
         if (string.IsNullOrWhiteSpace(cache))
         {
+            _photos = [];
+            RelayCommand.Refresh();
             Show(null, "Choose a cache folder: the preview uses a photo from it.");
             return;
         }
         if (!string.Equals(cache, _previewCache, StringComparison.OrdinalIgnoreCase))
         {
-            _preview = new ColourPreview(cache, AppPaths.History);
+            _preview = new ColourPreview(cache, _history);
             _previewCache = cache;
             _photos = [];
             _photo = 0;
+            RelayCommand.Refresh();
         }
         ColourPreview preview = _preview!;
         IReadOnlyList<PreviewPhoto> photos = _photos;
         int index = _photo;
-        _ = RenderAsync(version, preview, photos, index, settings);
+        UiWork.Observe(() => RenderAsync(version, preview, photos, index, settings));
     }
 
     private async Task RenderAsync(int version, ColourPreview preview, IReadOnlyList<PreviewPhoto> photos, int index, ColourAdjustments settings)
@@ -137,18 +141,37 @@ internal sealed class ColourPreviewViewModel : ObservableObject
 
     private void Show(PreviewPicture? picture, string status)
     {
-        Before = picture is null ? null : Bitmap(picture.Before, picture.Size);
-        After = picture is null ? null : Bitmap(picture.After, picture.Size);
+        Bitmap? before = Before, after = After;
+        if (picture is null)
+        {
+            Before = After = null;
+        }
+        else
+        {
+            Bitmap first = UiBitmaps.FromRgb(picture.Before, picture.Size, picture.Size, picture.Size * 3);
+            try
+            {
+                After = UiBitmaps.FromRgb(picture.After, picture.Size, picture.Size, picture.Size * 3);
+                Before = first;
+            }
+            catch
+            {
+                first.Dispose();
+                throw;
+            }
+        }
+        before?.Dispose();
+        after?.Dispose();
         Place = picture?.Place ?? "";
         Notes = picture is null ? "" : string.Join(" · ", picture.Notes);
         Status = status;
         Raise(nameof(HasPicture));
     }
 
-    private static BitmapSource Bitmap(byte[] rgb, int size)
+    public void StopBackgroundWork()
     {
-        var bitmap = BitmapSource.Create(size, size, 96, 96, PixelFormats.Rgb24, null, rgb, size * 3);
-        bitmap.Freeze();
-        return bitmap;
+        ++_version;
+        _shown = false;
+        Show(null, "");
     }
 }

@@ -1,0 +1,245 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:gui="using:OrthoStreamXP.Gui">
+    <Styles.Resources>
+        <FontFamily x:Key="IconFont">avares://orthostreamxp/Gui/Assets/Icons#FluentSystemIcons-Regular</FontFamily>
+        <FontFamily x:Key="MonoFont">Cascadia Mono, SF Mono, Menlo, Consolas, monospace</FontFamily>
+        <gui:VisibleWhen x:Key="Visible" />
+        <gui:EqualsParameter x:Key="Is" />
+    </Styles.Resources>
+
+    <Style Selector="TextBlock.PageTitle">
+        <Setter Property="FontSize" Value="28" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Margin" Value="0,0,0,4" />
+    </Style>
+
+    <Style Selector="TextBlock.PageIntro">
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Margin" Value="0,0,0,20" />
+    </Style>
+
+    <Style Selector="TextBlock.SectionTitle">
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Margin" Value="2,20,0,8" />
+    </Style>
+
+    <Style Selector="TextBlock.Secondary">
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style Selector="TextBlock.Caption">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style Selector="TextBlock.Icon">
+        <Setter Property="FontFamily" Value="{StaticResource IconFont}" />
+        <Setter Property="FontSize" Value="16" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="TextAlignment" Value="Center" />
+    </Style>
+
+    <Style Selector="Border.Card">
+        <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="16" />
+    </Style>
+
+    <Style Selector="Border.RowCard">
+        <Setter Property="Margin" Value="0,0,0,4" />
+        <Setter Property="Padding" Value="16,12" />
+        <Setter Property="MinHeight" Value="64" />
+    </Style>
+
+    <Style Selector="TextBlock.StatValue">
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FontSize" Value="26" />
+    </Style>
+
+    <Style Selector="Button.LinkButton">
+        <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <ControlTemplate TargetType="Button">
+                <TextBlock Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" TextWrapping="Wrap" Name="Text" />
+            </ControlTemplate>
+
+        </Setter>
+    </Style>
+    <Style Selector="Button.LinkButton:pointerover /template/ TextBlock#Text">
+        <Setter Property="TextDecorations" Value="Underline" />
+    </Style>
+    <Style Selector="Button.LinkButton:disabled /template/ TextBlock#Text">
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
+    </Style>
+
+    <Style Selector="ListBoxItem.NavItem, ListBox.Sidebar ListBoxItem" x:DataType="gui:NavItem">
+        <Setter Property="AutomationProperties.Name" Value="{Binding SpokenTitle}" />
+        <Setter Property="Margin" Value="4,2" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <ControlTemplate TargetType="ListBoxItem">
+                <Border CornerRadius="4" Background="Transparent" Padding="12,9" Name="Back">
+                    <Grid>
+                        <Rectangle Width="3" Height="16" RadiusX="1.5" RadiusY="1.5" Margin="-12,0,0,0" HorizontalAlignment="Left" Fill="{DynamicResource AccentFillColorDefaultBrush}" Name="Pill" IsVisible="False" />
+                        <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+                    </Grid>
+                </Border>
+            </ControlTemplate>
+
+        </Setter>
+    </Style>
+    <Style Selector="ListBoxItem.NavItem:pointerover /template/ Border#Back, ListBox.Sidebar ListBoxItem:pointerover /template/ Border#Back">
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+    </Style>
+    <Style Selector="ListBoxItem.NavItem:selected /template/ Border#Back, ListBox.Sidebar ListBoxItem:selected /template/ Border#Back">
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+    </Style>
+    <Style Selector="ListBoxItem.NavItem:selected /template/ Rectangle#Pill, ListBox.Sidebar ListBoxItem:selected /template/ Rectangle#Pill">
+        <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="ListBoxItem.NavItem /template/ ContentPresenter#PART_ContentPresenter,
+                     ListBoxItem.NavItem:pointerover /template/ ContentPresenter#PART_ContentPresenter,
+                     ListBoxItem.NavItem:pressed /template/ ContentPresenter#PART_ContentPresenter,
+                     ListBoxItem.NavItem:selected /template/ ContentPresenter#PART_ContentPresenter,
+                     ListBoxItem.NavItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter,
+                     ListBoxItem.NavItem:selected:focus /template/ ContentPresenter#PART_ContentPresenter,
+                     ListBox.Sidebar ListBoxItem /template/ ContentPresenter#PART_ContentPresenter,
+                     ListBox.Sidebar ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter,
+                     ListBox.Sidebar ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter,
+                     ListBox.Sidebar ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter,
+                     ListBox.Sidebar ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter,
+                     ListBox.Sidebar ListBoxItem:selected:focus /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+
+    <Style Selector="Button.SidebarLink">
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        <Setter Property="Margin" Value="4,2" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <ControlTemplate TargetType="Button">
+                <Border CornerRadius="4" Background="Transparent" Padding="12,9" Name="Back">
+                    <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+                </Border>
+            </ControlTemplate>
+
+        </Setter>
+    </Style>
+    <Style Selector="Button.SidebarLink:pointerover /template/ Border#Back">
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+    </Style>
+    <Style Selector="Button.SidebarLink:pressed /template/ Border#Back">
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+    </Style>
+
+    <Style Selector="TabItem">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="MinHeight" Value="36" />
+        <Setter Property="Padding" Value="10,6" />
+    </Style>
+    <Style Selector="TabItem:selected">
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <Style Selector="RadioButton.ChoiceCard">
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Margin" Value="0,0,0,6" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Template">
+            <ControlTemplate TargetType="RadioButton">
+                <Border CornerRadius="8" BorderThickness="1" Padding="16,12" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" Name="Card">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid Width="20" Height="20" Margin="0,2,14,0" VerticalAlignment="Top">
+                            <Ellipse Stroke="{DynamicResource ControlStrongStrokeColorDefaultBrush}" StrokeThickness="1" Name="Ring" />
+                            <Ellipse Width="10" Height="10" Fill="{DynamicResource TextOnAccentFillColorPrimaryBrush}" Name="Dot" IsVisible="False" />
+                        </Grid>
+                        <ContentPresenter Grid.Column="1" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+                    </Grid>
+                </Border>
+            </ControlTemplate>
+
+        </Setter>
+    </Style>
+    <Style Selector="RadioButton.ChoiceCard:pointerover /template/ Border#Card">
+        <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorSecondaryBrush}" />
+    </Style>
+    <Style Selector="RadioButton.ChoiceCard:checked /template/ Border#Card">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+        <Setter Property="BorderThickness" Value="2" />
+        <Setter Property="Padding" Value="15,11" />
+    </Style>
+    <Style Selector="RadioButton.ChoiceCard:checked /template/ Ellipse#Ring">
+        <Setter Property="Fill" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+        <Setter Property="Stroke" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+    </Style>
+    <Style Selector="RadioButton.ChoiceCard:checked /template/ Ellipse#Dot">
+        <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="RadioButton.ChoiceCard:disabled">
+        <Setter Property="Opacity" Value="0.5" />
+    </Style>
+
+    <Style Selector="Border.Badge">
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Padding" Value="8,1" />
+        <Setter Property="Margin" Value="8,0,0,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+    </Style>
+    <Style Selector="Border.Badge TextBlock">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+    </Style>
+
+    <Style Selector="CheckBox.Switch">
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Template">
+            <ControlTemplate TargetType="CheckBox">
+                <StackPanel Orientation="Horizontal" Background="Transparent">
+                    <ContentPresenter VerticalAlignment="Center" Margin="0,0,12,0" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+                    <Grid Width="40" Height="20" VerticalAlignment="Center">
+                        <Border CornerRadius="10" BorderThickness="1" Background="Transparent" BorderBrush="{DynamicResource ControlStrongFillColorDefaultBrush}" Name="Track" />
+                        <Ellipse Width="12" Height="12" HorizontalAlignment="Left" Margin="4,0" Fill="{DynamicResource ControlStrongFillColorDefaultBrush}" Name="Thumb" />
+                    </Grid>
+                </StackPanel>
+            </ControlTemplate>
+
+        </Setter>
+    </Style>
+    <Style Selector="CheckBox.Switch:pointerover /template/ Ellipse#Thumb">
+        <Setter Property="Width" Value="14" />
+        <Setter Property="Height" Value="14" />
+        <Setter Property="Margin" Value="3,0" />
+    </Style>
+    <Style Selector="CheckBox.Switch:checked /template/ Border#Track">
+        <Setter Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+    </Style>
+    <Style Selector="CheckBox.Switch:checked /template/ Ellipse#Thumb">
+        <Setter Property="HorizontalAlignment" Value="Right" />
+        <Setter Property="Fill" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+    </Style>
+    <Style Selector="CheckBox.Switch:focus-visible /template/ Border#Track">
+        <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="CheckBox.Switch:disabled">
+        <Setter Property="Opacity" Value="0.4" />
+    </Style>
+</Styles>

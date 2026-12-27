@@ -15,8 +15,11 @@ internal sealed class MacOsMountLifetime : IAsyncDisposable
     private Task<MountSession>? _starting;
     private int _requested, _disposed;
 
-    public MacOsMountLifetime()
+    private readonly Func<Task>? _sessionEnding;
+
+    public MacOsMountLifetime(Func<Task>? sessionEnding = null)
     {
+        _sessionEnding = sessionEnding;
         _terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, Handle);
         try
         {
@@ -62,6 +65,7 @@ internal sealed class MacOsMountLifetime : IAsyncDisposable
         try
         {
             await _startup.CancelAsync().ConfigureAwait(false);
+            if (_sessionEnding is not null) await _sessionEnding().ConfigureAwait(false);
             Task<MountSession>? start;
             lock (_gate) start = _starting;
             if (start is not null)
@@ -86,10 +90,10 @@ internal sealed class MacOsMountLifetime : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        RequestShutdown();
+        if (_sessionEnding is null) RequestShutdown();
         try
         {
-            await Shutdown.ConfigureAwait(false);
+            if (Volatile.Read(ref _requested) != 0) await Shutdown.ConfigureAwait(false);
         }
         finally
         {

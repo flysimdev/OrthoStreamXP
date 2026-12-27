@@ -1,6 +1,7 @@
 using System.Globalization;
-using System.Windows;
-using System.Windows.Data;
+using Avalonia;
+using Avalonia.Data;
+using Avalonia.Data.Converters;
 
 namespace OrthoStreamXP.Gui;
 
@@ -18,10 +19,12 @@ internal sealed class VisibleWhen : IValueConverter
             string text => text.Length > 0,
             int number => number > 0,
             null => false,
+            BindingNotification => false,
+            _ when value == AvaloniaProperty.UnsetValue => false,
             _ => true,
         };
         if (parameter is "Invert") shown = !shown;
-        return shown ? Visibility.Visible : Visibility.Collapsed;
+        return shown;
     }
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
@@ -31,7 +34,10 @@ internal sealed class VisibleWhen : IValueConverter
 internal sealed class EqualsParameter : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        string.Equals(value?.ToString(), parameter?.ToString(), StringComparison.Ordinal);
+        string.Equals(AsString(value), AsString(parameter), StringComparison.Ordinal);
+
+    private static string? AsString(object? value) =>
+        value is BindingNotification || value == AvaloniaProperty.UnsetValue ? null : value?.ToString();
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }

@@ -1,4 +1,3 @@
-using System.Windows.Data;
 using OrthoStreamXP.Gui;
 
 namespace OrthoStreamXP.Tests;
@@ -29,7 +28,7 @@ public sealed class SceneryViewModelTests : IDisposable
 
     /// <summary>The rows the page's list shows: the view of Rows the search filters.</summary>
     private static List<string> Shown(SceneryViewModel page) =>
-        [.. CollectionViewSource.GetDefaultView(page.Rows).Cast<SceneryPackRow>().Select(r => r.Name)];
+        [.. page.Shown.Select(r => r.Name)];
 
     private static SceneryPackRow Row(SceneryViewModel page, string name) => page.Rows.Single(r => r.Name == name);
 
@@ -176,5 +175,106 @@ public sealed class SceneryViewModelTests : IDisposable
         Assert.Equal(4, Shown(page).Count);
         Assert.True(page.CanDrag);
         Assert.Equal(["Z KDEN Mesh"], page.Rows.Where(r => r.IsHighlighted).Select(r => r.Name));
+    }
+
+    [Theory]
+    [InlineData(0, 4, 3)]
+    [InlineData(0, 3, 2)]
+    [InlineData(3, 0, 0)]
+    [InlineData(1, 1, 1)]
+    [InlineData(1, 2, 1)]
+    public void Drop_uses_the_original_gap_and_keeps_the_row_instances(int from, int gap, int to)
+    {
+        SceneryViewModel page = Page();
+        var shown = page.Shown;
+        SceneryPackRow row = shown[from];
+
+        page.Drop(row, gap);
+
+        Assert.Same(shown, page.Shown);
+        Assert.Same(row, shown[to]);
+        Assert.Equal(page.Rows, shown);
+        if (to == from) Assert.Equal(Packs, FileText);
+    }
+
+    [Fact]
+    public void A_drop_from_before_reload_cannot_move_the_new_row()
+    {
+        SceneryViewModel page = Page();
+        SceneryPackRow old = page.Shown[0];
+        page.OnShown();
+
+        page.Drop(old, 4);
+
+        Assert.NotSame(old, page.Shown[0]);
+        Assert.Equal(Packs, FileText);
+    }
+
+    [Fact]
+    public void A_drop_reloads_a_file_reordered_on_disk()
+    {
+        SceneryViewModel page = Page();
+        string changed = Packs.Replace("SCENERY_PACK *GLOBAL_AIRPORTS*\r\n", "", StringComparison.Ordinal)
+            + "SCENERY_PACK *GLOBAL_AIRPORTS*\r\n";
+        _tree.WriteText("X-Plane 12/Custom Scenery/scenery_packs.ini", changed);
+
+        page.Drop(page.Shown[0], 2);
+
+        Assert.Equal(changed, FileText);
+        Assert.Equal("*GLOBAL_AIRPORTS*", page.Shown[^1].Name);
+    }
+
+    [Fact]
+    public void A_nonempty_search_for_the_only_package_still_disables_drag()
+    {
+        _tree.WriteText("X-Plane 12/Custom Scenery/scenery_packs.ini", "SCENERY_PACK Custom Scenery/KDEN/\r\n");
+        SceneryViewModel page = Page();
+        page.Search = "KDEN";
+
+        Assert.Same(Assert.Single(page.Rows), Assert.Single(page.Shown));
+        Assert.False(page.CanDrag);
+    }
+
+    [Fact]
+    public async Task Mount_start_blocks_drop_and_failed_start_reloads_the_projection()
+    {
+        using var driver = new SlowDriver();
+        using var mount = new MountController(driverFactory: () => driver);
+        var page = new SceneryViewModel(mount, () => _tree.PathOf("X-Plane 12"));
+        page.OnShown();
+        SceneryPackRow row = page.Shown[^1];
+        Task startup = mount.StartAsync();
+        try
+        {
+            Assert.Equal(MountState.Starting, mount.State);
+            Assert.False(page.CanDrag);
+            page.Drop(row, 0);
+            Assert.Equal(Packs, FileText);
+        }
+        finally
+        {
+            driver.Release();
+            await startup.WaitAsync(TestContext.Current.CancellationToken);
+        }
+
+        Assert.True(page.CanDrag);
+        Assert.NotSame(row, page.Shown[^1]);
+        Assert.Equal(page.Rows, page.Shown);
+    }
+
+    private sealed class SlowDriver : IMountDriver, IDisposable
+    {
+        private readonly ManualResetEventSlim _probe = new();
+
+        public DriverInfo Detect()
+        {
+            if (!_probe.Wait(TimeSpan.FromSeconds(3))) throw new TimeoutException("Driver probe was not released.");
+            return new DriverInfo("Test driver", false, new Uri("https://example.test/driver"), null);
+        }
+
+        public void Release() => _probe.Set();
+        public ISceneryMountHost Create(OrthoStreamXP.Scenery.SceneryFileOperations files, string volumeLabel) =>
+            throw new InvalidOperationException("The unavailable driver does not mount.");
+        public void Dispose() => _probe.Dispose();
     }
 }

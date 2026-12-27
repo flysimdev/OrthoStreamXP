@@ -48,7 +48,7 @@
 
             <!-- Dragged to reorder (SceneryView.xaml.cs): the rows slide apart where the dragged package would land -->
             <Grid>
-                <ItemsControl x:Name="List" ItemsSource="{Binding Rows}" Focusable="False" AllowDrop="True" DragOver="OnListDragOver" Drop="OnListDrop">
+                <ItemsControl x:Name="List" ItemsSource="{Binding Shown}" Focusable="False" AllowDrop="True" DragOver="OnListDragOver" QueryContinueDrag="OnQueryContinueDrag" Drop="OnListDrop">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <Grid Background="Transparent" PreviewMouseLeftButtonDown="OnRowMouseDown" PreviewMouseMove="OnRowMouseMove">

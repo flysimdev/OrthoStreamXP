@@ -13,8 +13,8 @@ internal sealed class AirportRow : ObservableObject
     public AirportRow(FlattenableAirport airport, AirportsViewModel page)
     {
         _airport = airport;
-        Flatten = new RelayCommand(() => _ = page.FlattenAsync(this), () => page.CanChange && CanFlatten);
-        Undo = new RelayCommand(() => _ = page.UndoAsync(this), () => page.CanChange && CanUndo);
+        Flatten = new AsyncRelayCommand(_ => page.FlattenAsync(this), () => page.CanChange && CanFlatten);
+        Undo = new AsyncRelayCommand(_ => page.UndoAsync(this), () => page.CanChange && CanUndo);
     }
 
     public FlattenableAirport Airport

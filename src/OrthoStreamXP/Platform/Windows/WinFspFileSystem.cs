@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using Fsp;
 using FspFileInfo = Fsp.Interop.FileInfo;
@@ -5,6 +6,7 @@ using VolumeInfo = Fsp.Interop.VolumeInfo;
 
 namespace OrthoStreamXP.Scenery;
 
+[SupportedOSPlatform("windows")]
 internal sealed class WinFspFileSystem(SceneryFileOperations files, string label, Action<bool> dispatcherStopped) : FileSystemBase
 {
     private const ulong TotalSize = 1UL << 40, FreeSize = 1UL << 39;

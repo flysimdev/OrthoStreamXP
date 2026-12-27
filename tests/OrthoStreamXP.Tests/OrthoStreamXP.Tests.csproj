@@ -1,23 +1,20 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <WindowsHead>$([MSBuild]::IsOSPlatform('Windows'))</WindowsHead>
     <TargetFramework>net10.0</TargetFramework>
-    <TargetFramework Condition="'$(WindowsHead)' == 'true'">net10.0-windows</TargetFramework>
     <SelfContained>false</SelfContained>
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <!-- Test names use underscores; tests are not a public API. -->
     <NoWarn>$(NoWarn);CA1707;CA1515;CA1861</NoWarn>
   </PropertyGroup>
 
-  <ItemGroup Condition="'$(WindowsHead)' != 'true'">
-    <Compile Remove="AppThemeTests.cs;MapViewportTests.cs;SceneryViewModelTests.cs;TrayIconTests.cs;ViewsTests.cs;*.Desktop.cs;MountSmokeTests.cs" />
-  </ItemGroup>
-
   <ItemGroup>
-    <Compile Remove="Bc1EncoderTests.cs" Condition="'$(WindowsHead)' != 'true' And !$([MSBuild]::IsOSPlatform('OSX'))" />
+    <!-- Phase 5 restores the viewport tests with the controls. Phase 6 restores each full-page rendering fixture. -->
+    <Compile Remove="MapViewportTests.cs;ViewsTests.Legacy.cs" />
+    <Compile Remove="Bc1EncoderTests.cs" Condition="!$([MSBuild]::IsOSPlatform('Windows')) And !$([MSBuild]::IsOSPlatform('OSX'))" />
   </ItemGroup>
 
   <ItemGroup>
@@ -26,8 +23,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Enable portable mount tests independently of the encoder suite's platform rules. -->
-    <Compile Include="MountSmokeTests.cs" Condition="'$(WindowsHead)' != 'true'" />
     <ProjectReference Include="../../src/OrthoStreamXP.Core/OrthoStreamXP.Core.csproj" />
     <ProjectReference Include="..\..\src\OrthoStreamXP\OrthoStreamXP.csproj" />
     <!-- The Build Scenery tests use OrthoGlobalXP's engine types directly (a plain Reference does not flow through the project). -->
@@ -39,9 +34,11 @@
   <ItemGroup>
     <!-- A settings file per quality preset: the tests check each loads and matches its preset (not shipped with the program). -->
     <None Include="examples\*.ini" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="examples/addon-picture.jpg" LogicalName="OrthoStreamXP.Tests.addon-picture.jpg" />
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Avalonia.Headless" Version="11.3.24" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.1">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

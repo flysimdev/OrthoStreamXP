@@ -38,7 +38,10 @@ internal sealed class BuildSceneryViewModel : ObservableObject, IPage
     private int _progressValue, _progressMaximum = 1;
     private IReadOnlyList<Runway>? _runways;
     private AirportZoomPreview? _airportPreview;
-    private Action? _stop;
+    private CancellationTokenSource? _stop;
+    private Task? _buildTask;
+    private static long _lastEdit;
+    public long LastEdit { get; private set; }
 
     /// <param name="xplane">The X-Plane folder of the settings; null while there is none.</param>
     /// <param name="packagesFolder">OrthoStreamXP's packages folder (base-packages); null while there is none.</param>
@@ -46,7 +49,7 @@ internal sealed class BuildSceneryViewModel : ObservableObject, IPage
     /// Sets OrthoStreamXP's packages folder, as Settings does (which may refuse it: <paramref name="packagesFolder"/> tells).
     /// </param>
     public BuildSceneryViewModel(MountController mount, Func<string?> xplane, Func<string?> packagesFolder, Action<string> setPackagesFolder,
-        SceneryBuildPreferencesStore store)
+        SceneryBuildPreferencesStore store, IFolderPicker folderPicker, Func<bool>? isCurrent = null)
     {
         _mount = mount;
         _xplane = xplane;
@@ -57,24 +60,33 @@ internal sealed class BuildSceneryViewModel : ObservableObject, IPage
         Regions = new RegionSearch(RegionCatalog.All, RelayCommand.Refresh);
         Map.Changed += (_, _) =>
         {
+            if (_picksRestored) LastEdit = Interlocked.Increment(ref _lastEdit);
             Raise(nameof(SelectionText));
             RelayCommand.Refresh();
         };
-        BrowseTarget = new RelayCommand(BrowseTargetFolder, () => IsIdle);
+        BrowseTarget = FolderPicker.Command(folderPicker, "Folder the scenery packages are made in (OrthoStreamXP's packages folder)",
+            () => TargetFolder, BrowseTargetFolder, () => IsIdle && (isCurrent?.Invoke() ?? true), () => (_packagesFolder(), _xplane()));
         StreamFromTarget = new RelayCommand(MakeTargetThePackagesFolder, () => IsIdle && _mount.IsStopped && TargetFolder.Length > 0 && !IsPackagesFolder);
-        OpenTarget = new RelayCommand(() => Shell.Open(TargetFolder), () => Directory.Exists(TargetFolder));
+        OpenTarget = new DirectoryCommand(() => TargetFolder);
         PickRegion = new RelayCommand(() => SelectRegion(true), () => IsIdle && Regions.Selected is not null && Map.AvailableCount > 0);
         DropRegion = new RelayCommand(() => SelectRegion(false), () => IsIdle && Regions.Selected is not null && Map.Selected.Count > 0);
         ClearPicks = new RelayCommand(Map.ClearSelection, () => IsIdle && Map.Selected.Count > 0);
-        Build = new RelayCommand(() => _ = BuildAsync(), () => IsIdle && !_loading && Map.Selected.Count > 0 && TargetFolder.Length > 0);
-        Stop = new RelayCommand(() => _stop?.Invoke(), () => IsBuilding && _stop is not null);
-        _mount.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName != nameof(MountController.State)) return;
-            Raise(nameof(RunningNote));
-            Raise(nameof(TargetNote));
-            RelayCommand.Refresh();
-        };
+        Build = new AsyncRelayCommand(_ => (_buildTask = BuildAsync()), () => !_mount.StartsBlocked && IsIdle && !_loading && Map.Selected.Count > 0 && TargetFolder.Length > 0);
+        Stop = new AsyncRelayCommand(_ => StopAndJoinAsync(), () => IsBuilding && _stop is not null);
+        _mount.PropertyChanged += OnMountChanged;
+    }
+
+    public void Detach()
+    {
+        _mount.PropertyChanged -= OnMountChanged;
+    }
+
+    private void OnMountChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(MountController.State)) return;
+        Raise(nameof(RunningNote));
+        Raise(nameof(TargetNote));
+        RelayCommand.Refresh();
     }
 
     /// <summary>Asks the view to show a part of the map.</summary>
@@ -170,10 +182,11 @@ internal sealed class BuildSceneryViewModel : ObservableObject, IPage
     /// <summary>Reads X-Plane's Global Scenery and runways the first time, and again when the X-Plane folder changed.</summary>
     public void OnShown()
     {
+        RelayCommand.Refresh();
         Raise(nameof(TargetFolder));
         Raise(nameof(IsPackagesFolder));
         Raise(nameof(TargetNote));
-        if (!IsBuilding && !_loading && _xplane() != _loadedXPlane) _ = LoadGlobalSceneryAsync();
+        if (!IsBuilding && !_loading && _xplane() != _loadedXPlane) UiWork.Observe(() => LoadGlobalSceneryAsync());
         else RefreshBuiltTiles();
     }
 
@@ -200,6 +213,7 @@ internal sealed class BuildSceneryViewModel : ObservableObject, IPage
     {
         if (choices == _choices) return false;
         _choices = choices;
+        LastEdit = Interlocked.Increment(ref _lastEdit);
         Raise(name);
         _store.Save(_choices);
         return true;
@@ -231,9 +245,8 @@ internal sealed class BuildSceneryViewModel : ObservableObject, IPage
         SetTarget(folder);
     }
 
-    private void BrowseTargetFolder()
+    private void BrowseTargetFolder(string folder)
     {
-        if (Shell.PickFolder("Folder the scenery packages are made in (OrthoStreamXP's packages folder)", TargetFolder) is not { } folder) return;
         // The packages folder itself is kept as "the packages folder", so it follows a change of it in Settings.
         SetTarget(_packagesFolder() is { } packages && SamePath(packages, folder) ? null : folder);
     }
@@ -292,7 +305,7 @@ internal sealed class BuildSceneryViewModel : ObservableObject, IPage
             SceneryText = Invariant($"X-Plane's Global Scenery and Demo Areas have {tiles.Count:N0} tiles ({folder}). They are read, never changed.");
             RestorePicks();
             RefreshBuiltTiles();
-            _ = LoadRunwaysAsync(folder);
+            UiWork.Observe(() => LoadRunwaysAsync(folder));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -362,8 +375,27 @@ internal sealed class BuildSceneryViewModel : ObservableObject, IPage
         }
     }
 
+    public async Task StopAndJoinAsync()
+    {
+        await RequestStopAsync().ConfigureAwait(true);
+        if (_buildTask is { } build) await build.ConfigureAwait(true);
+    }
+
+    public async Task RequestStopAsync()
+    {
+        try
+        {
+            if (Volatile.Read(ref _stop) is { } stop) await stop.CancelAsync().ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+            // The build finished between taking the cancellation handle and using it.
+        }
+    }
+
     private async Task BuildAsync()
     {
+        if (_mount.StartsBlocked) return;
         PackageOptions options;
         GlobalScenery scenery;
         try
@@ -385,7 +417,8 @@ internal sealed class BuildSceneryViewModel : ObservableObject, IPage
         ProgressValue = 0;
         IsBuilding = true;
         using var cancel = new CancellationTokenSource();
-        _stop = cancel.Cancel;
+        Volatile.Write(ref _stop, cancel);
+        if (_mount.StartsBlocked) await cancel.CancelAsync().ConfigureAwait(true);
         RelayCommand.Refresh();
         string continents = string.Join(", ", tiles.GroupBy(Continent.Of).OrderBy(g => g.Key.Name, StringComparer.Ordinal)
             .Select(g => Invariant($"{g.Count():N0} in {options.PackageNameOf(g.Key)}")));
@@ -421,7 +454,7 @@ internal sealed class BuildSceneryViewModel : ObservableObject, IPage
         }
         finally
         {
-            _stop = null;
+            Volatile.Write(ref _stop, null);
             IsBuilding = false;
             RefreshBuiltTiles();
         }

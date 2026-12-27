@@ -1,53 +1,65 @@
 using System.Globalization;
-using OrthoStreamXP;
 using OrthoStreamXP.Gui;
 using OrthoStreamXP.Setup;
 
-// The installer's hooks first: on install, update or uninstall Velopack runs them and ends the process here.
-// A downloaded update is not installed at start (Velopack's default): only when the person chooses it on the Home page.
-Velopack.VelopackApp.Build()
-    .SetAutoApplyOnStartup(false)
-    .OnBeforeUninstallFastCallback(_ => OrthoStreamXP.Setup.Installation.BeforeUninstall())
-    .Run();
+namespace OrthoStreamXP;
 
-// The log, the settings file and the window's English text all use one number and date format, whatever
-// the PC's regional settings (WPF needs real culture data, so invariant globalization is not an option).
-CultureInfo.DefaultThreadCurrentCulture = CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.InvariantCulture;
-CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
-
-try
+internal static class Program
 {
-    IInstance instance = Platform.Current.Instances.AcquireOrSignalAsync(AppPaths.Root, CancellationToken.None)
-        .AsTask().GetAwaiter().GetResult();
-    try
+    [STAThread]
+    public static int Main(string[] args)
     {
-        if (!instance.IsPrimary) return 0;
+        var installer = Velopack.VelopackApp.Build().SetAutoApplyOnStartup(false);
+        if (OperatingSystem.IsWindows()) installer.OnBeforeUninstallFastCallback(_ => Installation.BeforeUninstall());
+        installer.Run();
 
-        // The elected owner migrates application data before the window reads it.
-        LegacyNames.MoveSettings(AppContext.BaseDirectory, AppPaths.Settings);
-        SettingsDocument settings = SettingsDocument.Load(AppPaths.Settings);
-        LegacyNames.MoveCache(settings.Get("cache"), AppPaths.Logs, AppPaths.History);
-        Directory.CreateDirectory(AppPaths.History);
-        LegacyPackageNames.Move(settings.Get("base-packages"), settings.Get("cache"), settings.Get("xplane"));
+        CultureInfo.DefaultThreadCurrentCulture = CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.InvariantCulture;
+        CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
 
-        return GuiHost.Run(instance);
-    }
-    finally
-    {
+        IInstance? instance = null;
+        Exception? startupError = null;
         try
         {
-            if (instance.IsPrimary) Log.Close();
+            try
+            {
+                instance = Platform.Current.Instances.AcquireOrSignalAsync(AppPaths.Root, CancellationToken.None)
+                    .AsTask().GetAwaiter().GetResult();
+                if (!instance.IsPrimary) return 0;
+
+                LegacyNames.MoveSettings(AppContext.BaseDirectory, AppPaths.Settings);
+                SettingsDocument settings = SettingsDocument.Load(AppPaths.Settings);
+                LegacyNames.MoveCache(settings.Get("cache"), AppPaths.Logs, AppPaths.History);
+                Directory.CreateDirectory(AppPaths.History);
+                LegacyPackageNames.Move(settings.Get("base-packages"), settings.Get("cache"), settings.Get("xplane"));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException
+                                      or WaitHandleCannotBeOpenedException)
+            {
+                startupError = ex;
+                Log.Error("OrthoStreamXP could not start", ex);
+            }
+
+            return GuiHost.Run(args, instance, startupError);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex);
+            Log.Error("The desktop session could not start or closed unexpectedly", ex);
+            return 1;
         }
         finally
         {
-            instance.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            if (instance is not null)
+            {
+                try
+                {
+                    if (instance.IsPrimary) Log.Close();
+                }
+                finally
+                {
+                    instance.DisposeAsync().AsTask().GetAwaiter().GetResult();
+                }
+            }
         }
     }
-}
-catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException
-                              or WaitHandleCannotBeOpenedException)
-{
-    System.Windows.MessageBox.Show(ex.Message, "OrthoStreamXP could not start", System.Windows.MessageBoxButton.OK,
-        System.Windows.MessageBoxImage.Error);
-    return 1;
 }

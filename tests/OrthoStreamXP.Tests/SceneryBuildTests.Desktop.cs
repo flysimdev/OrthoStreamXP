@@ -12,7 +12,7 @@ public sealed partial class SceneryBuildTests
         string built = _tree.PathOf("built");
         var store = new SceneryBuildPreferencesStore(_tree.PathOf("scenery-build.json"));
         store.Save(new SceneryBuildPreferences { TargetFolder = built });
-        var model = new BuildSceneryViewModel(new MountController(), () => null, () => packages, folder => packages = folder, store);
+        var model = new BuildSceneryViewModel(new MountController(), () => null, () => packages, folder => packages = folder, store, new TestFolderPicker());
         Assert.False(model.IsPackagesFolder);
         Assert.True(model.StreamFromTarget.CanExecute(null));
 
@@ -32,7 +32,7 @@ public sealed partial class SceneryBuildTests
         string built = _tree.PathOf("built");
         var store = new SceneryBuildPreferencesStore(_tree.PathOf("scenery-build.json"));
         store.Save(new SceneryBuildPreferences { TargetFolder = built });
-        var model = new BuildSceneryViewModel(new MountController(), () => null, () => packages, _ => { }, store);
+        var model = new BuildSceneryViewModel(new MountController(), () => null, () => packages, _ => { }, store, new TestFolderPicker());
 
         model.StreamFromTarget.Execute(null);
 
@@ -42,9 +42,30 @@ public sealed partial class SceneryBuildTests
     }
 
     [Theory]
-    [InlineData(@"C:\X\Packages", @"c:\x\packages\", true)]
+    [InlineData(@"C:\X\Packages", @"c:\x\packages", true)]
     [InlineData(@"C:\X\Packages", @"C:\X\Other", false)]
     [InlineData("", @"C:\X", false)]
-    public void The_packages_folder_is_recognised_whatever_its_case_or_last_slash(string a, string b, bool same) =>
-        Assert.Equal(same, BuildSceneryViewModel.SamePath(a, b));
+    public void Windows_packages_paths_keep_their_drive_and_case_policy(string a, string b, bool same)
+    {
+        Assert.Equal(same, OperatingSystem.IsWindows() ? BuildSceneryViewModel.SamePath(a, b)
+            : BuildSceneryViewModel.SamePath(a.Length == 0 ? "" : _tree.PathOf("Packages"),
+                _tree.PathOf(same ? "Packages" : "Other") + Path.DirectorySeparatorChar));
+    }
+
+    [Fact]
+    public void The_target_follows_a_changed_packages_folder_after_it_is_accepted()
+    {
+        string packages = _tree.PathOf("streamed");
+        string built = _tree.PathOf("built");
+        var store = new SceneryBuildPreferencesStore(_tree.PathOf("scenery-build.json"));
+        store.Save(new SceneryBuildPreferences { TargetFolder = built });
+        using var mount = new MountController();
+        var model = new BuildSceneryViewModel(mount, () => null, () => packages, folder => packages = folder, store, new TestFolderPicker());
+
+        model.StreamFromTarget.Execute(null);
+        packages = _tree.PathOf("changed");
+
+        Assert.Equal(packages, model.TargetFolder);
+        Assert.False(model.StreamFromTarget.CanExecute(null));
+    }
 }

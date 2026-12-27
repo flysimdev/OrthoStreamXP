@@ -1,43 +1,39 @@
-using System.Windows;
+using Avalonia.Controls;
 using OrthoStreamXP.Gui;
 
 namespace OrthoStreamXP.Tests;
 
-/// <summary>The notification-area icon is there exactly while the window is hidden.</summary>
-public sealed class TrayIconTests
+[Collection(nameof(HeadlessDesktop))]
+public sealed class TrayIconTests(HeadlessSession fixture)
 {
     [Fact]
-    public void Icon_shows_while_the_window_is_hidden_and_goes_when_it_is_shown_again()
+    public Task Icon_shows_while_the_window_is_hidden_and_goes_when_it_is_shown_again() => fixture.Dispatch(() =>
     {
         var seen = new List<(bool WindowVisible, bool IconShown)>();
-        Exception? error = null;
-        var thread = new Thread(() =>
+        var window = new Window { Width = 200, Height = 100, ShowActivated = false };
+        using var tray = new OrthoStreamXP.Gui.TrayIcon(window, new Surface());
+        window.Show();
+        try
         {
-            try
-            {
-                var window = new Window { Width = 200, Height = 100, ShowActivated = false };
-                using var tray = new TrayIcon(window);
-                window.Show();
-                seen.Add((window.IsVisible, tray.IsShown));
-                tray.HideWindow();
-                seen.Add((window.IsVisible, tray.IsShown));
-                tray.ShowWindow();
-                seen.Add((window.IsVisible, tray.IsShown));
-                // Shown by other means (a second start of the program): the icon goes too.
-                tray.HideWindow();
-                window.Show();
-                seen.Add((window.IsVisible, tray.IsShown));
-                window.Close();
-            }
-            catch (Exception ex)
-            {
-                error = ex;
-            }
-        });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-        Assert.Null(error);
+            seen.Add((window.IsVisible, tray.IsShown));
+            tray.HideWindow();
+            seen.Add((window.IsVisible, tray.IsShown));
+            tray.ShowWindow();
+            seen.Add((window.IsVisible, tray.IsShown));
+            tray.HideWindow();
+            window.Show();
+            seen.Add((window.IsVisible, tray.IsShown));
+        }
+        finally { window.Close(); }
+
         Assert.Equal([(true, false), (false, true), (true, false), (true, false)], seen);
+    });
+
+    private sealed class Surface : ITraySurface
+    {
+        public bool Visible { get; set; }
+        public event EventHandler? Open { add { } remove { } }
+        public event EventHandler? Exit { add { } remove { } }
+        public void Dispose() { }
     }
 }

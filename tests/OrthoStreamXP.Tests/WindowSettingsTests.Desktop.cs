@@ -28,4 +28,22 @@ public sealed partial class WindowSettingsTests
         Assert.Equal(SystemCheck.InCustomSceneryExplanation, problem.Message);
         Assert.Equal(ProblemAction.OpenSettings, problem.Action);
     }
+
+    [Fact]
+    public void About_retries_the_shared_driver_probe_when_shown_again()
+    {
+        var uri = new Uri("https://example.test/driver");
+        DesktopDriver probe = new(false, "FUSE-T or macFUSE", "Driver unavailable", "Install a supported driver.", uri);
+        var about = new AboutViewModel(() => probe, _tree.PathOf("orthostreamxp.ini"));
+
+        Assert.True(about.DriverMissing);
+        Assert.Equal("FUSE-T or macFUSE", about.DriverName);
+        Assert.Equal("Driver unavailable", about.DriverStatus);
+
+        probe = new(true, "macFUSE", "macFUSE is installed.", "macFUSE is installed.", uri);
+        about.OnShown();
+        Assert.False(about.DriverMissing);
+        Assert.Equal("macFUSE is installed.", about.DriverStatus);
+        Assert.Equal("Get macFUSE", about.GetDriverText);
+    }
 }

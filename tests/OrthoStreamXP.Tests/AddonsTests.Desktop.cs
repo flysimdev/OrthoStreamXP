@@ -44,6 +44,12 @@ public sealed partial class AddonsTests
         Assert.Equal("https://github.com/flysimdev/TrimSpeedXP/releases/tag/v1.1.0", offered.Offer.ReleasePage);
         Assert.Equal("v1.0.0", AddonInstaller.Installed(TrimSpeed, Plugins)?.Version);
 
+        Assert.True(page.IsCurrentOffer(offered));
+        AddonRelease previousRelease = offered.Card.Release!;
+        offered.Card.Release = previousRelease with { Version = "v1.2.0" };
+        Assert.False(page.IsCurrentOffer(offered));
+        offered.Card.Release = previousRelease;
+
         await page.InstallAsync(offered.Card); // confirmed
         Assert.Equal("v1.1.0", AddonInstaller.Installed(TrimSpeed, Plugins)?.Version);
     }

@@ -37,7 +37,8 @@ internal sealed class NavItem(string title, string glyph, IPage page) : Observab
 /// <summary>The window's own choices, kept in window.json in the application data folder (not in the mount settings).</summary>
 internal sealed class WindowPreferences
 {
-    private static readonly string FilePath = Path.Join(AppPaths.Root, "window.json");
+    private string? _path;
+    private string FilePath => _path ?? Path.Join(AppPaths.Root, "window.json");
 
     /// <summary>Start the mount as soon as the window opens.</summary>
     public bool AutoStart { get; set; }
@@ -45,19 +46,22 @@ internal sealed class WindowPreferences
     /// <summary>Download a mesh region's roads, forests and buildings (its overlays) with it.</summary>
     public bool DownloadOverlays { get; set; } = true;
 
-    /// <summary>Light, dark, or the same as Windows.</summary>
+    /// <summary>Light, dark, or follow the operating system.</summary>
     [JsonConverter(typeof(JsonStringEnumConverter<AppTheme>))]
     public AppTheme Theme { get; set; }
 
-    public static WindowPreferences Load()
+    public static WindowPreferences Load(string? path = null)
     {
+        path ??= Path.Join(AppPaths.Root, "window.json");
         try
         {
-            return File.Exists(FilePath) ? JsonSerializer.Deserialize<WindowPreferences>(File.ReadAllText(FilePath)) ?? new() : new();
+            var preferences = File.Exists(path) ? JsonSerializer.Deserialize<WindowPreferences>(File.ReadAllText(path)) ?? new() : new();
+            preferences._path = path;
+            return preferences;
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
-            return new();
+            return new() { _path = path };
         }
     }
 
@@ -76,38 +80,47 @@ internal sealed class WindowPreferences
 }
 
 /// <summary>The window: the sidebar pages, the first-run setup, and the actions problems offer.</summary>
-internal sealed class MainViewModel : ObservableObject
+internal sealed class MainViewModel : ObservableObject, IDisposable
 {
     private NavItem _selected;
     private SetupViewModel? _setup;
+    private readonly CancellationTokenSource _lifetime = new();
+    private Task? _supplements;
+    private long _lastSetupEdit;
 
-    public MainViewModel()
+    public MainViewModel(IFolderPicker folderPicker, bool startBackgroundWork = true, string? profileRoot = null)
     {
-        Preferences = WindowPreferences.Load();
-        LogPage = new LogViewModel();
+        FolderPicker = folderPicker;
+        StartBackgroundWork = startBackgroundWork;
+        ProfileRoot = profileRoot ?? AppPaths.Root;
+        HistoryPath = Path.Join(ProfileRoot, "history");
+        SettingsPath = Path.Join(ProfileRoot, SettingsOptions.DefaultSettingsFile);
+        Mount = new MountController(SettingsPath);
+        Preferences = WindowPreferences.Load(Path.Join(ProfileRoot, "window.json"));
+        LogPage = new LogViewModel(startTimer: startBackgroundWork);
         Home = new HomeViewModel(this);
         Settings = new SettingsViewModel(this);
         Cache = new CacheViewModel(this);
-        Packages = new PackagesViewModel(Mount, Preferences, MeshHttp, MeshInstalls, PackagesFolder);
+        Packages = new PackagesViewModel(Mount, Preferences, MeshHttp, MeshInstalls, PackagesFolder, lifetime: Lifetime);
         // The Build tab sets the packages folder through the Settings page, so that page shows it and checks it as its own box does.
-        BuildScenery = new BuildSceneryViewModel(Mount, () => SettingsDocument.Load(SettingsDocument.DefaultPath).Get("xplane"), PackagesFolder,
-            folder => Settings.PackagesFolder = folder, new SceneryBuildPreferencesStore(SceneryBuildPreferencesStore.DefaultPath));
+        BuildScenery = new BuildSceneryViewModel(Mount, () => SettingsDocument.Load(SettingsPath).Get("xplane"), PackagesFolder,
+            folder => Settings.PackagesFolder = folder, new SceneryBuildPreferencesStore(Path.Join(ProfileRoot, "scenery-build.json")), FolderPicker);
         PackagesPage = new PackagesPageViewModel(Packages, BuildScenery);
-        Scenery = new SceneryViewModel(Mount, () => SettingsDocument.Load(SettingsDocument.DefaultPath).Get("xplane"));
-        Airports = new AirportsViewModel(Mount, () => SettingsDocument.Load(SettingsDocument.DefaultPath).Get("xplane"));
-        About = new AboutViewModel();
-        Addons = new AddonsViewModel(MeshHttp, () => SettingsDocument.Load(SettingsDocument.DefaultPath).Get("xplane"), Path.Join(AppPaths.Root, "addons"));
+        Scenery = new SceneryViewModel(Mount, () => SettingsDocument.Load(SettingsPath).Get("xplane"));
+        Airports = new AirportsViewModel(Mount, () => SettingsDocument.Load(SettingsPath).Get("xplane"));
+        About = new AboutViewModel(settingsPath: SettingsPath);
+        Addons = new AddonsViewModel(MeshHttp, () => SettingsDocument.Load(SettingsPath).Get("xplane"), Path.Join(ProfileRoot, "addons"), Lifetime);
         Navigation =
         [
-            new NavItem("Home", "", Home),
-            new NavItem("Settings", "", Settings),
-            new NavItem("Cache", "", Cache),
-            new NavItem("Packages", "", PackagesPage),
-            new NavItem("X-Plane Custom Scenery", "", Scenery),
-            new NavItem("Airports", "", Airports),
-            new NavItem("Add-ons", "\uEA86", Addons),
-            new NavItem("Log", "", LogPage),
-            new NavItem("About", "", About),
+            new NavItem("Home", Icons.Home, Home),
+            new NavItem("Settings", Icons.Settings, Settings),
+            new NavItem("Cache", Icons.HardDrive, Cache),
+            new NavItem("Packages", Icons.Download, PackagesPage),
+            new NavItem("X-Plane Custom Scenery", Icons.MapLayers, Scenery),
+            new NavItem("Airports", Icons.Airplane, Airports),
+            new NavItem("Add-ons", Icons.Puzzle, Addons),
+            new NavItem("Log", Icons.ReportDocument, LogPage),
+            new NavItem("About", Icons.Info, About),
         ];
         _selected = Navigation[0];
         NavItem addons = Navigation.First(n => n.Page == Addons);
@@ -119,14 +132,20 @@ internal sealed class MainViewModel : ObservableObject
         };
         HandleProblem = new RelayCommand<ProblemAction>(Handle);
         Donate = new RelayCommand(() => Shell.Open(AboutViewModel.DonationPage));
-        ChangeTheme = new RelayCommand(() => Theme = Theme.Next(WindowsTheme.AppsUseLight));
+        ChangeTheme = new RelayCommand(() => Theme = Theme.Next(AppThemeExtensions.SystemUsesLight));
         Mount.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(MountController.State)) Raise(nameof(SidebarStatus));
         };
     }
 
-    public MountController Mount { get; } = new();
+    public bool StartBackgroundWork { get; }
+    public CancellationToken Lifetime => _lifetime.Token;
+    public IFolderPicker FolderPicker { get; }
+    public MountController Mount { get; }
+    public string ProfileRoot { get; }
+    public string SettingsPath { get; }
+    public string HistoryPath { get; }
     public WindowPreferences Preferences { get; }
     public HomeViewModel Home { get; }
     public SettingsViewModel Settings { get; }
@@ -136,7 +155,7 @@ internal sealed class MainViewModel : ObservableObject
     /// <summary>The client mesh downloads share, the setup's and the Packages page's.</summary>
     public HttpClient MeshHttp { get; } = PackagesViewModel.CreateHttpClient();
     /// <summary>One region install or delete at a time, from the Packages page or the setup.</summary>
-    public InstallSlot MeshInstalls { get; } = new();
+    public InstallSlot MeshInstalls { get; } = new(RelayCommand.Refresh);
     /// <summary>Photo-terrain packages made from X-Plane's own Global Scenery, for the tiles picked on a map: the Packages page's Build tab.</summary>
     public BuildSceneryViewModel BuildScenery { get; }
     /// <summary>The Packages page: its Download and Build tabs.</summary>
@@ -191,10 +210,10 @@ internal sealed class MainViewModel : ObservableObject
     /// <summary>Opens the donation page, from the sidebar.</summary>
     public ICommand Donate { get; }
 
-    /// <summary>The sidebar's theme button: Windows, the other look than Windows', Windows' look kept fixed, back to Windows.</summary>
+    /// <summary>The sidebar's theme button: Follow the system, then pin the other theme, then pin the system's current theme.</summary>
     public ICommand ChangeTheme { get; }
 
-    /// <summary>The window's theme (the Windows one follows Windows): applied at once and remembered for the next start.</summary>
+    /// <summary>The current theme, applied immediately and saved for the next start.</summary>
     public ThemeChoice Theme
     {
         get => ThemeChoice.Of(Preferences.Theme);
@@ -221,11 +240,11 @@ internal sealed class MainViewModel : ObservableObject
             RunSetup();
             return;
         }
-        _ = AddLackingTilesAsync();
+        _supplements = AddLackingTilesAsync();
         if (Preferences.AutoStart) await Mount.StartAsync().ConfigureAwait(true);
     }
 
-    private static string? PackagesFolder() => SettingsDocument.Load(SettingsDocument.DefaultPath).Get("base-packages");
+    private string? PackagesFolder() => SettingsDocument.Load(SettingsPath).Get("base-packages");
 
     /// <summary>The tiles AutoOrtho lacks, added to the installed regions without them; Home shows it while it runs.</summary>
     private async Task AddLackingTilesAsync()
@@ -234,9 +253,10 @@ internal sealed class MainViewModel : ObservableObject
         IReadOnlyList<string> added = [];
         try
         {
-            var updater = new SupplementUpdater(MeshHttp, PackagesViewModel.Supplements(MeshHttp), MeshInstalls, PackagesFolder, RelayCommand.Refresh);
-            added = await updater.RunAsync(progress, CancellationToken.None).ConfigureAwait(true);
+            var updater = new SupplementUpdater(MeshHttp, PackagesViewModel.Supplements(MeshHttp), MeshInstalls, PackagesFolder);
+            added = await updater.RunAsync(progress, Lifetime).ConfigureAwait(true);
         }
+        catch (OperationCanceledException) when (Lifetime.IsCancellationRequested) { }
         catch (Exception ex)
         {
             // Runs unawaited as the window opens: nothing that goes wrong may vanish, or stop the window.
@@ -250,9 +270,9 @@ internal sealed class MainViewModel : ObservableObject
     }
 
     /// <summary>No settings file yet, or one without the folders a mount needs.</summary>
-    public static bool NeedsSetup()
+    public bool NeedsSetup()
     {
-        SettingsDocument settings = SettingsDocument.Load(SettingsDocument.DefaultPath);
+        SettingsDocument settings = SettingsDocument.Load(SettingsPath);
         return settings.Get("cache") is null
                || (settings.Get("base-packages") ?? settings.Get("source")) is null
                || (settings.Get("xplane") ?? settings.Get("mountpoint")) is null;
@@ -260,16 +280,53 @@ internal sealed class MainViewModel : ObservableObject
 
     public void RunSetup() => Setup = new SetupViewModel(this);
 
-    public void CloseSetup() => Setup = null;
+    public void SaveBuildChoices()
+    {
+        BuildSceneryViewModel? setup = Setup?.Builder;
+        if (setup is not null && setup.LastEdit > BuildScenery.LastEdit) setup.SaveChoices();
+        else if (BuildScenery.LastEdit > _lastSetupEdit) BuildScenery.SaveChoices();
+    }
+
+    public void CloseSetup()
+    {
+        SaveBuildChoices();
+        if (Setup is { } setup)
+        {
+            _lastSetupEdit = Math.Max(_lastSetupEdit, setup.Builder.LastEdit);
+            setup.Builder.Detach();
+        }
+        Setup = null;
+        RelayCommand.Refresh();
+    }
 
     /// <summary>The setup saved the settings: show them, and start when asked to.</summary>
     public async Task FinishSetupAsync(bool startNow)
     {
-        Setup = null;
+        CloseSetup();
         Settings.Reload();
         SelectedNav = Navigation[0];
         Home.OnShown();
         if (startNow) await Mount.StartAsync().ConfigureAwait(true);
+    }
+
+    public async Task StopBackgroundWorkAsync()
+    {
+        await _lifetime.CancelAsync().ConfigureAwait(true);
+        Home.StopBackgroundWork();
+        Settings.StopBackgroundWork();
+        Cache.Map.StopBackgroundWork();
+        Addons.StopBackgroundWork();
+        Packages.StopInstall();
+        LogPage.Dispose();
+        if (_supplements is { } supplements) await supplements.ConfigureAwait(true);
+        await UiWork.JoinAsync().ConfigureAwait(true);
+    }
+
+    public void Dispose()
+    {
+        MeshHttp.Dispose();
+        _lifetime.Dispose();
+        Mount.Dispose();
     }
 
     private void Handle(ProblemAction action)
@@ -283,10 +340,10 @@ internal sealed class MainViewModel : ObservableObject
                 RunSetup();
                 break;
             case ProblemAction.DownloadDriver:
-                Shell.Open(MountDrivers.Current.Detect().Help.AbsoluteUri);
+                Shell.Open(DesktopDriver.Probe().DownloadUri.AbsoluteUri);
                 break;
             case ProblemAction.OpenCustomScenery:
-                if (SettingsDocument.Load(SettingsDocument.DefaultPath).Get("xplane") is { } xplane)
+                if (SettingsDocument.Load(SettingsPath).Get("xplane") is { } xplane)
                     Shell.Open(Path.Join(xplane, "Custom Scenery"));
                 break;
         }

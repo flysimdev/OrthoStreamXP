@@ -9,13 +9,17 @@ internal sealed class AboutViewModel : ObservableObject, IPage
 {
     public const string ProjectPage = Setup.AppUpdates.Repository;
     public const string DonationPage = "https://www.paypal.com/donate/?hosted_button_id=KHUJKNM8PXR7E";
-    private DriverInfo _driver = MountDrivers.Current.Detect();
+    private DesktopDriver _driver;
+    private readonly Func<DesktopDriver> _probe;
 
-    public AboutViewModel()
+    public AboutViewModel(Func<DesktopDriver>? probe = null, string? settingsPath = null)
     {
+        SettingsFile = settingsPath ?? SettingsDocument.DefaultPath;
+        _probe = probe ?? (() => DesktopDriver.Probe());
+        _driver = _probe();
         OpenProject = new RelayCommand(() => Shell.Open(ProjectPage));
-        OpenSettingsFile = new RelayCommand(() => Shell.Reveal(SettingsDocument.DefaultPath));
-        GetDriver = new RelayCommand(() => Shell.Open(_driver.Help.AbsoluteUri));
+        OpenSettingsFile = new RelayCommand(() => Shell.Reveal(SettingsFile));
+        GetDriver = new RelayCommand(() => Shell.Open(_driver.DownloadUri.AbsoluteUri));
     }
 
     public ICommand OpenProject { get; }
@@ -25,16 +29,16 @@ internal sealed class AboutViewModel : ObservableObject, IPage
     public string Version { get; } =
         typeof(AboutViewModel).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "";
 
-    public string DriverStatus => MountDrivers.StatusText(_driver, OperatingSystem.IsWindows());
-    public bool DriverMissing => !_driver.Installed;
-    public string DriverName => _driver.Name;
-    public string GetDriverText => $"Get {DriverName}";
+    public string DriverStatus => _driver.Status;
+    public bool DriverMissing => !_driver.Available;
+    public string DriverName => _driver.DisplayName;
+    public string GetDriverText => _driver.DownloadLabel;
 
-    public string SettingsFile { get; } = SettingsDocument.DefaultPath;
+    public string SettingsFile { get; }
 
     public void OnShown()
     {
-        _driver = MountDrivers.Current.Detect();
+        _driver = _probe();
         Raise(nameof(DriverStatus));
         Raise(nameof(DriverMissing));
         Raise(nameof(DriverName));

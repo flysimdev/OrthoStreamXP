@@ -24,8 +24,9 @@ internal enum ProblemAction
 internal sealed record UserProblem(string Title, string Message, ProblemAction Action = ProblemAction.None, string? ActionLabel = null);
 
 /// <summary>Starts and stops the mount for the window, and turns failures into <see cref="UserProblem"/>s.</summary>
-internal sealed class MountController : ObservableObject
+internal sealed class MountController(string? settingsPath = null, Func<IMountDriver>? driverFactory = null) : ObservableObject, IDisposable
 {
+    private readonly string _settingsPath = settingsPath ?? SettingsDocument.DefaultPath;
     private MountState _state;
     private UserProblem? _problem;
     private MountSession? _session;
@@ -39,6 +40,7 @@ internal sealed class MountController : ObservableObject
             if (!Set(ref _state, value)) return;
             Raise(nameof(IsRunning));
             Raise(nameof(IsStopped));
+            Raise(nameof(IsTransitioning));
             RelayCommand.Refresh();
         }
     }
@@ -46,6 +48,8 @@ internal sealed class MountController : ObservableObject
     public bool IsRunning => State == MountState.Running;
 
     public bool IsStopped => State == MountState.Stopped;
+
+    public bool IsTransitioning => State is MountState.Starting or MountState.Stopping;
 
     /// <summary>Why the last start failed, until the next start.</summary>
     public UserProblem? Problem
@@ -67,7 +71,7 @@ internal sealed class MountController : ObservableObject
     public IReadOnlyList<string> ChangedSinceStart()
     {
         if (StartedWith is not { } started || State != MountState.Running) return [];
-        string path = SettingsDocument.DefaultPath;
+        string path = _settingsPath;
         DateTime written = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : default;
         if (_changes is { } known && known.Written == written) return known.Names;
         IReadOnlyDictionary<string, string> now = SettingsDocument.Load(path).Values();
@@ -105,79 +109,146 @@ internal sealed class MountController : ObservableObject
         private set => Set(ref _lastReview, value);
     }
 
-    public async Task StartAsync()
+    private readonly Lock _operations = new();
+    private readonly CancellationTokenSource _forcedStartupStop = new();
+    private Task<(MountSession Session, IReadOnlyDictionary<string, string> Values)>? _workerStart;
+    private Task? _starting, _pendingStop, _cleanup;
+    private int _preventStarts;
+
+    public bool StartsBlocked => Volatile.Read(ref _preventStarts) != 0;
+    public void BlockStarts() => Interlocked.Exchange(ref _preventStarts, 1);
+    public void AllowStarts() => Interlocked.Exchange(ref _preventStarts, 0);
+
+    public Task StartAsync()
     {
-        if (State != MountState.Stopped) return;
-        Problem = null;
-        LastReview = null;
-        State = MountState.Starting;
-        Log.Step("Starting OrthoStreamXP");
-        try
+        lock (_operations)
         {
-            IMountDriver driver = MountDrivers.Current;
-            DriverInfo info = driver.Detect();
-            if (!info.Installed)
+            if (StartsBlocked || State != MountState.Stopped || _starting is { IsCompleted: false })
+                return _starting ?? Task.CompletedTask;
+            CancellationToken token = _forcedStartupStop.Token;
+            _cleanup = null;
+            _workerStart = Task.Run(() =>
             {
-                Problem = new UserProblem(info.Problem is null ? "A filesystem driver is needed" : "The filesystem driver is unavailable",
-                    MountDrivers.StatusText(info, OperatingSystem.IsWindows(), setup: true),
-                    ProblemAction.DownloadDriver, "Get driver");
-                State = MountState.Stopped;
-                return;
-            }
-            string path = SettingsDocument.DefaultPath;
-            MountSession session = await Task.Run(() =>
-            {
+                IMountDriver driver = driverFactory?.Invoke() ?? MountDrivers.Current;
+                DesktopDriver status = DesktopDriver.Probe(driver);
+                if (!status.Available) throw new MissingDriverException(status);
+                string path = _settingsPath;
                 SettingsDocument document = SettingsDocument.Load(path);
-                StartedWith = document.Values();
-                _changes = null;
                 MountSettings settings = MountSettings.FromValues(document.Parse(), console: false);
                 Log.Configure(settings.LogOutput, settings.LogPath, settings.LogDetail);
                 if (settings.LogOutput.HasFlag(LogOutput.File)) Log.Info($"Log file: {settings.LogPath}{(settings.LogDetail ? " (detailed)" : "")}");
                 Log.Info($"Settings file: {path}");
-                return MountSession.Start(settings, driver);
-            }).ConfigureAwait(true);
-            _session = session;
+                return (MountSession.Start(settings, driver, token), document.Values());
+            }, token);
+
+            // Register the publishing task before State subscribers can request a stop.
+            var published = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _starting = published.Task;
+            Problem = null;
+            LastReview = null;
+            State = MountState.Starting;
+            Log.Step("Starting OrthoStreamXP");
+            UiWork.Observe(() => PublishStartAsync(_workerStart, published));
+            return _starting;
+        }
+    }
+
+    private async Task PublishStartAsync(Task<(MountSession Session, IReadOnlyDictionary<string, string> Values)> started,
+        TaskCompletionSource published)
+    {
+        try
+        {
+            var result = await started.ConfigureAwait(true);
+            _session = result.Session;
+            StartedWith = result.Values;
+            _changes = null;
             XPlaneWasRunningAtStart = SystemCheck.IsXPlaneRunning() == true;
             StartedAt = DateTime.Now;
             State = MountState.Running;
-            _ = ObserveCompletionAsync(session);
+            UiWork.Observe(() => ObserveCompletionAsync(result.Session));
         }
-        catch (Exception ex) when (ex is SettingsException or IOException or UnauthorizedAccessException or DllNotFoundException
-                                       or TypeInitializationException or BadImageFormatException or InvalidOperationException)
+        catch (OperationCanceledException) when (_forcedStartupStop.IsCancellationRequested)
+        {
+            State = MountState.Stopped;
+        }
+        catch (Exception ex)
         {
             Log.Error("OrthoStreamXP could not start", ex);
-            Problem = Explain(ex);
-            _session = null;
-            State = MountState.Stopped;
+            Problem = ex is MissingDriverException missing
+                ? new UserProblem("The filesystem driver is unavailable", missing.Driver.Remediation,
+                    ProblemAction.DownloadDriver, missing.Driver.DownloadLabel)
+                : Explain(ex);
+            State = _session is null ? MountState.Stopped : MountState.Running;
+        }
+        finally
+        {
+            published.TrySetResult();
         }
     }
 
-    private Task? _pendingStop;
+    public Task WhenStableAsync() => _pendingStop is { IsCompleted: false } stop ? stop : _starting ?? Task.CompletedTask;
 
     public Task StopAsync(bool hurry = false)
     {
-        if (_session is not { } session) return Task.CompletedTask;
         if (_pendingStop is { IsCompleted: false })
         {
-            if (hurry) _ = session.StopAsync(hurry: true);
+            if (hurry && _session is { } active) UiWork.Observe(() => CleanUpAsync(active, hurry: true));
             return _pendingStop;
         }
-        return _pendingStop = StopCoreAsync(session, hurry);
+        return _pendingStop = StopCoreAsync(hurry);
     }
 
-    private async Task StopCoreAsync(MountSession session, bool hurry)
+    // Only this path is used by OS callbacks. It can complete while the UI is blocked in a native callback or dialog.
+    public async Task StopForSessionEndAsync()
     {
+        BlockStarts();
+        await _forcedStartupStop.CancelAsync().ConfigureAwait(false);
+        Task<(MountSession Session, IReadOnlyDictionary<string, string> Values)>? starting;
+        lock (_operations) starting = _workerStart;
+        if (starting is null) return;
+        MountSession session;
+        try
+        {
+            (session, _) = await starting.ConfigureAwait(false);
+        }
+        catch (Exception ex) when (!ex.Data.Contains("Mount cleanup"))
+        {
+            return; // Startup either never mounted or completed its rollback.
+        }
+        await CleanUpAsync(session, hurry: true).ConfigureAwait(false);
+    }
+
+    private Task CleanUpAsync(MountSession session, bool hurry)
+    {
+        lock (_operations)
+        {
+            if (hurry)
+            {
+                Task expedited = session.StopAsync(hurry: true);
+                if (_cleanup is null || _cleanup.IsFaulted || _cleanup.IsCanceled) _cleanup = FinishAsync(expedited);
+            }
+            return _cleanup is null || _cleanup.IsFaulted || _cleanup.IsCanceled
+                ? _cleanup = FinishAsync(session.StopAsync())
+                : _cleanup;
+        }
+
+        async Task FinishAsync(Task stop)
+        {
+            await stop.ConfigureAwait(false);
+            // A hurried stop returns once detached. MountSession retains its workers until they finish.
+            session.Dispose();
+        }
+    }
+
+    private async Task StopCoreAsync(bool hurry)
+    {
+        await Task.Yield();
+        if (_starting is { } starting) await starting.ConfigureAwait(true);
+        if (_session is not { } session) return;
         State = MountState.Stopping;
         try
         {
-            await Task.Run(async () =>
-            {
-                await session.StopAsync(hurry).ConfigureAwait(false);
-                session.Dispose();
-                // The streamed textures' RAM copies were large arrays. An ordinary collection frees them but keeps the
-                // memory for reuse (3.9 GB stayed with an idle window); an aggressive one gives it back to Windows.
-                GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
-            }).ConfigureAwait(true);
+            await CleanUpAsync(session, hurry).ConfigureAwait(true);
             Log.Step("OrthoStreamXP stopped: the photo scenery is no longer shown to X-Plane");
             LastReview = session.Review;
             LastReport = session.Report;
@@ -205,6 +276,13 @@ internal sealed class MountController : ObservableObject
             Problem = new UserProblem("The scenery disconnected", ex.Message);
             await StopAsync(hurry: true).ConfigureAwait(true);
         }
+    }
+
+    public void Dispose() => _forcedStartupStop.Dispose();
+
+    private sealed class MissingDriverException(DesktopDriver driver) : Exception(driver.Status)
+    {
+        public DesktopDriver Driver { get; } = driver;
     }
 
     /// <summary>Turns a start failure into words and a way out.</summary>

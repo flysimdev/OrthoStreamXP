@@ -86,7 +86,7 @@ public sealed class MountSessionTests : IDisposable
         Assert.Equal([0, 1, 2], driver.Detached.Order());
     }
 
-    private sealed class Driver : IMountDriver
+    internal sealed class Driver : IMountDriver
     {
         public List<Host> Hosts { get; } = [];
         public ConcurrentQueue<int> Detached { get; } = new();
@@ -101,7 +101,7 @@ public sealed class MountSessionTests : IDisposable
         }
     }
 
-    private sealed class Host(Driver driver, int index) : ISceneryMountHost
+    internal sealed class Host(Driver driver, int index) : ISceneryMountHost
     {
         public int Index { get; } = index;
         public bool Disposed { get; private set; }

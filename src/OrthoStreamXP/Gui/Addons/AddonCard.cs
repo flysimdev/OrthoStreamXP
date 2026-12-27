@@ -1,6 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
-using System.Windows.Media;
+using Avalonia.Media.Imaging;
 using OrthoStreamXP.Setup;
 
 namespace OrthoStreamXP.Gui;
@@ -18,17 +18,17 @@ internal sealed class AddonCard : ObservableObject
     private bool _placesKnown, _filling, _busy, _confirming, _removing;
     private InstallProgress? _progress;
     private string? _error;
-    private ImageSource? _picture;
+    private Bitmap? _picture;
 
     public AddonCard(AddonsViewModel owner, Addon addon)
     {
         _owner = owner;
         Addon = addon;
-        Install = new RelayCommand(() => _owner.InstallOrOffer(this), () => _owner.CanInstall(this));
+        Install = new AsyncRelayCommand(_ => _owner.InstallOrOfferAsync(this), () => _owner.CanInstall(this));
         Stop = new RelayCommand(_owner.StopInstall, () => Busy);
         AskRemove = new RelayCommand(() => Confirming = true, () => _owner.CanRemove(this));
         CancelRemove = new RelayCommand(() => Confirming = false);
-        Remove = new RelayCommand(() => _ = _owner.RemoveAsync(this), () => _owner.CanRemove(this));
+        Remove = new AsyncRelayCommand(_ => _owner.RemoveAsync(this), () => _owner.CanRemove(this));
         OpenPage = new RelayCommand(() => Shell.Open(Addon.ProjectPage));
     }
 
@@ -117,13 +117,15 @@ internal sealed class AddonCard : ObservableObject
 
     public bool UpToDate => Installed?.Version is { } version && Release is { } release && version == release.Version;
 
-    public ImageSource? Picture
+    public Bitmap? Picture
     {
         get => _picture;
         set
         {
-            Set(ref _picture, value);
+            Bitmap? previous = _picture;
+            if (!Set(ref _picture, value)) return;
             Raise(nameof(HasPicture));
+            previous?.Dispose();
         }
     }
 

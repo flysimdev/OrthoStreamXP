@@ -1,40 +1,51 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <WindowsHead Condition="'$(RuntimeIdentifier)' == ''">$([MSBuild]::IsOSPlatform('Windows'))</WindowsHead>
-    <WindowsHead Condition="$(RuntimeIdentifier.StartsWith('win-'))">true</WindowsHead>
-    <MacHead Condition="'$(RuntimeIdentifier)' == ''">$([MSBuild]::IsOSPlatform('OSX'))</MacHead>
-    <MacHead Condition="$(RuntimeIdentifier.StartsWith('osx-'))">true</MacHead>
+    <WindowsTarget Condition="'$(RuntimeIdentifier)' == ''">$([MSBuild]::IsOSPlatform('Windows'))</WindowsTarget>
+    <WindowsTarget Condition="$(RuntimeIdentifier.StartsWith('win-'))">true</WindowsTarget>
+    <MacTarget Condition="'$(RuntimeIdentifier)' == ''">$([MSBuild]::IsOSPlatform('OSX'))</MacTarget>
+    <MacTarget Condition="$(RuntimeIdentifier.StartsWith('osx-'))">true</MacTarget>
     <TargetFramework>net10.0</TargetFramework>
-    <OutputType>Library</OutputType>
+    <OutputType>Exe</OutputType>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <AssemblyName>orthostreamxp</AssemblyName>
     <RootNamespace>OrthoStreamXP</RootNamespace>
     <Version>1.1.0</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <DebugType>embedded</DebugType>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <AvaloniaIncludeApplicationIconAsWindowIcon>false</AvaloniaIncludeApplicationIconAsWindowIcon>
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishAot>false</PublishAot>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(WindowsHead)' == 'true'">
-    <TargetFramework>net10.0-windows</TargetFramework>
-    <OutputType>Exe</OutputType>
-    <SelfContained>false</SelfContained>
+  <PropertyGroup Condition="'$(WindowsTarget)' == 'true'">
+    <OutputType>WinExe</OutputType>
     <ApplicationIcon>orthostreamxp.ico</ApplicationIcon>
-    <!-- The program is the window; app.manifest keeps Explorer from opening a console. -->
-    <UseWPF>true</UseWPF>
-    <DefineConstants>$(DefineConstants);HAS_WINFSP</DefineConstants>
-    <!-- Only for the notification-area icon (NotifyIcon), which WPF lacks; same Windows Desktop runtime as WPF. -->
-    <UseWindowsForms>true</UseWindowsForms>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <!-- WPF's Windows 11 (Fluent) theme is marked experimental. -->
-    <NoWarn>$(NoWarn);WPF0001</NoWarn>
-    <!-- Publishing for an explicit RID produces one orthostreamxp.exe (the .NET 10 runtime is still required). -->
-    <PublishSingleFile>true</PublishSingleFile>
-    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <PublishReadyToRun>true</PublishReadyToRun>
+    <DefineConstants>$(DefineConstants);HAS_WINFSP</DefineConstants>
     <!-- WinFsp installs its managed API next to the native DLLs; override with -p:WinFspDir=... if needed. -->
     <WinFspDir Condition="'$(WinFspDir)' == ''">$(MSBuildProgramFiles32)\WinFsp</WinFspDir>
   </PropertyGroup>
+
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <SelfContained>false</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <PublishReadyToRun>true</PublishReadyToRun>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Gui/Assets/Icons/FluentSystemIcons-Regular.ttf;Gui/Assets/FluentSystemIcons-Regular.json;Gui/Assets/FluentSystemIcons.LICENSE;Gui/Assets/FluentSystemIcons.md;Gui/Assets/Tray/*.png;orthostreamxp.ico;orthostreamxp.png" />
+    <PackageReference Include="Avalonia" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Skia" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Controls.ColorPicker" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Controls.DataGrid" Version="11.3.12" />
+    <PackageReference Include="FluentAvaloniaUI" Version="2.5.1" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
+  </ItemGroup>
 
   <ItemGroup>
     <Compile Include="Platform/MacOs/*.cs;Platform/MountDrivers.cs" />
@@ -42,13 +53,18 @@
     <InternalsVisibleTo Include="OrthoStreamXP.Tests" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(WindowsHead)' == 'true'">
-    <Compile Include="Program.cs;Gui/**/*.cs;Platform/Windows/*.cs;Setup/Installation/Installation.cs;Setup/Installation/AppUpdates.cs;Setup/Installation/UpdateCheck.cs" />
-    <PackageReference Include="Velopack" Version="1.2.161" />
+  <ItemGroup>
+    <Compile Include="Program.cs;Gui/App.axaml.cs;Gui/MainWindow.axaml.cs;Gui/AppTheme.cs;Gui/GuiHost.cs;Gui/TrayIcon.cs;Gui/MountController.cs;Gui/Icons.cs" />
+    <Compile Include="Gui/DesktopDriver.cs;Gui/ShutdownCoordinator.cs;Gui/ActivationRequests.cs" />
+    <Compile Include="Gui/Mvvm/**/*.cs;Gui/ViewModels/**/*.cs;Gui/Home/**/*.cs;Gui/Settings/**/*.cs;Gui/Scenery/**/*.cs;Gui/Addons/**/*.cs;Gui/Airports/**/*.cs;Gui/Packages/**/*.cs;Gui/Building/**/*.cs" />
+    <Compile Include="Gui/Map/TileMapModel.cs;Gui/Map/MapProjection.cs;Gui/Map/RouteView.cs;Gui/Map/Cities.cs" />
+    <Compile Include="Gui/Views/MessageDialog.axaml.cs;Gui/Views/UpdateDialog.axaml.cs" />
+    <Compile Include="Setup/Installation/Installation.cs;Setup/Installation/AppUpdates.cs;Setup/Installation/UpdateCheck.cs" />
+    <EmbeddedResource Include="Gui/Map/cities.csv" LogicalName="OrthoStreamXP.cities.csv" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(WindowsHead)' != 'true'">
-    <Compile Include="Gui/Home/ReleaseNotes.cs;Gui/Home/XPlaneWatch.cs;Gui/Settings/ColourPreview.cs;Gui/Settings/SettingNames.cs;Gui/Scenery/SceneryPackSearch.cs;Gui/Packages/InstallSlot.cs;Gui/Packages/SupplementUpdater.cs;Gui/Map/TileMapModel.cs;Gui/ViewModels/LogLine.cs;Gui/Mvvm/ObservableObject.cs;Gui/Building/RegionSearch.cs" />
+  <ItemGroup Condition="'$(WindowsTarget)' == 'true'">
+    <Compile Include="Platform/Windows/*.cs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -62,32 +78,19 @@
     </Reference>
   </ItemGroup>
 
-  <ItemGroup Condition="'$(WindowsHead)' == 'true'">
-    <!-- Only the example is shipped, so publishing never overwrites the user's orthostreamxp.ini. -->
+  <ItemGroup>
+    <!-- Ship the example beside the executable and preserve the live settings. -->
     <None Update="orthostreamxp.example.ini" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(WindowsHead)' == 'true'">
-    <Resource Include="orthostreamxp.ico" />
-    <Resource Include="orthostreamxp.png" />
-    <!-- City names for the maps: Natural Earth's populated places (public domain). -->
-    <EmbeddedResource Include="Gui\Map\cities.csv" LogicalName="OrthoStreamXP.cities.csv" />
-    <!-- WPF projects leave these out of the implicit usings; the engine uses them everywhere. -->
-    <Using Include="System.IO" />
-    <Using Include="System.Net.Http" />
-    <!-- Windows Forms is used by name only (Gui\TrayIcon.cs): its types would clash with WPF's (Application, MessageBox, Point...). -->
-    <Using Remove="System.Windows.Forms" />
-    <Using Remove="System.Drawing" />
-  </ItemGroup>
-
-  <ItemGroup Condition="'$(WindowsHead)' == 'true'">
+  <ItemGroup Condition="'$(WindowsTarget)' == 'true'">
     <Reference Include="winfsp-msil">
       <HintPath>$(WinFspDir)\bin\winfsp-msil.dll</HintPath>
       <Private>true</Private>
     </Reference>
   </ItemGroup>
 
-  <ItemGroup Condition="'$(WindowsHead)' == 'true'">
+  <ItemGroup>
     <!--
       Every decoded tile (196 KB) and build picture (up to 64 MB) is a large object, which .NET does not move by default:
       a flight's hundreds of thousands of them among the long-lived cached ones can leave the heap mostly free gaps
@@ -102,7 +105,7 @@
     symbols (~96 MB) or WinFsp API docs. winfsp-msil.dll stays a separate file because it checks its own
     file version at start-up, which fails inside a single-file bundle (its location is empty there).
   -->
-  <Target Name="ShapePublishFolder" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(WindowsHead)' == 'true'">
+  <Target Name="ShapePublishFolder" AfterTargets="ComputeResolvedFilesToPublishList">
     <ItemGroup>
       <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb' or '%(Extension)' == '.xml'" />
       <ResolvedFileToPublish Condition="'%(Filename)' == 'winfsp-msil'">
@@ -111,17 +114,17 @@
     </ItemGroup>
   </Target>
 
-  <PropertyGroup Condition="'$(MacHead)' == 'true'">
+  <PropertyGroup Condition="'$(MacTarget)' == 'true'">
     <MacFuseShimDir>$(MSBuildThisFileDirectory)../../native/macos_fuse</MacFuseShimDir>
     <MacFuseShim>$(MacFuseShimDir)/liborthostreamxp_fuse.dylib</MacFuseShim>
   </PropertyGroup>
-  <ItemGroup Condition="'$(MacHead)' == 'true'">
+  <ItemGroup Condition="'$(MacTarget)' == 'true'">
     <None Include="$(MacFuseShim)" Link="liborthostreamxp_fuse.dylib"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
           ExcludeFromSingleFile="true" />
   </ItemGroup>
   <Target Name="BuildMacFuseShim" BeforeTargets="PrepareForBuild"
-          Condition="'$(MacHead)' == 'true' and $([MSBuild]::IsOSPlatform('OSX')) and '$(MacFuseShim)' == '$(MacFuseShimDir)/liborthostreamxp_fuse.dylib'"
+          Condition="'$(MacTarget)' == 'true' and $([MSBuild]::IsOSPlatform('OSX')) and '$(MacFuseShim)' == '$(MacFuseShimDir)/liborthostreamxp_fuse.dylib'"
           Inputs="$(MacFuseShimDir)/build-macos.sh;$(MacFuseShimDir)/darwin_fuse_abi.h;$(MacFuseShimDir)/fuse_shim.c;$(MacFuseShimDir)/fuse_shim.h"
           Outputs="$(MacFuseShim)">
     <Exec Command="bash &quot;$(MacFuseShimDir)/build-macos.sh&quot;" />

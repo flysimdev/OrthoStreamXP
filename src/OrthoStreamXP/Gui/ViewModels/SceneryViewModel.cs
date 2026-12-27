@@ -1,6 +1,4 @@
 using System.Collections.ObjectModel;
-using System.ComponentModel;
-using System.Windows.Data;
 using System.Windows.Input;
 using OrthoStreamXP.Scenery;
 
@@ -15,7 +13,8 @@ internal sealed class SceneryViewModel : ObservableObject, IPage
 {
     private readonly MountController _mount;
     private readonly Func<string?> _xplane;
-    private readonly ICollectionView _shown;
+    private readonly ObservableCollection<SceneryPackRow> _shown = [];
+    private bool _updatingRows;
     private string? _message;
     private string _searchText = "";
     private SceneryPackSearch _search = new(null);
@@ -25,11 +24,13 @@ internal sealed class SceneryViewModel : ObservableObject, IPage
     {
         _mount = mount;
         _xplane = xplane;
-        // The list on the page shows this view of Rows: the rows the search keeps, in the file's order.
-        _shown = CollectionViewSource.GetDefaultView(Rows);
-        _shown.Filter = row => _search.Matches(((SceneryPackRow)row).Entry);
+        Shown = new(_shown);
+        Rows.CollectionChanged += (_, _) =>
+        {
+            if (!_updatingRows) RebuildShown();
+        };
         Refresh = new RelayCommand(Load);
-        OpenFolder = new RelayCommand(() => Shell.Open(CustomScenery!), () => CustomScenery is { } folder && Directory.Exists(folder));
+        OpenFolder = new DirectoryCommand(() => CustomScenery);
         _mount.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName != nameof(MountController.State)) return;
@@ -43,6 +44,7 @@ internal sealed class SceneryViewModel : ObservableObject, IPage
     }
 
     public ObservableCollection<SceneryPackRow> Rows { get; } = [];
+    public ReadOnlyObservableCollection<SceneryPackRow> Shown { get; }
     public ICommand Refresh { get; }
     public ICommand OpenFolder { get; }
 
@@ -63,10 +65,7 @@ internal sealed class SceneryViewModel : ObservableObject, IPage
         {
             if (!Set(ref _searchText, value ?? "")) return;
             _search = new SceneryPackSearch(_searchText);
-            _shown.Refresh();
-            Raise(nameof(IsSearching));
-            Raise(nameof(CanDrag));
-            RaiseCount();
+            RebuildShown();
         }
     }
 
@@ -79,18 +78,18 @@ internal sealed class SceneryViewModel : ObservableObject, IPage
     /// </summary>
     public void ShowInList(SceneryPackRow row)
     {
-        foreach (SceneryPackRow other in Rows) other.IsHighlighted = false;
-        row.IsHighlighted = true;
+        if (!Rows.Contains(row)) return;
+        foreach (SceneryPackRow other in Rows) other.IsHighlighted = ReferenceEquals(other, row);
         Search = "";
     }
 
     /// <summary>How many packages the list has, and how many of them the search keeps.</summary>
-    public string? CountText => _search.CountText(Rows.Count(r => _search.Matches(r.Entry)), Rows.Count);
+    public string? CountText => _search.CountText(Shown.Count, Rows.Count);
 
     /// <summary>While searching: why the rows cannot be dragged, or that nothing matches.</summary>
     public string? SearchNote =>
         _search.IsEmpty || Rows.Count == 0 ? null
-        : Rows.Any(r => _search.Matches(r.Entry)) ? (CanEdit ? "Clear the search to drag packages into a new order." : null)
+        : Shown.Count > 0 ? (CanEdit ? "Clear the search to drag packages into a new order." : null)
         : $"No package matches \"{_searchText.Trim()}\".";
 
     public bool HasSearchNote => SearchNote is not null;
@@ -119,31 +118,42 @@ internal sealed class SceneryViewModel : ObservableObject, IPage
 
     private void Load()
     {
-        Rows.Clear();
-        Message = null;
-        Raise(nameof(FileText));
-        RelayCommand.Refresh();
-        if (CustomScenery is not { } folder)
-        {
-            RaiseCount();
-            return;
-        }
-        var list = new SceneryPackList(folder);
+        _updatingRows = true;
         try
         {
-            var streamed = new HashSet<string>(_mount.Running?.Packages.Select(p => p.Name) ?? [], StringComparer.OrdinalIgnoreCase);
-            foreach (SceneryPackEntry entry in list.Read())
-                Rows.Add(new SceneryPackRow(entry, streamed.Contains(entry.Name), Switch));
-            if (Rows.Count == 0) Message = $"{list.FilePath} lists no scenery yet: X-Plane writes it when it starts.";
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Message = $"Could not read {list.FilePath}: {ex.Message}";
+            Rows.Clear();
+            Message = null;
+            Raise(nameof(FileText));
+            if (CustomScenery is not { } folder) return;
+            var list = new SceneryPackList(folder);
+            try
+            {
+                var streamed = new HashSet<string>(_mount.Running?.Packages.Select(p => p.Name) ?? [], StringComparer.OrdinalIgnoreCase);
+                foreach (SceneryPackEntry entry in list.Read())
+                    Rows.Add(new SceneryPackRow(entry, streamed.Contains(entry.Name), Switch));
+                if (Rows.Count == 0) Message = $"{list.FilePath} lists no scenery yet: X-Plane writes it when it starts.";
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Message = $"Could not read {list.FilePath}: {ex.Message}";
+            }
         }
         finally
         {
-            RaiseCount();
+            _updatingRows = false;
+            RebuildShown();
+            RelayCommand.Refresh();
         }
+    }
+
+    private void RebuildShown()
+    {
+        _shown.Clear();
+        foreach (SceneryPackRow row in Rows)
+            if (_search.Matches(row.Entry)) _shown.Add(row);
+        Raise(nameof(IsSearching));
+        Raise(nameof(CanDrag));
+        RaiseCount();
     }
 
     private void RaiseCount()
@@ -155,7 +165,7 @@ internal sealed class SceneryViewModel : ObservableObject, IPage
 
     private bool Switch(SceneryPackRow row, bool enabled)
     {
-        if (!CanEdit || CustomScenery is not { } folder) return false;
+        if (!CanEdit || !Rows.Contains(row) || CustomScenery is not { } folder) return false;
         try
         {
             new SceneryPackList(folder).SetEnabled(row.Path, enabled);
@@ -176,14 +186,26 @@ internal sealed class SceneryViewModel : ObservableObject, IPage
     public void Drop(SceneryPackRow row, int insertAt)
     {
         int from = Rows.IndexOf(row);
-        if (!CanDrag || CustomScenery is not { } folder || from < 0 || insertAt < 0 || insertAt > Rows.Count) return;
+        if (!CanDrag || CustomScenery is not { } folder || from < 0 || insertAt < 0 || insertAt > Rows.Count
+            || !Shown.SequenceEqual(Rows)) return;
         int to = insertAt > from ? insertAt - 1 : insertAt;
         if (to == from) return;
         try
         {
-            if (new SceneryPackList(folder).MoveTo(row.Path, to) && Rows.Count == new SceneryPackList(folder).Read().Count)
+            var list = new SceneryPackList(folder);
+            if (list.Read().Select(entry => entry.Path).SequenceEqual(Rows.Select(item => item.Path), StringComparer.Ordinal)
+                && list.MoveTo(row.Path, to) && Rows.Count == list.Read().Count)
             {
-                Rows.Move(from, to);
+                _updatingRows = true;
+                try
+                {
+                    Rows.Move(from, to);
+                    _shown.Move(from, to);
+                }
+                finally
+                {
+                    _updatingRows = false;
+                }
                 Message = null;
                 Log.Info($"Moved {row.Path} to place {to + 1} in {SceneryPacks.FileName}");
             }

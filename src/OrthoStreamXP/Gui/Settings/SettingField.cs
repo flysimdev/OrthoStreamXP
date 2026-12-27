@@ -18,6 +18,7 @@ internal sealed class SettingField : ObservableObject
     private bool _loading;
 
     public SettingField(string key, string label, string help, FieldKind kind, Action<string, string?> save,
+        IFolderPicker folderPicker, Func<bool> canEdit,
         double min = 0, double max = 0, bool decimals = false, IReadOnlyList<Choice>? choices = null,
         string on = "true", string off = "false", string? placeholder = null)
     {
@@ -33,10 +34,7 @@ internal sealed class SettingField : ObservableObject
         _on = on;
         _off = off;
         Placeholder = placeholder;
-        Browse = new RelayCommand(() =>
-        {
-            if (Shell.PickFolder(Label, Value) is { } folder) Value = folder;
-        });
+        Browse = FolderPicker.Command(folderPicker, Label, () => Value, folder => Value = folder, canEdit);
     }
 
     public string Key { get; }
