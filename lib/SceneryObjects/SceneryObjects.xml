@@ -4317,6 +4317,9 @@
         <member name="F:OrthoLifeXP.Models.ForestFiles.Planted">
             <summary>Those of trees planted in rows, which stand where they should but for a few hundredths of the metres between them.</summary>
         </member>
+        <member name="F:OrthoLifeXP.Models.ForestFiles.VineRows">
+            <summary>Metres between the rows of a vineyard: its plants are closer in the row, so that they make one.</summary>
+        </member>
         <member name="M:OrthoLifeXP.Models.ForestFiles.All">
             <summary>All of them: the name in the library, the file and its text.</summary>
         </member>
@@ -4498,7 +4501,7 @@
             <summary>
             Paints the texture of our trees seen from near: strips of bark side by side at the left, each as high as the texture,
             then two columns of sprays, which grow from the middle of their lower edge. The right half has the palms' bark and frond,
-            and room for more. With it goes a relief as X-Plane's forests
+            the vines' spray and room for more. With it goes a relief as X-Plane's forests
             have it: red and green for the slope, blue for how much light a leaf lets through (none for bark), opacity for dullness.
             </summary>
         </member>
@@ -5510,6 +5513,12 @@
         <member name="F:OrthoLifeXP.Models.TreeMesh.BarkPerMetre">
             <summary>The pixels of bark along a metre of a limb.</summary>
         </member>
+        <member name="P:OrthoLifeXP.Models.TreeMesh.FarLight">
+            <summary>
+            How light its far picture is painted, 1 as it is. Meshes close together shade each other, which flat pictures do not: without
+            this a field is lighter from where X-Plane goes over to them.
+            </summary>
+        </member>
         <member name="P:OrthoLifeXP.Models.TreeMesh.Indices">
             <summary>Three to a triangle, clockwise from its front, as X-Plane has them. Leaves have a front on either side.</summary>
         </member>
@@ -5552,8 +5561,8 @@
         <member name="T:OrthoLifeXP.Models.TreeModels">
             <summary>
             The trees X-Plane has none of: umbrella acacias, thorn bushes, baobabs, eucalypts (gums), bamboo, and the broad dense
-            crowns of mangos, neems and figs, the Mediterranean's umbrella pines, and what is planted in the tropics: oil palms,
-            rubber trees and coffee.
+            crowns of mangos, neems and figs, the Mediterranean's umbrella pines, and what is planted in rows: oil palms,
+            rubber trees, coffee and vines.
             </summary>
         </member>
         <member name="M:OrthoLifeXP.Models.TreeModels.Acacia(OrthoLifeXP.Models.Dice,System.Double,OrthoLifeXP.Models.Bark)">
@@ -5585,6 +5594,12 @@
         </member>
         <member name="M:OrthoLifeXP.Models.TreeModels.Rubber(OrthoLifeXP.Models.Dice,System.Double)">
             <summary>Planted close: a slim straight trunk, bare to the middle, and a narrow crown.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Models.TreeModels.Vine(OrthoLifeXP.Models.Dice)">
+            <summary>
+            One plant of a trained row: a bare stem and leaves from the knee up. X-Plane does not say how it turns a tree, so it is about
+            round, and as wide as the plants are apart: that makes the row.
+            </summary>
         </member>
         <member name="M:OrthoLifeXP.Models.TreeModels.Clump(OrthoLifeXP.Models.TreeMesh,OrthoLifeXP.Models.Dice,OrthoLifeXP.Models.Spray,OrthoLifeXP.Models.Point3,OrthoLifeXP.Models.Point3,System.Int32,System.Double,System.Double,OrthoLifeXP.Models.Point3)">
             <summary>Cards of leaves in an ellipsoid, each hung about its middle.</summary>
