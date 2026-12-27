@@ -1,0 +1,568 @@
+<UserControl x:Class="OrthoStreamXP.Gui.SettingsView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:gui="using:OrthoStreamXP.Gui"
+             xmlns:setup="using:OrthoStreamXP.Setup"
+             xmlns:textures="using:OrthoStreamXP.Textures"
+             x:ClassModifier="internal" x:DataType="gui:SettingsViewModel">
+    <UserControl.Styles>
+        <Style Selector="Slider:disabled">
+            <Setter Property="Opacity" Value="0.4" />
+        </Style>
+        <Style Selector="TextBlock.SliderValue">
+            <Setter Property="Width" Value="80" />
+            <Setter Property="Margin" Value="12,0,0,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.SliderValue:disabled">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
+        </Style>
+        <Style Selector="TextBlock.StatusLine">
+            <Setter Property="Margin" Value="0,6,0,0" />
+        </Style>
+        <Style Selector="TextBlock.invalid">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        </Style>
+        <Style Selector="TextBlock.FitText">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+        </Style>
+        <Style Selector="TextBlock.FitText.suits">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+        </Style>
+        <Style Selector="Border#PreviewPin.pinned">
+            <Setter Property="Background" Value="{DynamicResource SolidBackgroundFillColorBaseBrush}" />
+        </Style>
+        <Style Selector="Border#PreviewPinLayer.pinned">
+            <Setter Property="Background" Value="{DynamicResource LayerFillColorDefaultBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <UserControl.Resources>
+        <!-- A preset card's content -->
+        <DataTemplate x:Key="PresetTemplate" x:DataType="gui:PresetOption">
+            <RadioButton Classes="ChoiceCard" GroupName="SettingsQuality"
+                         IsChecked="{Binding IsSelected, Mode=TwoWay}" AutomationProperties.Name="{Binding Title}">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" />
+                            <Border Classes="Badge" IsVisible="{Binding IsRecommended}">
+                                <TextBlock Text="{Binding RecommendedBadge}" />
+                            </Border>
+                        </StackPanel>
+                        <!-- The preset's own resolution: kept for each preset, used while the settings are at it -->
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="16,0,0,0" Cursor="Arrow"
+                                    IsVisible="{Binding OffersResolution}">
+                            <!-- Dynamic's base: the preset it is near the ground -->
+                            <StackPanel Orientation="Horizontal" Margin="0,0,16,0" IsVisible="{Binding OffersBase}">
+                                <TextBlock Text="Base" Classes="Caption" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <ComboBox Width="100" ItemsSource="{Binding Bases}" DisplayMemberBinding="{CompiledBinding Name, DataType=setup:QualityPreset}"
+                                          SelectedItem="{Binding Base, Mode=TwoWay}" AutomationProperties.Name="Dynamic base"
+                                          ToolTip.Tip="The quality near the ground. Higher up, the photos are held to Sharp's detail from 5,000 ft and Balanced's from 25,000 ft, where they are coarser than the base. Ultra or Sharp download less than Extra near the ground, for a slower connection." />
+                            </StackPanel>
+                            <TextBlock Text="Resolution" Classes="Caption" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <ComboBox Width="120" ItemsSource="{Binding Resolutions}" DisplayMemberBinding="{CompiledBinding Label, DataType=textures:TextureResolution}"
+                                      SelectedItem="{Binding Resolution, Mode=TwoWay}" AutomationProperties.Name="{Binding Title, StringFormat='{}{0} resolution'}"
+                                      ToolTip.Tip="How much this preset's textures are shrunk, from the same imagery: Medium halves them in most areas and keeps the airports sharp, Low halves them all. Less graphics memory, RAM and disk; less detail." />
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Text="{Binding RecommendedReason}" Classes="Caption" Margin="0,2,0,0"
+                               Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                               IsVisible="{Binding RecommendedReason, Converter={StaticResource Visible}}" />
+                    <!-- The other cards: that it also suits this computer, at which resolution, or why it does not -->
+                    <TextBlock Classes="Caption FitText" Classes.suits="{Binding Suits}" Text="{Binding FitText}" Margin="0,2,0,0"
+                               IsVisible="{Binding FitText, Converter={StaticResource Visible}}" />
+                    <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                    <TextBlock Text="{Binding ResolutionText}" Classes="Caption" Margin="0,4,0,0" TextWrapping="Wrap"
+                               Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                               IsVisible="{Binding ResolutionText, Converter={StaticResource Visible}}" />
+                    <TextBlock Text="{Binding Details}" Classes="Caption" Margin="0,6,0,0" />
+                    <TextBlock Text="{Binding BestFor}" Classes="Caption" Margin="0,2,0,0" />
+                    <TextBlock Text="{Binding MemoryText}" Classes="Caption" Margin="0,2,0,0" />
+                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0" IsVisible="{Binding MemoryWarning, Converter={StaticResource Visible}}">
+                        <TextBlock Classes="Icon" Text="{x:Static gui:Icons.Warning}" FontSize="14" VerticalAlignment="Top" Margin="0,1,8,0"
+                                   Foreground="{DynamicResource SystemFillColorCautionBrush}" />
+                        <TextBlock Text="{Binding MemoryWarning}" TextWrapping="Wrap" MaxWidth="640" Foreground="{DynamicResource SystemFillColorCautionBrush}" />
+                    </StackPanel>
+                </StackPanel>
+            </RadioButton>
+        </DataTemplate>
+
+        <!-- A setting: label and explanation on the left, its control on the right -->
+        <DataTemplate x:Key="FieldTemplate" x:DataType="gui:SettingField">
+            <Border Classes="Card RowCard">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                        <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Help}" Classes="Caption" Margin="0,2,0,0"
+                                   IsVisible="{Binding Help, Converter={StaticResource Visible}}" />
+                        <TextBlock Text="{Binding Error}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" FontSize="12" Margin="0,4,0,0"
+                                   IsVisible="{Binding Error, Converter={StaticResource Visible}}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBox Width="110" Text="{Binding Value, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                 IsVisible="{Binding Kind, Converter={StaticResource Is}, ConverterParameter=Number}"
+                                 AutomationProperties.Name="{Binding Label}" HorizontalContentAlignment="Right" />
+                        <TextBox Width="260" Text="{Binding Value, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                 IsVisible="{Binding Kind, Converter={StaticResource Is}, ConverterParameter=Text}"
+                                 AutomationProperties.Name="{Binding Label}" ToolTip.Tip="{Binding Placeholder}" />
+                        <StackPanel Orientation="Horizontal" Spacing="8"
+                                    IsVisible="{Binding Kind, Converter={StaticResource Is}, ConverterParameter=Folder}">
+                            <TextBox Width="260" Text="{Binding Value, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                     AutomationProperties.Name="{Binding Label}" ToolTip.Tip="{Binding Placeholder}" />
+                            <Button Content="Browse…" Command="{Binding Browse}" />
+                        </StackPanel>
+                        <CheckBox Classes="Switch" IsChecked="{Binding IsOn, Mode=TwoWay}"
+                                  IsVisible="{Binding Kind, Converter={StaticResource Is}, ConverterParameter=Toggle}"
+                                  AutomationProperties.Name="{Binding Label}" Content="{Binding OnOffText}" />
+                        <ComboBox Width="300" ItemsSource="{Binding Choices}" SelectedItem="{Binding SelectedChoice, Mode=TwoWay}"
+                                  IsVisible="{Binding Kind, Converter={StaticResource Is}, ConverterParameter=Choice}"
+                                  AutomationProperties.Name="{Binding Label}"
+                                  DisplayMemberBinding="{CompiledBinding Label, DataType=gui:Choice}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid>
+        <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="36,28,36,36" MaxWidth="900">
+                <TextBlock Text="Settings" Classes="PageTitle" />
+
+                <!-- While the streaming runs (or starts or stops): the settings are shown, not editable -->
+                <Border CornerRadius="6" Padding="14,12" Margin="0,8,0,8" BorderThickness="1" Background="{DynamicResource InfoBarWarningSeverityBackgroundBrush}"
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" IsVisible="{Binding IsLocked}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Classes="Icon" Text="{x:Static gui:Icons.Lock}" VerticalAlignment="Top" Margin="0,2,12,0"
+                                   Foreground="{DynamicResource SystemFillColorCautionBrush}" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding LockedText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="These are the settings the streaming uses now. Changes apply from its next start." TextWrapping="Wrap" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <Button Grid.Column="2" Content="Stop streaming" Command="{Binding StopStreaming}" Classes="accent"
+                                Margin="16,0,0,0" VerticalAlignment="Center" />
+                    </Grid>
+                </Border>
+                <TextBlock Text="{Binding SaveError}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Margin="0,0,0,8"
+                           IsVisible="{Binding SaveError, Converter={StaticResource Visible}}" />
+
+                <!-- Grouped in tabs; the restart banner, the "Saved" note and the file stay in view -->
+                <TabControl Name="Tabs" SelectedIndex="{Binding Tab, Mode=TwoWay}" Margin="0,8,0,0" Background="Transparent" BorderThickness="0" Padding="0,12,0,0">
+                    <TabControl.ItemsPanel>
+                        <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                    </TabControl.ItemsPanel>
+                    <TabItem Header="Quality">
+                        <StackPanel Margin="0,4,0,0" IsEnabled="{Binding CanEdit}">
+                            <!-- Quality -->
+                            <TextBlock Classes="Caption" Margin="2,0,0,10"
+                                       Text="How sharp the ground is, how much graphics memory it takes, and how long a new area takes to load. Each choice comes with settings tested for it, and keeps its own textures in the cache, so you can switch at any time." />
+                            <ItemsControl ItemsSource="{Binding Presets}" ItemTemplate="{StaticResource PresetTemplate}" Focusable="False" />
+                            <TextBlock Text="{Binding CustomLevelNote}" Foreground="{DynamicResource SystemFillColorCautionBrush}" TextWrapping="Wrap" Margin="2,0,0,8"
+                                       IsVisible="{Binding CustomLevelNote, Converter={StaticResource Visible}}" />
+
+                            <!-- Ground detail: X-Plane's decals over the photos -->
+                            <TextBlock Text="Ground detail" Classes="SectionTitle" FontSize="16" Margin="2,28,0,2" />
+                            <TextBlock Classes="Secondary" Margin="2,0,0,10" TextWrapping="Wrap"
+                                       Text="X-Plane's own grass and dirt texture, drawn over the photos up close." />
+                            <Border Classes="Card RowCard">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                                        <TextBlock Text="Ground detail" />
+                                        <TextBlock Classes="Caption" Margin="0,2,0,0" TextWrapping="Wrap"
+                                                   Text="Adds a grass and dirt pattern on top of the photos, seen when you are on the ground or flying low. At 30 % (the lowest, and the default) the pattern is faint and the photos stay clean and sharp. Higher values give the ground more texture up close, but make the photos look grainier. Try it if the ground looks too flat to you during taxi or landing." />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Slider Width="200" Minimum="30" Maximum="100" TickFrequency="10" SmallChange="10" IsSnapToTickEnabled="True" VerticalAlignment="Center"
+                                                Value="{Binding GroundDetail, Mode=TwoWay, Delay=400}" AutomationProperties.Name="Ground detail" />
+                                        <TextBlock Text="{Binding GroundDetailText}" Classes="SliderValue" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                    </TabItem>
+                    <TabItem Header="Folders">
+                        <StackPanel Margin="0,4,0,0" IsEnabled="{Binding CanEdit}">
+                            <!-- Folders -->
+                            <Border Classes="Card RowCard">
+                                <StackPanel>
+                                    <TextBlock Text="X-Plane folder" />
+                                    <Grid Margin="0,8,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Text="{Binding XPlaneFolder, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="X-Plane folder" />
+                                        <Button Grid.Column="1" Content="Browse…" Command="{Binding BrowseXPlane}" Margin="8,0,0,0" />
+                                    </Grid>
+                                    <TextBlock Text="{Binding XPlaneStatus}" Classes="Caption StatusLine" Classes.invalid="{Binding !XPlaneOk}" />
+                                </StackPanel>
+                            </Border>
+                            <Border Classes="Card RowCard">
+                                <StackPanel>
+                                    <TextBlock Text="Scenery packages folder" />
+                                    <TextBlock Classes="Caption" Text="The folder that holds your scenery packages: each is a folder with an Earth nav data folder in it." />
+                                    <Grid Margin="0,8,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Text="{Binding PackagesFolder, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Scenery packages folder" />
+                                        <Button Grid.Column="1" Content="Browse…" Command="{Binding BrowsePackages}" Margin="8,0,0,0" />
+                                    </Grid>
+                                    <TextBlock Text="{Binding PackagesStatus}" Classes="Caption StatusLine" Classes.invalid="{Binding !PackagesOk}" />
+                                </StackPanel>
+                            </Border>
+                            <Border Classes="Card RowCard">
+                                <StackPanel>
+                                    <TextBlock Text="Cache folder" />
+                                    <TextBlock Classes="Caption" Text="Where OrthoStreamXP keeps the textures it builds. A fast SSD with plenty of space is best." />
+                                    <Grid Margin="0,8,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Text="{Binding CacheFolder, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Cache folder" />
+                                        <Button Grid.Column="1" Content="Browse…" Command="{Binding BrowseCache}" Margin="8,0,0,0" />
+                                    </Grid>
+                                    <TextBlock Text="{Binding CacheStatus}" Classes="Caption StatusLine" />
+                                </StackPanel>
+                            </Border>
+
+                        </StackPanel>
+                    </TabItem>
+                    <TabItem Header="Pictures and download">
+                        <StackPanel Margin="0,4,0,0" IsEnabled="{Binding CanEdit}">
+                            <!-- Pictures and download -->
+                            <Border Classes="Card RowCard">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                                        <TextBlock Text="Where the pictures come from" />
+                                        <TextBlock Classes="Caption" Margin="0,2,0,0" Text="Bing has the sharpest pictures in most places; Esri (ArcGIS) can be newer or clearer in some regions. The second one fills the gaps." />
+                                    </StackPanel>
+                                    <ComboBox Grid.Column="1" Width="300" VerticalAlignment="Center" ItemsSource="{Binding Providers}" DisplayMemberBinding="{CompiledBinding Label, DataType=gui:Choice}"
+                                              SelectedItem="{Binding Provider, Mode=TwoWay}" AutomationProperties.Name="Where the pictures come from" />
+                                </Grid>
+                            </Border>
+                            <Border Classes="Card RowCard">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                                        <TextBlock Text="Downloads at once" />
+                                        <TextBlock Classes="Caption" Margin="0,2,0,0"
+                                                   Text="Your internet connection sets the speed: beyond about 160 more downloads only wait longer. Lower it if other programs need the connection while you fly." />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Slider Width="200" Minimum="16" Maximum="256" TickFrequency="16" SmallChange="16" IsSnapToTickEnabled="True" VerticalAlignment="Center"
+                                                Value="{Binding DownloadWorkers, Mode=TwoWay, Delay=400}" AutomationProperties.Name="Downloads at once" />
+                                        <TextBlock Text="{Binding DownloadWorkersText}" Classes="SliderValue" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                            <Border Classes="Card RowCard" DataContext="{Binding ConnectionTest}" x:DataType="gui:ConnectionTestViewModel">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                                        <TextBlock Text="Test my connection" />
+                                        <TextBlock Classes="Caption" Margin="0,2,0,0" TextWrapping="Wrap" Text="About 30 seconds and 30 MB of real picture tiles from your chosen source, to suggest the downloads at once and the quality your connection keeps up with. Not while the scenery is streaming." />
+                                        <TextBlock Classes="Caption" Margin="0,4,0,0" TextWrapping="Wrap" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                                   Text="Speeds change during the day: test a few times, at different hours, and choose a number in the middle of the results." />
+                                        <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Text="{Binding Status}"
+                                                   IsVisible="{Binding Status, Converter={StaticResource Visible}}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="{Binding UseText}" Command="{Binding Use}" Margin="0,0,8,0" Padding="12,4"
+                                                IsVisible="{Binding CanUse}" />
+                                        <Button Content="{Binding RunText}" Command="{Binding Run}" Padding="12,4" AutomationProperties.Name="Test my connection" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                        </StackPanel>
+                    </TabItem>
+                    <TabItem Header="Colours">
+                        <StackPanel Margin="0,-4,0,0">
+                            <!-- Preview: a photo from the cache before and after the settings below (shown while streaming too).
+                                 It stays at the top while the settings scroll under it (StickyHeader), on the page's backdrop. -->
+                            <Border x:Name="PreviewPin" Padding="0,8">
+                                <Border x:Name="PreviewPinLayer">
+                                    <Border Classes="Card RowCard" Margin="0" DataContext="{Binding ColourPreview}" x:DataType="gui:ColourPreviewViewModel">
+                                        <StackPanel>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                                                    <TextBlock Text="Preview" />
+                                                    <TextBlock Classes="Caption" Margin="0,2,0,0" TextWrapping="Wrap"
+                                                               Text="A photo from your cache, as downloaded and as X-Plane will get it with the settings below." />
+                                                </StackPanel>
+                                                <Button Grid.Column="1" Content="Another photo" Command="{Binding NextPhoto}" Padding="12,4" VerticalAlignment="Center" />
+                                            </Grid>
+                                            <TextBlock Classes="Caption" Margin="0,12,0,0" TextWrapping="Wrap" Text="{Binding Status}"
+                                                       IsVisible="{Binding Status, Converter={StaticResource Visible}}" />
+                                            <Grid Margin="0,12,0,0" IsVisible="{Binding HasPicture}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="12" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                </Grid.RowDefinitions>
+                                                <TextBlock Text="Before" Classes="Caption" Margin="0,0,0,4" />
+                                                <TextBlock Grid.Column="2" Text="After" Classes="Caption" Margin="0,0,0,4" />
+                                                <Image Grid.Row="1" Source="{Binding Before}" MaxWidth="360" Stretch="Uniform" HorizontalAlignment="Left"
+                                                       RenderOptions.BitmapInterpolationMode="HighQuality" AutomationProperties.Name="The photo as downloaded" />
+                                                <Image Grid.Row="1" Grid.Column="2" Source="{Binding After}" MaxWidth="360" Stretch="Uniform" HorizontalAlignment="Left"
+                                                       RenderOptions.BitmapInterpolationMode="HighQuality" AutomationProperties.Name="The photo with the colour settings" />
+                                            </Grid>
+                                            <TextBlock Classes="Caption" Margin="0,8,0,0" TextWrapping="Wrap"
+                                                       IsVisible="{Binding HasPicture}">
+                                                <Run Text="{Binding Place, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding Notes, Mode=OneWay}" />
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </Border>
+                                </Border>
+                            </Border>
+
+                            <StackPanel IsEnabled="{Binding CanEdit}">
+                                <!-- Seasons -->
+                                <TextBlock Text="Seasons" Classes="SectionTitle" FontSize="16" Margin="2,24,0,2" />
+                                <TextBlock Classes="Secondary" Margin="2,0,0,10"
+                                           Text="Changes the colours of the vegetation to the season of your flight." />
+                                <Border Classes="Card RowCard">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                                            <TextBlock Text="Colour the scenery for the season" />
+                                            <TextBlock Classes="Caption" Margin="0,2,0,0" TextWrapping="Wrap"
+                                                       Text="Most photos are taken in summer. This turns leaves yellow and rust in autumn, leaves trees bare and fields brown in winter, and makes spring fresh green, by X-Plane's date and the place (the southern hemisphere too). Conifers, roofs, roads and water stay as they are, and snow is left to X-Plane's weather. Your cache keeps the photos as downloaded: changing this never downloads them again." />
+                                        </StackPanel>
+                                        <CheckBox Grid.Column="1" Classes="Switch" IsChecked="{Binding SeasonsOn, Mode=TwoWay}" Content="{Binding SeasonsOnText}"
+                                                  AutomationProperties.Name="Colour the scenery for the season" />
+                                    </Grid>
+                                </Border>
+                                <Border Classes="Card RowCard" IsEnabled="{Binding SeasonsOn}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                                            <TextBlock Text="Season" />
+                                            <TextBlock Classes="Caption" Margin="0,2,0,0" TextWrapping="Wrap"
+                                                       Text="Automatic follows the date of your flight in X-Plane; a new date shows from the next flight. Satellite follows it too, but colours the grass and fields as green as NASA's satellite pictures of the last year show each place: coasts stay green in a mild winter and fields dry out in a dry summer. Trees keep the calendar. It downloads about 2 MB for each area of 500 km, once a year." />
+                                        </StackPanel>
+                                        <ComboBox Grid.Column="1" Width="300" VerticalAlignment="Center" ItemsSource="{Binding SeasonChoices}" DisplayMemberBinding="{CompiledBinding Label, DataType=gui:Choice}"
+                                                  SelectedItem="{Binding Season, Mode=TwoWay}" AutomationProperties.Name="Season" />
+                                    </Grid>
+                                </Border>
+                                <Border Classes="Card RowCard" IsEnabled="{Binding SeasonsOn}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                                            <TextBlock Text="Strength" />
+                                            <TextBlock Classes="Caption" Margin="0,2,0,0" Text="How far the colours move towards the season. 100 % is the full change." />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Slider Width="200" Minimum="0" Maximum="100" TickFrequency="10" SmallChange="10" IsSnapToTickEnabled="True" VerticalAlignment="Center"
+                                                    Value="{Binding SeasonStrength, Mode=TwoWay, Delay=400}" AutomationProperties.Name="Season strength" />
+                                            <TextBlock Text="{Binding SeasonStrengthText}" Classes="SliderValue" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+
+                                <!-- Exposure -->
+                                <TextBlock Text="Exposure" Classes="SectionTitle" FontSize="16" Margin="2,28,0,2" />
+                                <TextBlock Classes="Secondary" Margin="2,0,0,10"
+                                           Text="Darkens photos that look too bright next to X-Plane's own scenery." />
+                                <Border Classes="Card RowCard">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                                            <TextBlock Text="Exposure" />
+                                            <TextBlock Classes="Caption" Margin="0,2,0,0" TextWrapping="Wrap"
+                                                       Text="How much light the photos let through, like a camera's exposure. 100 % shows them as downloaded; 50 % is one stop darker. Your cache keeps the photos as downloaded: changing this never downloads them again." />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Slider Width="200" Minimum="50" Maximum="100" TickFrequency="5" SmallChange="5" IsSnapToTickEnabled="True" VerticalAlignment="Center"
+                                                    Value="{Binding Exposure, Mode=TwoWay, Delay=400}" AutomationProperties.Name="Exposure" />
+                                            <TextBlock Text="{Binding ExposureText}" Classes="SliderValue" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+
+                            </StackPanel>
+                        </StackPanel>
+                    </TabItem>
+                    <TabItem Header="Night">
+                        <StackPanel Margin="0,4,0,0" IsEnabled="{Binding CanEdit}">
+                            <!-- Night lights: street lamps on the photo scenery after dark -->
+                            <TextBlock Text="Night lights" Classes="SectionTitle" FontSize="16" Margin="2,0,0,2" />
+                            <TextBlock Classes="Secondary" Margin="2,0,0,10" TextWrapping="Wrap"
+                                       Text="Towns lit at night, as on X-Plane's own scenery." />
+                            <Border Classes="Card RowCard">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                                        <TextBlock Text="Light the towns at night" />
+                                        <TextBlock Classes="Caption" Margin="0,2,0,0" TextWrapping="Wrap"
+                                                   Text="Without this, the photo scenery is dark at night except for X-Plane's roads and buildings. With it on, street lamps, their glow and lit windows are drawn along X-Plane's roads, more in towns than in the country, and X-Plane fades them in at dusk. The roads come from the overlays installed with your regions. Each tile's lights are made the first time X-Plane loads it and kept in the cache, so the first flight over an area takes a little more processor time." />
+                                    </StackPanel>
+                                    <CheckBox Grid.Column="1" Classes="Switch" IsChecked="{Binding NightLightsOn, Mode=TwoWay}" Content="{Binding NightLightsOnText}"
+                                              AutomationProperties.Name="Light the towns at night" />
+                                </Grid>
+                            </Border>
+
+                            <!-- Photos at night: no detailed photos downloaded while it is night in X-Plane -->
+                            <TextBlock Text="Photos at night" Classes="SectionTitle" FontSize="16" Margin="2,28,0,2" />
+                            <TextBlock Classes="Secondary" Margin="2,0,0,10" TextWrapping="Wrap"
+                                       Text="Fewer downloads on night flights, when the ground is too dark to see much of the photos." />
+                            <Border Classes="Card RowCard">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                                        <TextBlock Text="Skip the photos at night" />
+                                        <TextBlock Classes="Caption" Margin="0,2,0,0" TextWrapping="Wrap"
+                                                   Text="With this on, no detailed photos are downloaded while it is dark in X-Plane: the ground is a lower zoom level version of the photos, and the night lights, when they are on, shine on it as usual. Places you have flown over before stay sharp, and around sunset and sunrise the photos download as usual." />
+                                        <TextBlock Classes="Caption" Margin="0,6,0,0" TextWrapping="Wrap"
+                                                   Text="When a flight starts, X-Plane loads the area around the aircraft before it tells OrthoStreamXP the time of day, so that first area still gets its photos; the saving starts once the flight is running." />
+                                    </StackPanel>
+                                    <CheckBox Grid.Column="1" Classes="Switch" IsChecked="{Binding SkipPhotosAtNight, Mode=TwoWay}" Content="{Binding SkipPhotosAtNightText}"
+                                              AutomationProperties.Name="Skip the photos at night" />
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                    </TabItem>
+                    <TabItem Header="Tuning">
+                        <StackPanel Margin="0,4,0,0" IsEnabled="{Binding CanEdit}">
+                            <!-- Tuning: what the flights changed, and the way back -->
+                            <Border Classes="Card RowCard">
+                                <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                                            <TextBlock Text="Tuned from your flights" />
+                                            <TextBlock Text="{Binding TuningText}" Classes="Caption" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Content="Reset to defaults" Command="{Binding AskReset}" VerticalAlignment="Center" />
+                                    </Grid>
+                                    <ItemsControl ItemsSource="{Binding TunedRows}" Focusable="False" Margin="0,4,0,0"
+                                                  IsVisible="{Binding TunedRows.Count, Converter={StaticResource Visible}}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="gui:TunedRow">
+                                                <Grid Margin="0,8,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding Label}" TextWrapping="Wrap" Margin="0,0,16,0" />
+                                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                                        <TextBlock Text="{Binding Value}" FontWeight="SemiBold" />
+                                                        <TextBlock Text="{Binding Default}" Classes="Caption" Margin="12,0,0,0" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <!-- Asked in place, not in a pop-up -->
+                                    <Border Margin="0,12,0,0" Padding="12,10" CornerRadius="6" Background="{DynamicResource InfoBarWarningSeverityBackgroundBrush}"
+                                            IsVisible="{Binding ConfirmingReset}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding ResetQuestion}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="16,0,0,0">
+                                                <Button Content="Reset" Command="{Binding Reset}" Classes="accent" />
+                                                <Button Content="Cancel" Command="{Binding CancelReset}" Margin="8,0,0,0" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+
+                        </StackPanel>
+                    </TabItem>
+                    <TabItem Header="Other">
+                        <StackPanel Margin="0,4,0,0" IsEnabled="{Binding CanEdit}">
+                            <!-- The little the presets do not decide -->
+                            <ItemsControl ItemsSource="{Binding Other}" ItemTemplate="{StaticResource FieldTemplate}" Focusable="False" />
+
+                        </StackPanel>
+                    </TabItem>
+                </TabControl>
+
+                <!-- Where it is saved -->
+                <WrapPanel Margin="2,24,0,0">
+                    <TextBlock Classes="Caption" Text="Saved in " VerticalAlignment="Center" />
+                    <TextBlock Classes="Caption" Text="{Binding FilePath}" VerticalAlignment="Center" ToolTip.Tip="{Binding FilePath}" />
+                    <Button Content="Show the file" Classes="LinkButton" Command="{Binding OpenFile}" Margin="12,0,0,0" FontSize="12" VerticalAlignment="Center" />
+                    <Button Content="Run the setup again" Classes="LinkButton" Command="{Binding RunSetup}" Margin="16,0,0,0" FontSize="12" VerticalAlignment="Center" />
+                </WrapPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- "Saved": a moment after each change, over the page -->
+        <Border Name="Toast" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,28,24"
+                Padding="14,10" CornerRadius="8" BorderThickness="1" ZIndex="1"
+                Background="{DynamicResource SolidBackgroundFillColorTertiaryBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                BoxShadow="0 2 16 0 #40000000" Opacity="0" IsVisible="False" IsHitTestVisible="False"
+                AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding ToastText}">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Classes="Icon" Text="{x:Static gui:Icons.CheckMark}" Foreground="{DynamicResource SystemFillColorSuccessBrush}" Margin="0,0,10,0" />
+                <TextBlock Text="{Binding ToastText}" VerticalAlignment="Center" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

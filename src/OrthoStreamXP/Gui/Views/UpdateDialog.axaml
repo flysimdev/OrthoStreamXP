@@ -7,11 +7,12 @@
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
     <Grid Margin="24,20" RowDefinitions="Auto,*,Auto,Auto">
         <StackPanel Margin="0,0,0,16">
-            <TextBlock Text="{Binding Heading}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" />
-            <TextBlock Text="{Binding Intro}" Classes="Secondary" Margin="0,6,0,0" />
+            <TextBlock Name="Heading" Text="{Binding Heading}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock Name="Intro" Text="{Binding Intro}" Classes="Secondary" Margin="0,6,0,0" />
         </StackPanel>
         <Border Grid.Row="1" Classes="Card" Padding="0">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="20,14,20,16">
+            <ScrollViewer Name="NotesScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                          Padding="20,14,20,16">
                 <StackPanel>
                     <StackPanel Name="NotesPanel" />
                     <TextBlock Name="NoNotes" Classes="Secondary" IsVisible="False"
@@ -19,11 +20,11 @@
                 </StackPanel>
             </ScrollViewer>
         </Border>
-        <Button Grid.Row="2" Content="Release notes on GitHub" Classes="LinkButton" ToolTip.Tip="{Binding ReleasePage}"
+        <Button Grid.Row="2" Name="ReleasePageLink" Content="Release notes on GitHub" Classes="LinkButton" ToolTip.Tip="{Binding ReleasePage}"
                 HorizontalAlignment="Left" Margin="2,12,0,0" Click="OpenReleasePage" />
         <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0" Spacing="8">
             <Button Name="ConfirmButton" Content="{Binding ConfirmLabel}" Classes="accent" IsDefault="True" MinWidth="148" Click="Confirm" />
-            <Button Content="Not now" IsCancel="True" MinWidth="96" Click="Dismiss" />
+            <Button Name="CancelButton" Content="Not now" IsCancel="True" MinWidth="96" Click="Dismiss" />
         </StackPanel>
     </Grid>
 </Window>

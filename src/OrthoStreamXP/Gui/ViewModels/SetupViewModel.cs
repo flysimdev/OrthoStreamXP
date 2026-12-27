@@ -49,11 +49,12 @@ internal sealed class SetupViewModel : ObservableObject
     /// <summary>Downloads at once the connection test suggested in this setup, saved when it finishes.</summary>
     private int? _testedWorkers;
 
-    public SetupViewModel(MainViewModel main)
+    public SetupViewModel(MainViewModel main, Func<DesktopDriver>? probeDriver = null)
     {
         _main = main;
         SettingsDocument existing = SettingsDocument.Load(_main.SettingsPath);
-        _driver = DesktopDriver.Probe();
+        probeDriver ??= () => DesktopDriver.Probe();
+        _driver = probeDriver();
         // Before the folders are chosen below: each choice tells it where packages would be built. "Stream from here" and a
         // build that made tiles both make that folder this setup's packages folder.
         Builder = new BuildSceneryViewModel(_main.Mount, () => _xplane, () => BuildFolder, UsePackagesFolder,
@@ -98,9 +99,9 @@ internal sealed class SetupViewModel : ObservableObject
                 ChooseRecommended();
             });
 
-        Back = new RelayCommand(() => Step--, () => Step > 0);
+        Back = new RelayCommand(() => Step--, () => Step > 0 && Builder.IsIdle);
         Next = new RelayCommand(() => Step++, () => Step < StepTitles.Length - 1 && CanLeave(Step));
-        Finish = new AsyncRelayCommand(_ => FinishAsync(), () => Step == StepTitles.Length - 1);
+        Finish = new AsyncRelayCommand(_ => FinishAsync(), () => Step == StepTitles.Length - 1 && Builder.IsIdle);
         Cancel = new AsyncRelayCommand(async _ =>
         {
             await Builder.StopAndJoinAsync().ConfigureAwait(true);
@@ -108,7 +109,7 @@ internal sealed class SetupViewModel : ObservableObject
         }, lifetime: main.Lifetime);
         CheckDriver = new RelayCommand(() =>
         {
-            _driver = DesktopDriver.Probe();
+            _driver = probeDriver();
             Raise(nameof(DriverOk));
             Raise(nameof(DriverText));
             Raise(nameof(DriverName));
@@ -202,9 +203,27 @@ internal sealed class SetupViewModel : ObservableObject
 
     public bool XPlaneOk => SystemCheck.IsXPlaneFolder(_xplane);
 
-    public string XPlaneHint => XPlaneOptions.Count == 0 && _xplane is null
-        ? "X-Plane was not found automatically. Choose the folder it is installed in (the one with X-Plane.exe)."
-        : XPlaneOk ? "OrthoStreamXP shows your scenery packages in this X-Plane's Custom Scenery folder." : "That folder has no Custom Scenery folder: choose the folder X-Plane is installed in.";
+    public string XPlaneHint
+    {
+        get
+        {
+            string program = OperatingSystem.IsMacOS() ? "X-Plane.app" : "X-Plane.exe";
+            if (XPlaneOk) return "OrthoStreamXP shows your scenery packages in this X-Plane's Custom Scenery folder.";
+            string choose = $"Choose the installation folder containing {program} and Custom Scenery.";
+            return XPlaneOptions.Count == 0 && _xplane is null
+                ? $"X-Plane was not found automatically. {choose}"
+                : $"That folder is missing {program} or Custom Scenery. {choose}";
+        }
+    }
+
+    public static string PackageFolderExample
+    {
+        get
+        {
+            string example = OperatingSystem.IsMacOS() ? "/Users/alex/OrthoPackages" : @"D:\OrthoPackages";
+            return $"Choose the folder that holds your packages, such as {example}, with the packages Europe and Asia in it. Have none yet? Build your own below.";
+        }
+    }
 
     public bool PackagesOk => XPlaneOk && !SystemCheck.IsInCustomScenery(_packages, _xplane) && SystemCheck.PackagesIn(_packages).Count > 0;
 
@@ -287,13 +306,15 @@ internal sealed class SetupViewModel : ObservableObject
         {
             if (!CacheOk)
                 return CacheWrong
-                    ? "Type a full path, such as D:\\OrthoStreamXP\\Cache, or press Browse."
+                    ? $"Type a full path, such as {CacheExample}, or press Browse."
                     : "Choose a folder on a drive with plenty of free space.";
             return SystemCheck.FreeBytes(CacheFolder) is { } free
                 ? $"{CacheInventory.FormatBytes(free)} free on this drive. Each new area you fly takes up to about 8 GB; a fast SSD is best."
                 : "Choose a folder on a drive with plenty of free space.";
         }
     }
+
+    private static string CacheExample => OperatingSystem.IsMacOS() ? "/Users/alex/OrthoStreamXP/Cache" : @"D:\OrthoStreamXP\Cache";
 
     public bool StartNow
     {
@@ -311,14 +332,14 @@ internal sealed class SetupViewModel : ObservableObject
         private set => Set(ref _error, value);
     }
 
-    private bool CanLeave(int step) => step switch
+    private bool CanLeave(int step) => Builder.IsIdle && (step switch
     {
         0 => DriverOk,
         1 => XPlaneOk,
         2 => PackagesOk,
         3 => CacheOk,
         _ => true,
-    };
+    });
 
     private void ChooseXPlane(FolderOption option)
     {

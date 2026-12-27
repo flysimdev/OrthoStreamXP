@@ -1,0 +1,247 @@
+<UserControl x:Class="OrthoStreamXP.Gui.CacheView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:gui="using:OrthoStreamXP.Gui"
+             x:ClassModifier="internal" x:DataType="gui:CacheViewModel">
+    <UserControl.Styles>
+        <Style Selector="ItemsControl.AreaTiles ContentPresenter" x:DataType="gui:AreaTile">
+            <Setter Property="gui:MapCanvas.X" Value="{Binding Left}" />
+            <Setter Property="gui:MapCanvas.Y" Value="{Binding Top}" />
+            <Setter Property="gui:MapCanvas.SpanWidth" Value="{Binding Width}" />
+            <Setter Property="gui:MapCanvas.SpanHeight" Value="{Binding Height}" />
+        </Style>
+        <Style Selector="ItemsControl.CityLabels ContentPresenter" x:DataType="gui:CityLabel">
+            <Setter Property="gui:MapCanvas.X" Value="{Binding X}" />
+            <Setter Property="gui:MapCanvas.Y" Value="{Binding Y}" />
+        </Style>
+        <Style Selector="Button.AreaTile /template/ Border#Frame">
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Button.AreaTile:pointerover /template/ Border#Frame">
+            <Setter Property="BorderBrush" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        </Style>
+        <Style Selector="Button.AreaTile.selected /template/ Border#Frame">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="3" />
+        </Style>
+        <Style Selector="Button.AreaTile.old /template/ Image#Picture">
+            <Setter Property="Opacity" Value="0.4" />
+        </Style>
+    </UserControl.Styles>
+    <ScrollViewer Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="36,28,36,36" MaxWidth="900">
+            <TextBlock Text="Cache" Classes="PageTitle" />
+            <TextBlock Classes="PageIntro"
+                       Text="OrthoStreamXP keeps the textures it builds here, in one folder for each quality, so switching quality never throws textures away. Delete a quality you no longer fly with to free disk space; its textures are downloaded again if you need them." />
+
+            <Border Classes="Card">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Classes="Icon" Text="{x:Static gui:Icons.HardDrive}" FontSize="22" Margin="0,0,14,0" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Root}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Root}" />
+                        <TextBlock Text="{Binding Summary}" Classes="Caption" Margin="0,2,0,0" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="Open folder" Command="{Binding OpenRoot}" Margin="16,0,0,0" />
+                        <Button Content="Change folder" Command="{Binding ChangeFolder}" Margin="8,0,0,0" />
+                        <Button Command="{Binding Refresh}" Margin="8,0,0,0" ToolTip.Tip="Measure again" AutomationProperties.Name="Measure again">
+                            <TextBlock Classes="Icon" Text="{x:Static gui:Icons.Refresh}" FontSize="14" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <ProgressBar IsIndeterminate="True" Margin="0,12,0,0" IsVisible="{Binding Scanning}" />
+
+            <!-- How big it may grow -->
+            <Border Classes="Card RowCard" Margin="0,16,0,4">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                        <TextBlock Text="Cache limit" />
+                        <TextBlock Text="{Binding LimitText}" Classes="Caption" Margin="0,2,0,0" />
+                    </StackPanel>
+                    <ComboBox Grid.Column="1" Width="160" VerticalAlignment="Center" ItemsSource="{Binding LimitChoices}" DisplayMemberBinding="{CompiledBinding Label, DataType=gui:Choice}"
+                              SelectedItem="{Binding Limit, Mode=TwoWay}" AutomationProperties.Name="Cache limit" />
+                </Grid>
+            </Border>
+
+            <!-- Where it is: every cached area on a map -->
+            <TextBlock Text="Areas" Classes="SectionTitle" IsVisible="{Binding Map.HasAreas}" />
+            <Border Classes="Card" IsVisible="{Binding Map.HasAreas}">
+                <StackPanel>
+                    <TextBlock Classes="Caption" TextWrapping="Wrap"
+                               Text="Each square is a 1° area you have flown, pictured from its own textures. Faded ones were not flown for a month: the cache limit removes those first. Scroll to zoom, drag to move the map." />
+                    <Grid Margin="0,12,0,0">
+                        <Border BorderThickness="1" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                            <gui:ZoomPanel x:Name="AreasMap" Background="{DynamicResource SolidBackgroundFillColorSecondaryBrush}"
+                                             ContentWidth="{Binding Map.Width}" ContentHeight="{Binding Map.Height}"
+                                             Scale="{Binding Map.Zoom, Mode=OneWayToSource}">
+                                <ItemsControl Classes="AreaTiles" ItemsSource="{Binding Map.Tiles}" Focusable="False">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><gui:MapCanvas /></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="gui:AreaTile">
+                                            <Button Classes="AreaTile" Classes.old="{Binding IsOld}" Classes.selected="{Binding IsSelected}"
+                                                    Command="{Binding Toggle}" Padding="0" Cursor="Hand"
+                                                    ToolTip.Tip="{Binding ToolTip}" AutomationProperties.Name="{Binding ToolTip}">
+                                                <Button.Template>
+                                                    <ControlTemplate TargetType="Button" x:DataType="gui:AreaTile">
+                                                        <Grid Background="Transparent">
+                                                            <!-- Where nothing of the area is pictured: a light wash, not a block -->
+                                                            <Rectangle Fill="{DynamicResource ControlStrongFillColorDefaultBrush}" Opacity="0.12" />
+                                                            <Image x:Name="Picture" Source="{Binding Picture}" Stretch="Fill" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                                                            <Border Name="Frame" />
+                                                        </Grid>
+                                                    </ControlTemplate>
+                                                </Button.Template>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <!-- Latitude and longitude lines across the whole view -->
+                                <gui:Graticule Projection="{Binding Map.Projection}" Stroke="{DynamicResource ControlStrongStrokeColorDefaultBrush}"
+                                                 Foreground="{DynamicResource TextFillColorSecondaryBrush}" LabelBackground="{DynamicResource SolidBackgroundFillColorBaseBrush}" />
+                                <!-- City names: over the areas, but clicks go through to them; their size stays as the map zooms -->
+                                <ItemsControl Classes="CityLabels" ItemsSource="{Binding Map.CityLabels}" Focusable="False" IsHitTestVisible="False">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><gui:MapCanvas /></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="gui:CityLabel">
+                                            <StackPanel Orientation="Horizontal" Spacing="2">
+                                                <StackPanel.RenderTransform>
+                                                    <TranslateTransform X="-3" Y="-9" />
+                                                </StackPanel.RenderTransform>
+                                                <Ellipse Width="6" Height="6" Margin="0,6,0,0" VerticalAlignment="Top"
+                                                         Fill="White" Stroke="#CC000000" StrokeThickness="1" />
+                                                <Border Background="#AA000000" CornerRadius="3" Padding="4,1">
+                                                    <TextBlock Text="{Binding Name}" Foreground="White" FontSize="11" />
+                                                </Border>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </gui:ZoomPanel>
+                        </Border>
+                        <StackPanel HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,10,10">
+                            <Button Command="{Binding #AreasMap.ZoomIn}" Width="32" Height="32" Padding="0" ToolTip.Tip="Zoom in" AutomationProperties.Name="Zoom in">
+                                <TextBlock Classes="Icon" Text="{x:Static gui:Icons.Add}" FontSize="14" />
+                            </Button>
+                            <Button Command="{Binding #AreasMap.ZoomOut}" Width="32" Height="32" Padding="0" Margin="0,4,0,0" ToolTip.Tip="Zoom out" AutomationProperties.Name="Zoom out">
+                                <TextBlock Classes="Icon" Text="{x:Static gui:Icons.Remove}" FontSize="14" />
+                            </Button>
+                            <Button Command="{Binding #AreasMap.ShowAll}" Width="32" Height="32" Padding="0" Margin="0,4,0,0" ToolTip.Tip="Show all areas" AutomationProperties.Name="Show all areas">
+                                <TextBlock Classes="Icon" Text="{x:Static gui:Icons.FitPage}" FontSize="14" />
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                    <Grid Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Map.SelectionText}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding InUseNote}" Classes="Caption" Margin="0,2,0,0"
+                                       IsVisible="{Binding InUseNote, Converter={StaticResource Visible}}" />
+                        </StackPanel>
+                        <WrapPanel Grid.Column="1" MaxWidth="400" HorizontalAlignment="Right">
+                            <Button Content="Select not flown for a month" Command="{Binding Map.SelectOld}" />
+                            <Button Content="Clear" Command="{Binding Map.ClearSelection}" Margin="8,0,0,0" />
+                            <Button Content="Delete selected" Command="{Binding Map.AskDelete}" Margin="8,0,0,0" />
+                        </WrapPanel>
+                    </Grid>
+                    <!-- Asked in place, not in a pop-up -->
+                    <Border Margin="0,12,0,0" Padding="12,10" CornerRadius="6" Background="{DynamicResource InfoBarWarningSeverityBackgroundBrush}"
+                            IsVisible="{Binding Map.Confirming}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding Map.DeleteQuestion}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="16,0,0,0">
+                                <Button Content="Delete" Command="{Binding Map.Delete}" Classes="accent" />
+                                <Button Content="Cancel" Command="{Binding Map.CancelDelete}" Margin="8,0,0,0" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <TextBlock Text="By quality" Classes="SectionTitle" IsVisible="{Binding Map.HasAreas}" />
+            <TextBlock Text="{Binding Error}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Margin="0,12,0,0"
+                       IsVisible="{Binding Error, Converter={StaticResource Visible}}" />
+            <TextBlock Classes="Secondary" Margin="2,16,0,0" Text="The cache is empty. It fills up as you fly."
+                       IsVisible="{Binding IsEmpty}" />
+
+            <ItemsControl ItemsSource="{Binding Items}" Margin="0,16,0,0" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="gui:CacheItem">
+                        <Border Classes="Card RowCard">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Classes="Icon" Text="{Binding Glyph}" FontSize="20" Margin="0,0,14,0" />
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <WrapPanel>
+                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <Border Classes="Badge" IsVisible="{Binding InUse}">
+                                                <TextBlock Text="In use" />
+                                            </Border>
+                                        </WrapPanel>
+                                        <TextBlock Text="{Binding Details}" Classes="Caption" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="2" Text="{Binding Size}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="16,0" />
+                                    <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Command="{Binding Open}" ToolTip.Tip="Open folder" AutomationProperties.Name="Open folder">
+                                            <TextBlock Classes="Icon" Text="{x:Static gui:Icons.FolderOpen}" FontSize="14" />
+                                        </Button>
+                                        <Button Command="{Binding AskDelete}" Margin="8,0,0,0" ToolTip.Tip="Delete" AutomationProperties.Name="Delete">
+                                            <TextBlock Classes="Icon" Text="{x:Static gui:Icons.Delete}" FontSize="14" />
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                                <!-- Asked in place, not in a pop-up -->
+                                <Border Margin="34,12,0,0" Padding="12,10" CornerRadius="6" Background="{DynamicResource InfoBarWarningSeverityBackgroundBrush}"
+                                        IsVisible="{Binding Confirming}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding DeleteQuestion}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="16,0,0,0">
+                                            <Button Content="Delete" Command="{Binding Delete}" Classes="accent" />
+                                            <Button Content="Cancel" Command="{Binding CancelDelete}" Margin="8,0,0,0" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                                <StackPanel Orientation="Horizontal" Margin="34,10,0,0" IsVisible="{Binding Deleting}">
+                                    <ProgressBar IsIndeterminate="True" Width="120" VerticalAlignment="Center" />
+                                    <TextBlock Text="Deleting…" Margin="10,0,0,0" Classes="Caption" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

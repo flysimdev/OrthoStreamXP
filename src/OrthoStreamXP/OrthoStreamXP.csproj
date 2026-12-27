@@ -60,7 +60,8 @@
     <Compile Include="Gui/Map/TileMapModel.cs;Gui/Map/MapProjection.cs;Gui/Map/RouteView.cs;Gui/Map/Cities.cs" />
     <Compile Include="Gui/Map/MapDrawing.cs;Gui/Map/MapInput.cs;Gui/Map/MapViewport.cs;Gui/Map/ZoomPanel.cs;Gui/Map/MapCanvas.cs;Gui/Map/Graticule.cs" />
     <Compile Include="Gui/Map/ReportCharts.cs;Gui/Map/StreetMapTiles.cs;Gui/Map/TileMapView.cs" />
-    <Compile Include="Gui/Views/MessageDialog.axaml.cs;Gui/Views/UpdateDialog.axaml.cs;Gui/Views/StickyHeader.cs;Gui/Views/DragGhost.cs;Gui/Views/ReorderPreview.cs;Gui/Views/SceneryReorder.cs" />
+    <Compile Include="Gui/Views/*.axaml.cs" />
+    <Compile Include="Gui/Views/StickyHeader.cs;Gui/Views/DragGhost.cs;Gui/Views/ReorderPreview.cs;Gui/Views/SceneryReorder.cs" />
     <Compile Include="Setup/Installation/Installation.cs;Setup/Installation/AppUpdates.cs;Setup/Installation/UpdateCheck.cs" />
     <EmbeddedResource Include="Gui/Map/cities.csv" LogicalName="OrthoStreamXP.cities.csv" />
   </ItemGroup>

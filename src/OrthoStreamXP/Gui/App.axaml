@@ -1,23 +1,10 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:fluent="using:FluentAvalonia.Styling"
-             xmlns:gui="using:OrthoStreamXP.Gui"
              x:Class="OrthoStreamXP.Gui.App"
              x:ClassModifier="internal" Name="OrthoStreamXP">
     <Application.Styles>
         <fluent:FluentAvaloniaTheme PreferUserAccentColor="True" />
         <StyleInclude Source="avares://orthostreamxp/Gui/Theme.axaml" />
     </Application.Styles>
-    <Application.DataTemplates>
-        <DataTemplate DataType="gui:HomeViewModel"><TextBlock Classes="PageTitle" Margin="36,28" Text="Home · in development" /></DataTemplate>
-        <DataTemplate DataType="gui:SettingsViewModel"><TextBlock Classes="PageTitle" Margin="36,28" Text="Settings · in development" /></DataTemplate>
-        <DataTemplate DataType="gui:CacheViewModel"><TextBlock Classes="PageTitle" Margin="36,28" Text="Cache · in development" /></DataTemplate>
-        <DataTemplate DataType="gui:PackagesPageViewModel"><TextBlock Classes="PageTitle" Margin="36,28" Text="Packages · in development" /></DataTemplate>
-        <DataTemplate DataType="gui:SceneryViewModel"><TextBlock Classes="PageTitle" Margin="36,28" Text="X-Plane Custom Scenery · in development" /></DataTemplate>
-        <DataTemplate DataType="gui:AirportsViewModel"><TextBlock Classes="PageTitle" Margin="36,28" Text="Airports · in development" /></DataTemplate>
-        <DataTemplate DataType="gui:AddonsViewModel"><TextBlock Classes="PageTitle" Margin="36,28" Text="Add-ons · in development" /></DataTemplate>
-        <DataTemplate DataType="gui:LogViewModel"><TextBlock Classes="PageTitle" Margin="36,28" Text="Log · in development" /></DataTemplate>
-        <DataTemplate DataType="gui:AboutViewModel"><TextBlock Classes="PageTitle" Margin="36,28" Text="About · in development" /></DataTemplate>
-        <DataTemplate DataType="gui:SetupViewModel"><TextBlock Classes="PageTitle" Margin="36,28" Text="Setup · in development" /></DataTemplate>
-    </Application.DataTemplates>
 </Application>

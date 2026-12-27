@@ -4,6 +4,7 @@ using OrthoStreamXP.Tuning;
 namespace OrthoStreamXP.Tests;
 
 /// <summary>What the log says about a flight's busiest minutes: the CPU used, and the scenery tiles X-Plane loads.</summary>
+[Collection(nameof(ProcessLogging))]
 public sealed class LoadMeasureTests
 {
     [Theory]
@@ -27,6 +28,7 @@ public sealed class LoadMeasureTests
     [Fact]
     public void A_tile_is_logged_once_however_often_it_is_opened()
     {
+        Assert.True(Log.Flush(TimeSpan.FromSeconds(5)));
         var lines = new List<string>();
         Action<string> sink = line => { lock (lines) lines.Add(line); };
         Log.Sink += sink;

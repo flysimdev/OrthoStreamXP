@@ -231,7 +231,7 @@ internal sealed class HomeViewModel : ObservableObject, IPage
 
     public string ReviewText => _review is null ? ""
         : $"OrthoStreamXP watched {_review.MinutesInFlight:0} minutes of flying ({_review.When:g}). " +
-          (_review.HasChanges ? "These changes should make the scenery load better on your PC and connection:" : "It found:");
+          (_review.HasChanges ? "These changes should make the scenery load better on your computer and connection:" : "It found:");
 
     public IReadOnlyList<ReviewRow> ReviewRows => _review is null ? []
         : [.. _review.Suggestions.Select(s => new ReviewRow(s.Setting,
@@ -359,7 +359,7 @@ internal sealed class HomeViewModel : ObservableObject, IPage
         get
         {
             if (Mount.State != MountState.Running)
-                return "OrthoStreamXP finds X-Plane on this PC by itself while it runs; there is nothing to set up in X-Plane.";
+                return "OrthoStreamXP finds X-Plane on this computer by itself while it runs; there is nothing to set up in X-Plane.";
             if (_status?.Aircraft is not { } a)
                 return "Start X-Plane and load a flight. OrthoStreamXP follows the aircraft to build the scenery ahead of it.";
             string where = string.Create(CultureInfo.InvariantCulture,
@@ -582,7 +582,7 @@ internal sealed class HomeViewModel : ObservableObject, IPage
     public ReportVerdict? ReportVerdict => Report is { } r ? ReportSummary.Verdict(r) : null;
 
     /// <summary>The report's figures, each with what it means.</summary>
-    public IReadOnlyList<ReportStat> ReportStats => Report is { } r ? ReportSummary.Stats(r) : [];
+    public IReadOnlyList<ReportStatRow> ReportStats => Report is { } r ? [.. ReportSummary.Stats(r).Select(stat => new ReportStatRow(stat))] : [];
 
     private void LoadReport()
     {
@@ -592,7 +592,6 @@ internal sealed class HomeViewModel : ObservableObject, IPage
             Report = fresh;
             return;
         }
-        string? cache = SettingsDocument.Load(_main.SettingsPath).Get("cache");
         Report = FlightReport.Load(FlightReport.PathFor(_main.HistoryPath));
     }
 
@@ -675,7 +674,7 @@ internal sealed class HomeViewModel : ObservableObject, IPage
                      nameof(StartStopText), nameof(StartStopGlyph), nameof(IsBusy), nameof(StatusKind), nameof(StatusGlyph), nameof(StatusTitle),
                      nameof(StatusText), nameof(ShowGettingStarted), nameof(ShowStats), nameof(StatsTitle), nameof(TexturesValue), nameof(ReadyAheadValue),
                      nameof(ReadyAheadCaption), nameof(BuildingValue), nameof(SpeedValue), nameof(SpeedCaption), nameof(XPlaneTitle),
-                     nameof(XPlaneGlyph), nameof(XPlaneText), nameof(PackagesCaption), nameof(ShowReport),
+                     nameof(XPlaneGlyph), nameof(XPlaneText), nameof(PackagesCaption), nameof(ShowReport), nameof(ShowReview),
                  })
             Raise(name);
     }
@@ -747,4 +746,17 @@ internal sealed class HomeViewModel : ObservableObject, IPage
         _runningSimulators?.Any(simulator => simulator.StartedAt > Mount.StartedAt) == true;
 
     private static string Count(long? value) => value is { } v ? v.ToString("N0", CultureInfo.CurrentCulture) : "–";
+}
+
+/// <summary>A flight report figure with its bundled presentation glyph.</summary>
+internal sealed record ReportStatRow(ReportStat Stat)
+{
+    public string Glyph => Stat.Kind switch
+    {
+        ReportStatKind.Flight => Icons.Airplane,
+        ReportStatKind.SharpScenery => Icons.Photo,
+        ReportStatKind.Downloaded => Icons.Download,
+        ReportStatKind.TexturesBuilt => Icons.World,
+        _ => throw new ArgumentOutOfRangeException(nameof(Stat), Stat.Kind, "Unknown flight report stat."),
+    };
 }

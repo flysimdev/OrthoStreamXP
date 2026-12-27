@@ -19,6 +19,9 @@ public sealed class CitiesTests
     [Fact]
     public void Name_boxes_reject_touching_and_off_map_but_honor_the_routes_budget()
     {
+        var origin = new Rect(0, 0, 8, 8);
+        Assert.True(Cities.Overlap(origin, new Rect(8, 4, 3, 3)));
+        Assert.False(Cities.Overlap(origin, new Rect(8.1, 4, 3, 3)));
         var bounds = new GeoBounds(-90, -180, 90, 180);
         City[] cities = Cities.In(bounds).Take(12).ToArray();
         Point At(double lat, double lon)

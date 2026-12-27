@@ -14,10 +14,13 @@ namespace OrthoStreamXP.Tests;
 [Collection(nameof(HeadlessDesktop))]
 public sealed class FluentIconTests(HeadlessSession fixture)
 {
-    [Fact]
-    public Task All_icons_match_the_pinned_map_and_resolve_in_the_bundled_face() => fixture.Dispatch(() =>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task All_icons_match_the_pinned_map_and_resolve_in_the_bundled_face(bool dark) => fixture.Dispatch(() =>
     {
-        Assert.True(Application.Current!.TryFindResource("IconFont", out object? resource));
+        var variant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        Assert.True(Application.Current!.TryFindResource("IconFont", variant, out object? resource));
         var font = Assert.IsType<FontFamily>(resource);
         Assert.True(FontManager.Current.TryGetGlyphTypeface(new Typeface(font), out IGlyphTypeface? face));
         Assert.Equal("FluentSystemIcons-Regular", face!.FamilyName);
@@ -62,6 +65,8 @@ public sealed class FluentIconTests(HeadlessSession fixture)
             (Icons.HardDrive, "hard_drive"),
         ];
         Assert.Equal(35, icons.Select(icon => icon.Glyph).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(icons.Select(icon => icon.Glyph).Order(StringComparer.Ordinal),
+            typeof(Icons).GetFields().Select(field => (string)field.GetRawConstantValue()!).Order(StringComparer.Ordinal));
         foreach (var (glyph, stem) in icons)
         {
             uint scalar = (uint)Assert.Single(glyph.EnumerateRunes().ToArray()).Value;
@@ -79,7 +84,7 @@ public sealed class FluentIconTests(HeadlessSession fixture)
     {
         var app = Application.Current!;
         var variant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
-        Assert.True(app.TryFindResource("IconFont", out object? resource));
+        Assert.True(app.TryFindResource("IconFont", variant, out object? resource));
         var face = new Typeface(Assert.IsType<FontFamily>(resource));
         Assert.True(app.TryFindResource("TextFillColorPrimaryBrush", variant, out object? foreground));
         Assert.True(app.TryFindResource("SolidBackgroundFillColorBaseBrush", variant, out object? background));
@@ -101,7 +106,10 @@ public sealed class FluentIconTests(HeadlessSession fixture)
                 var text = new FormattedText(glyph, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, fontSize, ink);
                 var centered = new Point((size - text.Width) / 2, (size - text.Height) / 2);
                 using (DrawingContext drawing = tile.CreateDrawingContext())
+                {
+                    drawing.DrawRectangle(paper, null, new Rect(0, 0, size, size));
                     drawing.DrawText(text, centered);
+                }
 
                 using var buffer = new WriteableBitmap(tile.PixelSize, dpi, PixelFormat.Bgra8888, AlphaFormat.Premul);
                 using (ILockedFramebuffer frame = buffer.Lock())
@@ -109,8 +117,13 @@ public sealed class FluentIconTests(HeadlessSession fixture)
                     tile.CopyPixels(frame, AlphaFormat.Premul);
                     var bytes = new byte[frame.RowBytes * frame.Size.Height];
                     Marshal.Copy(frame.Address, bytes, 0, bytes.Length);
+                    byte bgB = bytes[0], bgG = bytes[1], bgR = bytes[2];
                     Assert.Contains(Enumerable.Range(0, frame.Size.Height), y =>
-                        Enumerable.Range(0, frame.Size.Width).Any(x => bytes[y * frame.RowBytes + x * 4 + 3] > 0));
+                        Enumerable.Range(0, frame.Size.Width).Any(x =>
+                        {
+                            int p = y * frame.RowBytes + x * 4;
+                            return Math.Abs(bytes[p] - bgB) > 8 || Math.Abs(bytes[p + 1] - bgG) > 8 || Math.Abs(bytes[p + 2] - bgR) > 8;
+                        }));
                 }
                 layout.DrawText(text, new Point(item % columns * size + centered.X, item / columns * size + centered.Y));
                 item++;

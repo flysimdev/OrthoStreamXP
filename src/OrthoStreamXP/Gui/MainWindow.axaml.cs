@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Threading;
@@ -10,16 +11,23 @@ internal sealed partial class MainWindow : Window, IDisposable
     private readonly MainViewModel _main;
     private readonly ShutdownCoordinator _shutdown;
     private readonly TrayIcon _tray;
+    private readonly Func<TimeSpan, TimeSpan, CancellationToken, Task<bool>> _handOver;
+    private readonly Func<bool?> _simulatorRunning;
+    private Task _updateQueue = Task.CompletedTask;
     private Window? _dialog;
     private bool _closePrompt;
     private int _handover;
     private readonly DispatcherTimer _availability = new() { Interval = TimeSpan.FromSeconds(2) };
 
-    public MainWindow(MainViewModel main, Action finish, Func<Window, ITraySurface?>? trayFactory = null)
+    public MainWindow(MainViewModel main, Action finish, Func<Window, ITraySurface?>? trayFactory = null,
+        Func<TimeSpan, TimeSpan, CancellationToken, Task<bool>>? handOver = null, Func<bool?>? simulatorRunning = null)
     {
         _main = main;
+        _handOver = handOver ?? XPlaneWindow.HandOverAsync;
+        _simulatorRunning = simulatorRunning ?? SystemCheck.IsXPlaneRunning;
         DataContext = main;
         InitializeComponent();
+        UpdateBackdropScrim();
         _tray = new TrayIcon(this, trayFactory?.Invoke(this));
         _shutdown = new ShutdownCoordinator(ConfirmCloseAsync,
             () => _main.BuildScenery.IsBuilding || _main.Setup?.Builder.IsBuilding == true,
@@ -44,13 +52,21 @@ internal sealed partial class MainWindow : Window, IDisposable
         if (main.StartBackgroundWork) _availability.Start();
     }
 
+    private void UpdateBackdropScrim()
+    {
+        if (BackdropScrim is null) return;
+        BackdropScrim.Opacity = ActualTransparencyLevel == WindowTransparencyLevel.AcrylicBlur ||
+            ActualTransparencyLevel == WindowTransparencyLevel.Blur ? 0.84 : 0;
+    }
+
     public bool Committed => _shutdown.Committed;
 
     public void RequestClose()
     {
         if (_shutdown.IsShuttingDown) return;
-        CloseDialog();
+        ++_handover;
         _shutdown.RequestClose();
+        CloseDialog();
     }
 
     public Task RequestSessionEnd() => _shutdown.RequestSessionEnd();
@@ -71,18 +87,29 @@ internal sealed partial class MainWindow : Window, IDisposable
         _shutdown.IsShuttingDown || !IsVisible ? Task.CompletedTask :
             ShowDialogAsync(new MessageDialog(new MessageDialogModel("OrthoStreamXP", message, severity, false)));
 
-    private void OnAppUpdateOffered(object? sender, UpdateOffer offer) => UiWork.Observe(async () =>
-    {
-        if (!_main.Home.IsCurrentOffer(offer) || !await ShowDialogAsync(new UpdateDialog(offer)).ConfigureAwait(true)) return;
-        if (!_shutdown.IsShuttingDown) _main.Home.InstallConfirmedUpdate(offer);
-    }, _main.Lifetime);
+    private void OnAppUpdateOffered(object? sender, UpdateOffer offer) => QueueUpdate(offer,
+        () => _main.Home.IsCurrentOffer(offer), () =>
+        {
+            _main.Home.InstallConfirmedUpdate(offer);
+            return Task.CompletedTask;
+        });
 
-    private void OnAddonUpdateOffered(object? sender, AddonUpdateOffer offer) => UiWork.Observe(async () =>
+    private void OnAddonUpdateOffered(object? sender, AddonUpdateOffer offer) => QueueUpdate(offer.Offer,
+        () => _main.Addons.IsCurrentOffer(offer), () => _main.Addons.InstallAsync(offer.Card));
+
+    private void QueueUpdate(UpdateOffer offer, Func<bool> isCurrent, Func<Task> install)
     {
-        if (!_main.Addons.IsCurrentOffer(offer) || !await ShowDialogAsync(new UpdateDialog(offer.Offer)).ConfigureAwait(true)) return;
-        if (!_shutdown.IsShuttingDown && _main.Addons.IsCurrentOffer(offer))
-            await _main.Addons.InstallAsync(offer.Card).ConfigureAwait(true);
-    }, _main.Lifetime);
+        if (_shutdown.IsShuttingDown || !IsVisible) return;
+        Task previous = _updateQueue;
+        _updateQueue = UiWork.Start(async () =>
+        {
+            await previous.ConfigureAwait(true);
+            if (_shutdown.IsShuttingDown || !IsVisible || !isCurrent()) return;
+            if (await ShowDialogAsync(new UpdateDialog(offer)).ConfigureAwait(true)
+                && !_shutdown.IsShuttingDown && IsVisible && isCurrent())
+                await install().ConfigureAwait(true);
+        }, lifetime: _main.Lifetime);
+    }
 
     private void OnUpdateCheckReported(object? sender, string message) => UiWork.Observe(() => ReportAsync(message, Severity.Info), _main.Lifetime);
 
@@ -124,22 +151,34 @@ internal sealed partial class MainWindow : Window, IDisposable
         }
     }
 
-    private void OnXPlaneStarted(object? sender, EventArgs e)
+    private void OnXPlaneStarted(object? sender, EventArgs e) => UiWork.Observe(HandOverAsync, _main.Lifetime);
+
+    internal async Task HandOverAsync()
     {
+        if (_shutdown.IsShuttingDown) return;
         int launch = ++_handover;
-        UiWork.Observe(async () =>
-        {
-            bool handedOver = await XPlaneWindow.HandOverAsync(TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(3), _main.Lifetime).ConfigureAwait(true);
-            if (handedOver && launch == _handover && IsVisible && !_shutdown.IsShuttingDown && SystemCheck.IsXPlaneRunning() == true)
-                _tray.HideWindow();
-        }, _main.Lifetime);
+        bool handedOver = await _handOver(TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(3), _main.Lifetime).ConfigureAwait(true);
+        if (handedOver && launch == _handover && IsVisible && !_shutdown.IsShuttingDown && _simulatorRunning() == true)
+            _tray.HideWindow();
     }
 
-    private void OnXPlaneQuit(object? sender, EventArgs e)
+    private void OnXPlaneQuit(object? sender, EventArgs e) => RestoreAfterSimulatorExit();
+
+    internal void RestoreAfterSimulatorExit()
     {
+        ++_handover;
         if (IsVisible || _shutdown.IsShuttingDown) return;
         _main.Show(_main.Home);
         Restore();
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == ActualTransparencyLevelProperty) UpdateBackdropScrim();
+        if ((change.Property == IsVisibleProperty && IsVisible)
+            || (change.Property == WindowStateProperty && change.GetOldValue<WindowState>() == WindowState.Minimized))
+            ++_handover;
     }
 
     private void OnActivated(object? sender, EventArgs e)
@@ -158,7 +197,7 @@ internal sealed partial class MainWindow : Window, IDisposable
     protected override void OnClosing(WindowClosingEventArgs e)
     {
         base.OnClosing(e);
-        if (Committed) return;
+        if (Committed || e.Cancel) return;
         e.Cancel = true;
         RequestClose();
     }

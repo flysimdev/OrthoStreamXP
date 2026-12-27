@@ -4,7 +4,21 @@
         x:Class="OrthoStreamXP.Gui.MainWindow" x:ClassModifier="internal" x:DataType="gui:MainViewModel"
         Title="OrthoStreamXP" Icon="avares://orthostreamxp/orthostreamxp.ico"
         Width="1080" Height="740" MinWidth="820" MinHeight="560" WindowStartupLocation="CenterScreen"
-        Background="{DynamicResource SolidBackgroundFillColorBaseBrush}">
+        TransparencyLevelHint="Mica, AcrylicBlur, Blur"
+        TransparencyBackgroundFallback="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+        Background="Transparent">
+    <Window.DataTemplates>
+        <DataTemplate DataType="gui:HomeViewModel"><gui:HomeView /></DataTemplate>
+        <DataTemplate DataType="gui:SettingsViewModel"><gui:SettingsView /></DataTemplate>
+        <DataTemplate DataType="gui:CacheViewModel"><gui:CacheView /></DataTemplate>
+        <DataTemplate DataType="gui:PackagesPageViewModel"><gui:PackagesView /></DataTemplate>
+        <DataTemplate DataType="gui:SceneryViewModel"><gui:SceneryView /></DataTemplate>
+        <DataTemplate DataType="gui:AirportsViewModel"><gui:AirportsView /></DataTemplate>
+        <DataTemplate DataType="gui:AddonsViewModel"><gui:AddonsView /></DataTemplate>
+        <DataTemplate DataType="gui:LogViewModel"><gui:LogView /></DataTemplate>
+        <DataTemplate DataType="gui:AboutViewModel"><gui:AboutView /></DataTemplate>
+        <DataTemplate DataType="gui:SetupViewModel"><gui:SetupView /></DataTemplate>
+    </Window.DataTemplates>
     <Window.Styles>
         <Style Selector="Ellipse.MountState">
             <Setter Property="Fill" Value="{DynamicResource ControlStrongFillColorDefaultBrush}" />
@@ -17,7 +31,9 @@
         </Style>
     </Window.Styles>
     <Grid>
-        <Grid Name="Pages" ColumnDefinitions="232,*" IsVisible="{Binding !InSetup}">
+        <Border Name="BackdropScrim" IsHitTestVisible="False"
+                Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" Opacity="0" />
+        <Grid Name="Pages" ColumnDefinitions="248,*" IsVisible="{Binding !InSetup}">
             <DockPanel Margin="8,12,4,12">
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="14,4,0,20" Spacing="10">
                     <Image Source="avares://orthostreamxp/orthostreamxp.png" Width="28" Height="28" />
@@ -52,11 +68,11 @@
                          AutomationProperties.Name="Pages">
                     <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="gui:NavItem">
-                            <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="12">
+                            <Grid ColumnDefinitions="20,*,Auto">
                                 <TextBlock Classes="Icon" Text="{Binding Glyph}" Width="20" />
-                                <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{Binding Title}" Margin="12,0,0,0" VerticalAlignment="Center" />
                                 <Ellipse Grid.Column="2" Name="News" IsVisible="{Binding HasNews}" Width="8" Height="8"
-                                         VerticalAlignment="Center" Fill="{DynamicResource AccentFillColorDefaultBrush}" />
+                                         Margin="8,0,0,0" VerticalAlignment="Center" Fill="{DynamicResource AccentFillColorDefaultBrush}" />
                             </Grid>
                         </DataTemplate>
                     </ListBox.ItemTemplate>

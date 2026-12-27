@@ -1,7 +1,13 @@
 <UserControl x:Class="OrthoStreamXP.Gui.AddonsView"
-             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             x:ClassModifier="internal">
+             xmlns:gui="using:OrthoStreamXP.Gui"
+             x:ClassModifier="internal" x:DataType="gui:AddonsViewModel">
+    <UserControl.Styles>
+        <Style Selector="TabControl.CatalogTabs /template/ ContentPresenter#PART_SelectedContentHost">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+    </UserControl.Styles>
     <UserControl.Resources>
         <!-- The cards two side by side, sharing the page's width (the cards of a row are as tall as each other) -->
         <ItemsPanelTemplate x:Key="CardPanel">
@@ -9,19 +15,20 @@
         </ItemsPanelTemplate>
 
         <!-- One plugin or livery (DataContext: AddonCard) -->
-        <DataTemplate x:Key="AddonCardTemplate">
-            <Border Style="{StaticResource Card}" Padding="0" Margin="4">
+        <DataTemplate x:Key="AddonCardTemplate" x:DataType="gui:AddonCard">
+            <Border Classes="Card" Padding="0" Margin="4">
                 <!-- The buttons at the card's foot, so the cards of a row line them up -->
-                <DockPanel>
+                <DockPanel LastChildFill="True">
                     <!-- The picture, or a puzzle piece while there is none -->
                     <Grid Height="190" DockPanel.Dock="Top">
                         <Border CornerRadius="7,7,0,0" Background="{DynamicResource SubtleFillColorSecondaryBrush}">
-                            <TextBlock Style="{StaticResource Icon}" Text="&#xEA86;" FontSize="44" HorizontalAlignment="Center" VerticalAlignment="Center"
+                            <TextBlock Classes="Icon" Text="{x:Static gui:Icons.Puzzle}" FontSize="44" HorizontalAlignment="Center" VerticalAlignment="Center"
                                        Foreground="{DynamicResource ControlStrongFillColorDefaultBrush}" />
                         </Border>
-                        <Border CornerRadius="7,7,0,0" Visibility="{Binding HasPicture, Converter={StaticResource Visible}}">
+                        <Border Name="Picture" CornerRadius="7,7,0,0" IsVisible="{Binding HasPicture}"
+                                RenderOptions.BitmapInterpolationMode="HighQuality">
                             <Border.Background>
-                                <ImageBrush ImageSource="{Binding Picture}" Stretch="UniformToFill" AlignmentY="Top" />
+                                <ImageBrush Source="{Binding Picture}" Stretch="UniformToFill" AlignmentY="Top" />
                             </Border.Background>
                         </Border>
                     </Grid>
@@ -32,35 +39,35 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <Button Content="GitHub page" Style="{StaticResource LinkButton}" Command="{Binding OpenPage}" VerticalAlignment="Center"
+                            <Button Content="GitHub page" Classes="LinkButton" Command="{Binding OpenPage}" VerticalAlignment="Center"
                                     HorizontalAlignment="Left" AutomationProperties.Name="{Binding Name, StringFormat='{}{0} on GitHub'}" />
                             <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                <Button Content="{Binding InstallLabel}" Command="{Binding Install}" Style="{DynamicResource AccentButtonStyle}"
-                                        Visibility="{Binding ShowInstall, Converter={StaticResource Visible}}" />
+                                <Button Content="{Binding InstallLabel}" Command="{Binding Install}" Classes="accent"
+                                        IsVisible="{Binding ShowInstall}" />
                                 <Button Content="Stop" Command="{Binding Stop}"
-                                        Visibility="{Binding Busy, Converter={StaticResource Visible}}" />
-                                <Button Command="{Binding AskRemove}" Margin="8,0,0,0" ToolTip="Remove"
+                                        IsVisible="{Binding Busy}" />
+                                <Button Command="{Binding AskRemove}" Margin="8,0,0,0" ToolTip.Tip="Remove"
                                         AutomationProperties.Name="{Binding Name, StringFormat='Remove {0}'}"
-                                        Visibility="{Binding IsInstalled, Converter={StaticResource Visible}}">
-                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE74D;" FontSize="14" />
+                                        IsVisible="{Binding IsInstalled}">
+                                    <TextBlock Classes="Icon" Text="{x:Static gui:Icons.Delete}" FontSize="14" />
                                 </Button>
                             </StackPanel>
                         </Grid>
 
                         <!-- Asked in place, not in a pop-up -->
                         <Border Margin="0,12,0,0" Padding="12,10" CornerRadius="6" Background="{DynamicResource InfoBarWarningSeverityBackgroundBrush}"
-                                Visibility="{Binding Confirming, Converter={StaticResource Visible}}">
+                                IsVisible="{Binding Confirming}">
                             <StackPanel>
                                 <TextBlock Text="{Binding RemoveQuestion}" TextWrapping="Wrap" />
                                 <StackPanel Orientation="Horizontal" Margin="0,10,0,0" HorizontalAlignment="Right">
-                                    <Button Content="Remove" Command="{Binding Remove}" Style="{DynamicResource AccentButtonStyle}" />
+                                    <Button Content="Remove" Command="{Binding Remove}" Classes="accent" />
                                     <Button Content="Cancel" Command="{Binding CancelRemove}" Margin="8,0,0,0" />
                                 </StackPanel>
                             </StackPanel>
                         </Border>
-                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0" Visibility="{Binding Removing, Converter={StaticResource Visible}}">
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0" IsVisible="{Binding Removing}">
                             <ProgressBar IsIndeterminate="True" Width="120" VerticalAlignment="Center" />
-                            <TextBlock Text="Removing…" Margin="10,0,0,0" Style="{StaticResource Caption}" VerticalAlignment="Center" />
+                            <TextBlock Text="Removing…" Margin="10,0,0,0" Classes="Caption" VerticalAlignment="Center" />
                         </StackPanel>
                     </StackPanel>
 
@@ -68,23 +75,29 @@
                         <!-- The badge goes under a name too long to leave it room -->
                         <WrapPanel>
                             <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" Margin="0,0,8,0" />
-                            <Border Style="{StaticResource Badge}" Margin="0,2,0,0" Visibility="{Binding UpToDate, Converter={StaticResource Visible}}">
+                            <Border Classes="Badge" Margin="0,2,0,0" IsVisible="{Binding UpToDate}">
                                 <TextBlock Text="Installed" />
                             </Border>
                         </WrapPanel>
-                        <TextBlock Text="{Binding KindText}" Style="{StaticResource Caption}" Margin="0,2,0,0" />
-                        <TextBlock Text="{Binding Summary}" Style="{StaticResource Secondary}" Margin="0,8,0,0" MinHeight="40" />
+                        <TextBlock Text="{Binding KindText}" Classes="Caption" Margin="0,2,0,0" />
+                        <TextBlock Text="{Binding Summary}" Classes="Secondary" Margin="0,8,0,0" MinHeight="40" />
                         <!-- The livery's aircraft, when X-Plane has it more than once (the default one, a copy REP made) -->
-                        <ComboBox ItemsSource="{Binding Places}" SelectedItem="{Binding Place}" DisplayMemberPath="Label" Margin="0,10,0,0"
+                        <ComboBox ItemsSource="{Binding Places}" SelectedItem="{Binding Place, Mode=TwoWay}" Margin="0,10,0,0"
                                   HorizontalAlignment="Stretch" IsEnabled="{Binding Idle}"
                                   AutomationProperties.Name="{Binding Name, StringFormat='Aircraft for {0}'}"
-                                  Visibility="{Binding HasChoice, Converter={StaticResource Visible}}" />
-                        <TextBlock Text="{Binding Status}" Style="{StaticResource Caption}" Margin="0,8,0,0" />
+                                  IsVisible="{Binding HasChoice}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="gui:AddonPlace">
+                                    <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Label}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock Text="{Binding Status}" Classes="Caption" Margin="0,8,0,0" />
                         <ProgressBar Margin="0,8,0,0" Height="4" Maximum="100" Value="{Binding Percent, Mode=OneWay}"
-                                     Visibility="{Binding Busy, Converter={StaticResource Visible}}" />
+                                     IsVisible="{Binding Busy}" />
                         <TextBlock Text="{Binding Error}" Margin="0,8,0,0" TextWrapping="Wrap"
                                    Foreground="{DynamicResource SystemFillColorCriticalBrush}"
-                                   Visibility="{Binding HasError, Converter={StaticResource Visible}}" />
+                                   IsVisible="{Binding HasError}" />
                     </StackPanel>
                 </DockPanel>
             </Border>
@@ -93,51 +106,52 @@
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="36,28,36,36" MaxWidth="900">
-            <TextBlock Text="Add-ons" Style="{StaticResource PageTitle}" />
+            <TextBlock Text="Add-ons" Classes="PageTitle" />
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Style="{StaticResource PageIntro}" Margin="0,0,16,12"
+                <TextBlock Classes="PageIntro" Margin="0,0,16,12"
                            Text="FlySimDev's free plugins and liveries for X-Plane 12. Install one here and it is ready at X-Plane's next start; Update brings the newest version." />
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
                     <Button Content="Open the plugins folder" Command="{Binding OpenPlugins}" />
                     <Button Content="Refresh" Command="{Binding Refresh}" Margin="8,0,0,0" />
                 </StackPanel>
             </Grid>
-            <TextBlock Style="{StaticResource Secondary}" Text="{Binding FolderText}" Margin="0,0,0,4" />
+            <TextBlock Classes="Secondary" Text="{Binding FolderText}" Margin="0,0,0,4" />
 
-            <TextBlock Text="{Binding RunningNote}" Style="{StaticResource Caption}" Margin="2,8,0,0"
-                       Visibility="{Binding RunningNote, Converter={StaticResource Visible}}" />
+            <TextBlock Text="{Binding RunningNote}" Classes="Caption" Margin="2,8,0,0"
+                       IsVisible="{Binding RunningNote, Converter={StaticResource Visible}}" />
             <TextBlock Text="{Binding Message}" Margin="2,8,0,0" TextWrapping="Wrap"
                        Foreground="{DynamicResource SystemFillColorCriticalBrush}"
-                       Visibility="{Binding HasMessage, Converter={StaticResource Visible}}" />
+                       IsVisible="{Binding HasMessage}" />
             <!-- The kinds as tabs (headers only: the cards below follow the tab chosen) -->
-            <TabControl SelectedIndex="{Binding Tab}" Margin="0,16,0,0" Background="Transparent" BorderThickness="0" Padding="0"
+            <TabControl Name="KindTabs" Classes="CatalogTabs" SelectedIndex="{Binding Tab, Mode=TwoWay}" Margin="0,16,0,0" Background="Transparent" BorderThickness="0" Padding="0"
                         AutomationProperties.Name="Show">
                 <TabItem Header="All" />
                 <TabItem Header="Plugins" />
                 <TabItem Header="Liveries" />
             </TabControl>
-            <ProgressBar IsIndeterminate="True" Margin="0,12,0,0" Visibility="{Binding Loading, Converter={StaticResource Visible}}" />
-            <TextBlock Text="{Binding EmptyTabText}" Style="{StaticResource Secondary}" Margin="2,20,0,0"
-                       Visibility="{Binding EmptyTabText, Converter={StaticResource Visible}}" />
+            <ProgressBar IsIndeterminate="True" Margin="0,12,0,0" IsVisible="{Binding Loading}" />
+            <TextBlock Text="{Binding EmptyTabText}" Classes="Secondary" Margin="2,20,0,0"
+                       IsVisible="{Binding EmptyTabText, Converter={StaticResource Visible}}" />
 
-            <TextBlock Text="Plugins" Style="{StaticResource SectionTitle}" Visibility="{Binding ShowPluginsHeading, Converter={StaticResource Visible}}" />
-            <ItemsControl ItemsSource="{Binding Plugins}" Focusable="False" Margin="-4,12,-4,0" ItemsPanel="{StaticResource CardPanel}"
-                          Visibility="{Binding ShowPlugins, Converter={StaticResource Visible}}"
+            <TextBlock Name="PluginsHeading" Text="Plugins" Classes="SectionTitle" IsVisible="{Binding ShowPluginsHeading}" />
+            <ItemsControl Name="Plugins" ItemsSource="{Binding Plugins}" Focusable="False" Margin="-4,12,-4,0" ItemsPanel="{StaticResource CardPanel}"
+                          IsVisible="{Binding ShowPlugins}"
                           ItemTemplate="{StaticResource AddonCardTemplate}" />
 
-            <TextBlock Text="Liveries" Style="{StaticResource SectionTitle}" Visibility="{Binding ShowLiveriesHeading, Converter={StaticResource Visible}}" />
-            <ItemsControl ItemsSource="{Binding Liveries}" Focusable="False" Margin="-4,12,-4,0" ItemsPanel="{StaticResource CardPanel}"
-                          Visibility="{Binding ShowLiveries, Converter={StaticResource Visible}}"
+            <TextBlock Name="LiveriesHeading" Text="Liveries" Classes="SectionTitle" IsVisible="{Binding ShowLiveriesHeading}" />
+            <ItemsControl Name="Liveries" ItemsSource="{Binding Liveries}" Focusable="False" Margin="-4,12,-4,0" ItemsPanel="{StaticResource CardPanel}"
+                          IsVisible="{Binding ShowLiveries}"
                           ItemTemplate="{StaticResource AddonCardTemplate}" />
 
-            <TextBlock Style="{StaticResource Caption}" Margin="2,12,0,0">
-                <Run Text="The list comes from FlySimDev's add-ons collection on GitHub, each add-on from its own releases." />
-                <Hyperlink Command="{Binding OpenCatalog}">Source</Hyperlink>
-            </TextBlock>
+            <WrapPanel Margin="2,12,0,0">
+                <TextBlock Classes="Caption" Margin="0,0,6,0"
+                           Text="The list comes from FlySimDev's add-ons collection on GitHub, each add-on from its own releases." />
+                <Button Content="Source" Classes="LinkButton" Command="{Binding OpenCatalog}" />
+            </WrapPanel>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

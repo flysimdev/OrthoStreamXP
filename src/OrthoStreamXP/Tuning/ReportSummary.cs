@@ -15,8 +15,16 @@ internal enum Rating
 /// <summary>The report's verdict in one line, with what it means.</summary>
 internal sealed record ReportVerdict(Rating Rating, string Title, string Text);
 
-/// <summary>One figure of the report: its icon, name, value, and what it means in plain words.</summary>
-internal sealed record ReportStat(string Glyph, string Title, string Value, string Text, Rating Rating);
+internal enum ReportStatKind
+{
+    Flight,
+    SharpScenery,
+    Downloaded,
+    TexturesBuilt,
+}
+
+/// <summary>One figure of the report: its kind, name, value, and what it means in plain words.</summary>
+internal sealed record ReportStat(ReportStatKind Kind, string Title, string Value, string Text, Rating Rating);
 
 /// <summary>
 /// The flight report in plain words: whether the scenery was sharp (the share of X-Plane's reads that got the real
@@ -62,15 +70,15 @@ internal static class ReportSummary
             : $"X-Plane showed a blurry stand-in {Count(r.StandIns)} times, each until the real picture arrived.";
         return
         [
-            new("", "Flight", $"{r.DistanceKm:N0} km · {duration}",
+            new(ReportStatKind.Flight, "Flight", $"{r.DistanceKm:N0} km · {duration}",
                 $"{r.MinutesInFlight:0} min with X-Plane sending the aircraft's position. A move to another place is not counted as distance.", Rating.Info),
-            new("", "Sharp scenery", sharpValue, sharpText,
+            new(ReportStatKind.SharpScenery, "Sharp scenery", sharpValue, sharpText,
                 SharpnessRating(r)),
-            new("", "Downloaded", CacheInventory.FormatBytes(r.Bytes),
+            new(ReportStatKind.Downloaded, "Downloaded", CacheInventory.FormatBytes(r.Bytes),
                 r.Bytes == 0 ? "Nothing: everything came from the cache."
                     : $"Peak {r.PeakMbits:0} Mbit/s, about {r.MeanMbitsWhileDownloading:0} Mbit/s while downloading. Less means more came from the cache.",
                 Rating.Info),
-            new("", "Textures built", Count(r.Builds),
+            new(ReportStatKind.TexturesBuilt, "Textures built", Count(r.Builds),
                 r.Builds == 0 ? "None: every texture was in the cache already."
                     : "New textures downloaded and made for X-Plane. The next flight here takes them from the cache.",
                 Rating.Info),

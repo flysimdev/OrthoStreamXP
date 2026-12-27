@@ -10,10 +10,14 @@ namespace OrthoStreamXP.Gui;
 internal sealed partial class UpdateDialog : Window
 {
     private readonly UpdateOffer _offer;
+    private readonly Action<string> _openLink;
 
-    public UpdateDialog(UpdateOffer offer)
+    public UpdateDialog(UpdateOffer offer) : this(offer, Shell.Open) { }
+
+    internal UpdateDialog(UpdateOffer offer, Action<string> openLink)
     {
         _offer = offer;
+        _openLink = openLink;
         InitializeComponent();
         DataContext = offer;
         NoNotes.IsVisible = offer.Notes.Count == 0;
@@ -25,7 +29,7 @@ internal sealed partial class UpdateDialog : Window
     {
         var text = new TextBlock { TextWrapping = TextWrapping.Wrap };
         foreach (NoteSpan span in block.Spans)
-            text.Inlines!.Add(new Run { Text = span.Text, FontWeight = span.Bold ? FontWeight.SemiBold : FontWeight.Normal });
+            text.Inlines!.Add(new Run { Text = span.Text, FontWeight = block.Kind == NoteKind.Heading || span.Bold ? FontWeight.SemiBold : FontWeight.Normal });
 
         switch (block.Kind)
         {
@@ -35,7 +39,7 @@ internal sealed partial class UpdateDialog : Window
                 text.Margin = new Thickness(0, first ? 0 : 16, 0, 2);
                 return text;
             case NoteKind.Bullet:
-                var row = new DockPanel { Margin = new Thickness(4, first ? 0 : 6, 0, 0) };
+                var row = new DockPanel { LastChildFill = true, Margin = new Thickness(4, first ? 0 : 6, 0, 0) };
                 var dot = new TextBlock { Text = "•", Margin = new Thickness(0, 0, 10, 0) };
                 DockPanel.SetDock(dot, Dock.Left);
                 row.Children.Add(dot);
@@ -51,5 +55,5 @@ internal sealed partial class UpdateDialog : Window
 
     private void Dismiss(object? sender, RoutedEventArgs e) => Close(false);
 
-    private void OpenReleasePage(object? sender, RoutedEventArgs e) => Shell.Open(_offer.ReleasePage);
+    private void OpenReleasePage(object? sender, RoutedEventArgs e) => _openLink(_offer.ReleasePage);
 }
