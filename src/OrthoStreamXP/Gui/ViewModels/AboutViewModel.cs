@@ -9,32 +9,35 @@ internal sealed class AboutViewModel : ObservableObject, IPage
 {
     public const string ProjectPage = Setup.AppUpdates.Repository;
     public const string DonationPage = "https://www.paypal.com/donate/?hosted_button_id=KHUJKNM8PXR7E";
-    private bool _winFsp = SystemCheck.WinFspInstalled();
+    private DriverInfo _driver = MountDrivers.Current.Detect();
 
     public AboutViewModel()
     {
         OpenProject = new RelayCommand(() => Shell.Open(ProjectPage));
         OpenSettingsFile = new RelayCommand(() => Shell.Reveal(SettingsDocument.DefaultPath));
-        GetWinFsp = new RelayCommand(() => Shell.Open(SystemCheck.WinFspDownload));
+        GetDriver = new RelayCommand(() => Shell.Open(_driver.Help.AbsoluteUri));
     }
 
     public ICommand OpenProject { get; }
     public ICommand OpenSettingsFile { get; }
-    public ICommand GetWinFsp { get; }
+    public ICommand GetDriver { get; }
 
     public string Version { get; } =
         typeof(AboutViewModel).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "";
 
-    public string WinFspStatus => _winFsp ? "WinFsp is installed." : "WinFsp is not installed. OrthoStreamXP needs it to show the scenery to X-Plane.";
-
-    public bool WinFspMissing => !_winFsp;
+    public string DriverStatus => MountDrivers.StatusText(_driver, OperatingSystem.IsWindows());
+    public bool DriverMissing => !_driver.Installed;
+    public string DriverName => _driver.Name;
+    public string GetDriverText => $"Get {DriverName}";
 
     public string SettingsFile { get; } = SettingsDocument.DefaultPath;
 
     public void OnShown()
     {
-        _winFsp = SystemCheck.WinFspInstalled();
-        Raise(nameof(WinFspStatus));
-        Raise(nameof(WinFspMissing));
+        _driver = MountDrivers.Current.Detect();
+        Raise(nameof(DriverStatus));
+        Raise(nameof(DriverMissing));
+        Raise(nameof(DriverName));
+        Raise(nameof(GetDriverText));
     }
 }

@@ -29,7 +29,7 @@ internal sealed class FolderOption(string path, string description, Action<Folde
 }
 
 /// <summary>
-/// The first-run setup: checks WinFsp, finds X-Plane, asks for the folder of the person's own scenery packages,
+/// The first-run setup: checks the filesystem driver, finds X-Plane, asks for the folder of the person's own scenery packages,
 /// and lets them pick a cache folder and a quality; then writes orthostreamxp.ini.
 /// </summary>
 internal sealed class SetupViewModel : ObservableObject
@@ -38,7 +38,7 @@ internal sealed class SetupViewModel : ObservableObject
 
     private readonly MainViewModel _main;
     private int _step;
-    private bool _winFsp;
+    private DriverInfo _driver;
     private string? _xplane, _packages;
     private string _cache;
     /// <summary>The cache folder came from the settings or the person: it no longer follows the packages folder.</summary>
@@ -53,7 +53,7 @@ internal sealed class SetupViewModel : ObservableObject
     {
         _main = main;
         SettingsDocument existing = SettingsDocument.Load(SettingsDocument.DefaultPath);
-        _winFsp = SystemCheck.WinFspInstalled();
+        _driver = MountDrivers.Current.Detect();
         // Before the folders are chosen below: each choice tells it where packages would be built. "Stream from here" and a
         // build that made tiles both make that folder this setup's packages folder.
         Builder = new BuildSceneryViewModel(_main.Mount, () => _xplane, () => BuildFolder, UsePackagesFolder,
@@ -107,13 +107,15 @@ internal sealed class SetupViewModel : ObservableObject
             if (Builder.Stop.CanExecute(null)) Builder.Stop.Execute(null);
             _main.CloseSetup();
         });
-        CheckWinFsp = new RelayCommand(() =>
+        CheckDriver = new RelayCommand(() =>
         {
-            _winFsp = SystemCheck.WinFspInstalled();
-            Raise(nameof(WinFspOk));
-            Raise(nameof(WinFspText));
+            _driver = MountDrivers.Current.Detect();
+            Raise(nameof(DriverOk));
+            Raise(nameof(DriverText));
+            Raise(nameof(DriverName));
+            Raise(nameof(GetDriverText));
         });
-        GetWinFsp = new RelayCommand(() => Shell.Open(SystemCheck.WinFspDownload));
+        GetDriver = new RelayCommand(() => Shell.Open(_driver.Help.AbsoluteUri));
         BrowseXPlane = new RelayCommand(() =>
         {
             if (Shell.PickFolder("Choose the folder X-Plane is installed in", _xplane) is { } folder)
@@ -172,8 +174,8 @@ internal sealed class SetupViewModel : ObservableObject
     public ICommand Next { get; }
     public ICommand Finish { get; }
     public ICommand Cancel { get; }
-    public ICommand CheckWinFsp { get; }
-    public ICommand GetWinFsp { get; }
+    public ICommand CheckDriver { get; }
+    public ICommand GetDriver { get; }
     public ICommand BrowseXPlane { get; }
     public ICommand BrowsePackages { get; }
     public ICommand BrowseCache { get; }
@@ -198,11 +200,10 @@ internal sealed class SetupViewModel : ObservableObject
     /// <summary>The step indicator: each step's number, title and whether it is done, current or still to come.</summary>
     public IReadOnlyList<SetupStep> Steps => [.. StepTitles.Select((title, i) => new SetupStep(i + 1, title, i < Step, i == Step))];
 
-    public bool WinFspOk => _winFsp;
-
-    public string WinFspText => _winFsp
-        ? "WinFsp is installed."
-        : "WinFsp is not installed yet. It is a free driver OrthoStreamXP uses to show the scenery to X-Plane. Install it, then press Check again. Restart your computer before the first flight: WinFsp works only after a restart.";
+    public bool DriverOk => _driver.Installed;
+    public string DriverName => _driver.Name;
+    public string GetDriverText => $"Get {DriverName}";
+    public string DriverText => MountDrivers.StatusText(_driver, OperatingSystem.IsWindows(), setup: true);
 
     public bool XPlaneOk => SystemCheck.IsXPlaneFolder(_xplane);
 
@@ -317,7 +318,7 @@ internal sealed class SetupViewModel : ObservableObject
 
     private bool CanLeave(int step) => step switch
     {
-        0 => WinFspOk,
+        0 => DriverOk,
         1 => XPlaneOk,
         2 => PackagesOk,
         3 => CacheOk,

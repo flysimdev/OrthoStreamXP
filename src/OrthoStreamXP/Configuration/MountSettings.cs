@@ -297,6 +297,8 @@ internal sealed record MountSettings
                 throw new SettingsException($"Parent directory for mount point must exist: {parent}");
             try
             {
+                if (OperatingSystem.IsMacOS()) MacOsStorage.CheckMountpoint(package.Mountpoint);
+
                 if (storage.SamePath(package.Mountpoint, package.Source) || storage.SamePath(package.Mountpoint, package.Cache)
                     || storage.SamePath(package.Mountpoint, cache)
                     || (cacheRoot is not null && storage.SamePath(package.Mountpoint, cacheRoot)))

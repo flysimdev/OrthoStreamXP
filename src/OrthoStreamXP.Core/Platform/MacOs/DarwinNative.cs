@@ -10,6 +10,15 @@ internal static partial class DarwinNative
     internal const string Lib = "/usr/lib/libSystem.B.dylib";
     internal const int Missing = 2, DirectoryKind = 0x4000, RegularKind = 0x8000, LinkKind = 0xa000, SocketKind = 0xc000;
 
+    [LibraryImport(Lib, EntryPoint = "getfsstat", SetLastError = true)]
+    private static partial int GetFsStatArm(nint entries, int size, int flags);
+
+    [LibraryImport(Lib, EntryPoint = "getfsstat$INODE64", SetLastError = true)]
+    private static partial int GetFsStatIntel(nint entries, int size, int flags);
+
+    internal static int GetFsStat(nint entries, int size, int flags) => RuntimeInformation.ProcessArchitecture == Architecture.X64
+        ? GetFsStatIntel(entries, size, flags) : GetFsStatArm(entries, size, flags);
+
     [LibraryImport(Lib, EntryPoint = "statvfs", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
     internal static partial int StatVfs(string path, out StatVfs data);
 

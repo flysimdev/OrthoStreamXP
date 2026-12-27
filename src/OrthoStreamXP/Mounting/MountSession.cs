@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using OrthoStreamXP.Scenery;
 using OrthoStreamXP.Setup;
 using OrthoStreamXP.Textures;
@@ -12,6 +13,7 @@ namespace OrthoStreamXP;
 internal sealed class MountSession : IDisposable
 {
     private readonly MountSettings _settings;
+    private readonly IMountDriver _driver;
     private readonly List<PackageMount> _mounts = [];
     private readonly CancellationTokenSource _summaries = new();
     private readonly ViewTracker _view = new();
@@ -34,14 +36,24 @@ internal sealed class MountSession : IDisposable
     private ObservedSeasons? _observed;
     /// <summary>The night textures' painting, shared by every package.</summary>
     private NightPainting? _nightPainting;
-    private Task? _summaryLoop, _sampleLoop;
+    private Task? _summaryLoop, _sampleLoop, _tileWarmup;
     /// <summary>The packages scenery_packs.ini had no entry for at the start: taken out again when this stops, as their folders go with it.</summary>
     private IReadOnlyList<string> _addedToSceneryPacks = [];
-    private bool _stopped;
+    private readonly Lock _stopGate = new();
+    private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly HashSet<PackageMount> _detached = [];
+    private Task? _stopTask;
+    private bool _finished;
+    private bool _detachingFinished;
+    private readonly TaskCompletionSource _hurry = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    private MountSession(MountSettings settings)
+    public Task Completion => _completion.Task;
+
+    private MountSession(MountSettings settings, IMountDriver driver)
     {
         _settings = settings;
+        _driver = driver;
         _loads = new SceneryLoads(_view);
         _daylight = new Daylight(-settings.SkipPhotosSunBelow);
     }
@@ -58,23 +70,39 @@ internal sealed class MountSession : IDisposable
     /// Mounts every package and starts building. On failure everything already mounted is unmounted again
     /// before the exception is passed on.
     /// </summary>
-    public static MountSession Start(MountSettings settings)
+    public static MountSession Start(MountSettings settings, IMountDriver driver, CancellationToken cancellationToken = default)
     {
-        var session = new MountSession(settings);
+        var session = new MountSession(settings, driver);
         try
         {
-            session.StartAll();
+            session.StartAll(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            session._started.TrySetResult();
             return session;
         }
-        catch
+        catch (Exception startError)
         {
-            session.Dispose();
+            try
+            {
+                session.StopAsync(hurry: true, summaries: false, rollback: true).GetAwaiter().GetResult();
+            }
+            catch (Exception cleanupError)
+            {
+                startError.Data["Mount cleanup"] = cleanupError;
+                Log.Error("Mount startup rollback failed", cleanupError);
+                _ = session.RetryCleanupAsync();
+            }
+            finally
+            {
+                session._started.TrySetResult();
+            }
             throw;
         }
     }
 
-    private void StartAll()
+    private void StartAll(CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         MountSettings s = _settings;
         foreach (string folder in s.NotPackages) Log.Info($"Skipping {folder}: not a scenery package (it has no Earth nav data folder)");
         Log.Info($"Textures at level-change {s.Textures.LevelChange}: {s.Textures.Describe()}; cached in {s.PlanCache}");
@@ -153,6 +181,7 @@ internal sealed class MountSession : IDisposable
 
         foreach (PackagePlan package in s.Packages)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var roots = new SceneryRoots(package.Source, package.Cache, s.TextureStore, s.Textures);
             TerrainDefinitions.RemoveCachedCopies(package.Cache);
             if (NightTextures.RemoveOldFiles(package.Cache) is > 0 and var oldNights)
@@ -160,7 +189,8 @@ internal sealed class MountSession : IDisposable
             roots.RenameToCacheNames();
             _mounts.Add(new PackageMount(package, roots, builder, textureOptions, s.TrackAircraft, s.LoadAhead, s.LazyTerrainListing, decals,
                 streaming ? new TextureStreamer(roots, builder!, _view, model, streamingOptions, nightPause, _readLog, package.Name, altitude) : null, _view, _readLog, _seasons, _usage, _loads, colours,
-                nightPainting is null ? null : new NightTextures(package.Cache, s.Textures.SizeFor, nightPainting)));
+                nightPainting is null ? null : new NightTextures(package.Cache, s.Textures.SizeFor, nightPainting), _driver));
+            _ = ObserveHostAsync(_mounts[^1]);
             Log.Info($"Package {package.Name}: read-only from {package.Source}, cache overlay {package.Cache}, mounted at {package.Mountpoint}");
         }
         // When the system runs short (X-Plane loading scenery): the kept build pictures are let go at once, not after their
@@ -208,10 +238,17 @@ internal sealed class MountSession : IDisposable
                 : $"{SceneryPacks.FileName} already lists {string.Join(", ", s.Packages.Select(p => p.Name))} at the end");
         }
 
-        if (_tiles is not null) _ = Task.Run(_tiles.WarmUpAsync);
-        foreach (PackageMount mount in _mounts) mount.Mount(s.FileSystemThreads);
+        if (_tiles is not null) _tileWarmup = Task.Run(_tiles.WarmUpAsync, CancellationToken.None);
+        foreach (PackageMount mount in _mounts)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            mount.Mount(s.FileSystemThreads);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (mount.Completion.IsCompleted)
+                throw new IOException($"The mount at '{mount.Plan.Mountpoint}' ended during startup.", mount.Completion.Exception);
+        }
         Log.Step($"OrthoStreamXP is running: {string.Join(", ", _mounts.Select(m => m.Plan.Name))} shown to X-Plane at {QualityName(s)}");
-        Log.Info($"Mounted {(_mounts.Count == 1 ? "1 package" : $"{_mounts.Count} packages")} ({s.FileSystemThreads} file-system threads each).");
+        Log.Info($"Mounted {(_mounts.Count == 1 ? "1 package" : $"{_mounts.Count} packages")} ({s.FileSystemThreads} concurrent file operations each).");
         foreach (PackageMount mount in _mounts)
         {
             mount.LoadAhead?.Start();
@@ -246,75 +283,201 @@ internal sealed class MountSession : IDisposable
         };
     }
 
-    /// <summary>
-    /// Unmounts, logs each package's summary and waits for the builds still running.
-    /// </summary>
-    /// <param name="hurry">Windows is about to end the process (window closed, shutdown): wait at most 2 s for builds.</param>
-    public async Task StopAsync(bool hurry = false) => await StopAsync(hurry, summaries: true).ConfigureAwait(false);
+    /// <summary>Unmounts, saves summaries and waits for running builds.</summary>
+    public Task StopAsync(bool hurry = false) => StopAsync(hurry, summaries: true);
 
-    private async Task StopAsync(bool hurry, bool summaries)
+    private Task StopAsync(bool hurry, bool summaries, bool rollback = false)
     {
-        if (_stopped) return;
-        _stopped = true;
-        await _summaries.CancelAsync().ConfigureAwait(false);
-        foreach (PackageMount mount in _mounts) mount.Unmount();
-        RemoveAddedSceneryPacks();
-        _listener?.Stop();
-        foreach (PackageMount mount in _mounts)
+        if (hurry) _hurry.TrySetResult();
+        lock (_stopGate)
         {
-            mount.LoadAhead?.Stop();
-            mount.Warmer?.Stop();
-        }
-        if (summaries)
-        {
-            foreach (PackageMount mount in _mounts)
+            if (_detachingFinished || _stopTask is { IsCompleted: false }) return _stopTask!;
+            var stop = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _stopTask = stop.Task;
+            _ = Task.Run(async () =>
             {
-                string label = Label(mount);
-                var (terrainCount, textureCount) = mount.Overlay.RequestCounts();
-                Log.Info($"{label}X-Plane request summary: {terrainCount} unique .ter definitions, {textureCount} unique DDS textures");
-                if (mount.Overlay.PrefetchSummary() is { } summary) Log.Info(label + summary);
-                if (mount.Overlay.Night is { } night && night.Counts is var (painted, dark, time, kept) && painted + dark > 0)
-                    Log.Info($"{label}Night lights: {painted} paintings in {time.TotalSeconds:F1} s ({kept / 1048576.0:F0} MB written to the cache, compressed), {dark} places without lights");
-            }
-            Log.Info(LoadSummary());
-            if (_seasons?.Summary() is { } seasons) Log.Info(seasons);
-            ReviewFlight();
-            ReportFlight();
+                try
+                {
+                    await StopCoreAsync(summaries, rollback).ConfigureAwait(false);
+                    stop.SetResult();
+                }
+                catch (Exception ex)
+                {
+                    stop.SetException(ex);
+                }
+            });
+            return _stopTask;
         }
-        _usage?.Save();
-        // The summaries go to disk before the wait for running builds: a closing window gives only a few seconds.
-        Log.Flush(TimeSpan.FromSeconds(1));
-        Task[] shutdowns = [.. _mounts.Select(m => m.Scheduler?.ShutdownAsync() ?? m.Streamer?.ShutdownAsync()).OfType<Task>()];
-        if (shutdowns.Length > 0)
+    }
+
+    private async Task ObserveHostAsync(PackageMount mount)
+    {
+        Exception? failure = null;
+        try
         {
-            Task finished = Task.WhenAll(shutdowns);
-            if (hurry && await Task.WhenAny(finished, Task.Delay(TimeSpan.FromSeconds(2))).ConfigureAwait(false) != finished)
-                Log.Info("Closing: textures still being built are left unfinished (cleaned up at the next start)");
-            else
-                await finished.ConfigureAwait(false);
+            await mount.Completion.ConfigureAwait(false);
         }
-        foreach (Task? loop in new[] { _summaryLoop, _sampleLoop })
+        catch (Exception ex)
         {
-            if (loop is null) continue;
+            failure = ex;
+        }
+        await _started.Task.ConfigureAwait(false);
+        lock (_stopGate)
+        {
+            if (_stopTask is not null) return;
+            var error = new IOException($"The mount at '{mount.Plan.Mountpoint}' ended unexpectedly.", failure);
+            _completion.TrySetException(error);
+            Log.Error(error.Message, error);
+            _ = RetryCleanupAsync();
+        }
+    }
+
+    private async Task RetryCleanupAsync()
+    {
+        while (true)
+        {
             try
             {
-                await loop.ConfigureAwait(false);
+                await StopAsync(hurry: true, summaries: false).ConfigureAwait(false);
+                return;
             }
-            catch (OperationCanceledException)
+            catch (Exception ex)
             {
-                // Stopped.
+                lock (_stopGate)
+                    if (_finished) return;
+                Log.Error("Waiting to finish mount cleanup", ex);
+                await Task.Delay(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
             }
         }
-        _listener?.Dispose();
-        _memory?.Dispose();
-        foreach (PackageMount mount in _mounts) mount.Dispose();
-        _nightPainting?.Dispose();
-        _observed?.Dispose();
-        _tiles?.Dispose();
-        _readLog?.Dispose();
-        _summaries.Dispose();
-        // Every file is closed now: the cache can be kept within its limit.
-        if (summaries && !hurry) TrimCache();
+    }
+
+    private async Task StopCoreAsync(bool summaries, bool rollback)
+    {
+        Exception? failure = null;
+        void Record(Exception error)
+        {
+            if (failure is null) failure = error;
+            else Log.Error("Additional error during mount cleanup", error);
+        }
+        void Attempt(Action action)
+        {
+            if (TryCleanup(action) is { } error) Record(error);
+        }
+
+        PackageMount[] pending = [.. _mounts.AsEnumerable().Reverse().Where(mount => !_detached.Contains(mount))];
+        if (rollback)
+        {
+            foreach (PackageMount mount in pending) DetachResult(mount, TryCleanup(mount.Unmount));
+        }
+        else
+        {
+            Task<Exception?>[] detaches = [.. pending.Select(mount => Task.Run(() => TryCleanup(mount.Unmount)))];
+            Exception?[] results = await Task.WhenAll(detaches).ConfigureAwait(false);
+            for (int i = 0; i < pending.Length; i++) DetachResult(pending[i], results[i]);
+        }
+        void DetachResult(PackageMount mount, Exception? error)
+        {
+            if (error is null) _detached.Add(mount);
+            else Record(error);
+        }
+        Attempt(RemoveAddedSceneryPacks);
+        // Shared state must stay alive while any of the volumes can still issue callbacks.
+        if (failure is not null && _detached.Count != _mounts.Count)
+            ExceptionDispatchInfo.Throw(failure);
+
+        try
+        {
+            await _summaries.CancelAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Record(ex);
+        }
+        Attempt(() => _listener?.Stop());
+        foreach (PackageMount mount in _mounts)
+        {
+            Attempt(() => mount.LoadAhead?.Stop());
+            Attempt(() => mount.Warmer?.Stop());
+        }
+        if (summaries) Attempt(WriteSummaries);
+        Attempt(() => _usage?.Save());
+        Attempt(() => Log.Flush(TimeSpan.FromSeconds(1)));
+
+        lock (_stopGate) _detachingFinished = true;
+        Task[] shutdowns = [.. _mounts.Select(m => m.Scheduler?.ShutdownAsync() ?? m.Streamer?.ShutdownAsync()).OfType<Task>()];
+        Task background = Task.WhenAll(shutdowns.Concat(new[] { _summaryLoop, _sampleLoop, _tileWarmup }.OfType<Task>()).Select(ObserveShutdownAsync));
+        if (await Task.WhenAny(background, _hurry.Task).ConfigureAwait(false) != background &&
+            await Task.WhenAny(background, Task.Delay(TimeSpan.FromSeconds(2))).ConfigureAwait(false) != background)
+        {
+            Exception? stopFailure = failure;
+            Log.Info("Closing: builds still running will release their resources when they stop");
+            _ = FinishInBackgroundAsync();
+            if (stopFailure is not null) ExceptionDispatchInfo.Throw(stopFailure);
+            return;
+        }
+        await FinishAsync().ConfigureAwait(false);
+        if (failure is not null) ExceptionDispatchInfo.Throw(failure);
+
+        async Task ObserveShutdownAsync(Task work)
+        {
+            try { await work.ConfigureAwait(false); }
+            catch (OperationCanceledException) { }
+        }
+
+        async Task FinishAsync()
+        {
+            try { await background.ConfigureAwait(false); }
+            catch (Exception ex) { Record(ex); }
+            Attempt(() => _listener?.Dispose());
+            Attempt(() => _memory?.Dispose());
+            foreach (PackageMount mount in _mounts.AsEnumerable().Reverse()) Attempt(mount.Dispose);
+            Attempt(() => _nightPainting?.Dispose());
+            Attempt(() => _observed?.Dispose());
+            Attempt(() => _tiles?.Dispose());
+            Attempt(() => _readLog?.Dispose());
+            Attempt(_summaries.Dispose);
+            if (summaries && !_hurry.Task.IsCompleted) Attempt(TrimCache);
+            if (failure is { } error) _completion.TrySetException(error);
+            else _completion.TrySetResult();
+            lock (_stopGate) _finished = true;
+        }
+
+        async Task FinishInBackgroundAsync()
+        {
+            // The hurry caller can return once detached; keep cleanup ownership until the builds finish.
+            await FinishAsync().ConfigureAwait(false);
+            if (failure is { } error) Log.Error("Background mount cleanup failed", error);
+        }
+    }
+
+    private static Exception? TryCleanup(Action action)
+    {
+        try
+        {
+            action();
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return ex;
+        }
+    }
+
+    private void WriteSummaries()
+    {
+        foreach (PackageMount mount in _mounts)
+        {
+            string label = Label(mount);
+            var (terrainCount, textureCount) = mount.Overlay.RequestCounts();
+            Log.Info($"{label}X-Plane request summary: {terrainCount} unique .ter definitions, {textureCount} unique DDS textures");
+            if (mount.Overlay.PrefetchSummary() is { } summary) Log.Info(label + summary);
+            if (mount.Overlay.Night is { } night && night.Counts is var (painted, dark, time, kept) && painted + dark > 0)
+                Log.Info($"{label}Night lights: {painted} paintings in {time.TotalSeconds:F1} s ({kept / 1048576.0:F0} MB written to the cache, compressed), {dark} places without lights");
+        }
+        Log.Info(LoadSummary());
+        if (_seasons?.Summary() is { } seasons) Log.Info(seasons);
+        ReviewFlight();
+        ReportFlight();
     }
 
     /// <summary>The night lights' painting: X-Plane's roads from the overlay packages, and how many paintings run at once.</summary>
@@ -461,11 +624,15 @@ internal sealed class MountSession : IDisposable
     private void RemoveAddedSceneryPacks()
     {
         if (_addedToSceneryPacks.Count == 0 || _settings.CustomScenery is not { } customScenery) return;
-        string names = string.Join(", ", _addedToSceneryPacks), file = Path.Join(customScenery, SceneryPacks.FileName);
+        string[] detached = [.. _addedToSceneryPacks.Where(name =>
+            !_mounts.Any(mount => mount.Plan.Name.Equals(name, StringComparison.OrdinalIgnoreCase) && !_detached.Contains(mount)))];
+        if (detached.Length == 0) return;
+        string names = string.Join(", ", detached), file = Path.Join(customScenery, SceneryPacks.FileName);
         try
         {
-            if (SceneryPacks.RemoveEntries(customScenery, _addedToSceneryPacks))
+            if (SceneryPacks.RemoveEntries(customScenery, detached))
                 Log.Info($"Removed {names} from {file} (added at the start)");
+            _addedToSceneryPacks = [.. _addedToSceneryPacks.Except(detached, StringComparer.OrdinalIgnoreCase)];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

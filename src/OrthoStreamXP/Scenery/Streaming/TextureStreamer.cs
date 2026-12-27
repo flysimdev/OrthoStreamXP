@@ -465,7 +465,8 @@ internal sealed class TextureStreamer : IDisposable
     {
         t.RealFrom = k;
         t.RealFromBase = fromBase;
-        t.Version = DateTime.UtcNow;
+        DateTime now = DateTime.UtcNow;
+        t.Version = now > t.Version ? now : t.Version.AddTicks(1);
     }
 
     private string ChainPath(StreamedTexture t, int k) => _roots.ChainPath(t.Name, k);

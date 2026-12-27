@@ -1,7 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <WindowsHead>$([MSBuild]::IsOSPlatform('Windows'))</WindowsHead>
+    <WindowsHead Condition="'$(RuntimeIdentifier)' == ''">$([MSBuild]::IsOSPlatform('Windows'))</WindowsHead>
+    <WindowsHead Condition="$(RuntimeIdentifier.StartsWith('win-'))">true</WindowsHead>
+    <MacHead Condition="'$(RuntimeIdentifier)' == ''">$([MSBuild]::IsOSPlatform('OSX'))</MacHead>
+    <MacHead Condition="$(RuntimeIdentifier.StartsWith('osx-'))">true</MacHead>
     <TargetFramework>net10.0</TargetFramework>
     <OutputType>Library</OutputType>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
@@ -19,6 +22,7 @@
     <ApplicationIcon>orthostreamxp.ico</ApplicationIcon>
     <!-- The program is the window; app.manifest keeps Explorer from opening a console. -->
     <UseWPF>true</UseWPF>
+    <DefineConstants>$(DefineConstants);HAS_WINFSP</DefineConstants>
     <!-- Only for the notification-area icon (NotifyIcon), which WPF lacks; same Windows Desktop runtime as WPF. -->
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -33,12 +37,13 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="Platform/MacOs/*.cs;Platform/MountDrivers.cs" />
     <ProjectReference Include="../OrthoStreamXP.Core/OrthoStreamXP.Core.csproj" />
     <InternalsVisibleTo Include="OrthoStreamXP.Tests" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(WindowsHead)' == 'true'">
-    <Compile Include="Program.cs;Gui/**/*.cs;Mounting/MountSession.cs;Mounting/PackageMount.cs;Scenery/FileSystem/SceneryFileSystem.cs;Setup/Installation/Installation.cs;Setup/Installation/AppUpdates.cs;Setup/Installation/UpdateCheck.cs" />
+    <Compile Include="Program.cs;Gui/**/*.cs;Platform/Windows/*.cs;Setup/Installation/Installation.cs;Setup/Installation/AppUpdates.cs;Setup/Installation/UpdateCheck.cs" />
     <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 
@@ -104,6 +109,22 @@
         <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
       </ResolvedFileToPublish>
     </ItemGroup>
+  </Target>
+
+  <PropertyGroup Condition="'$(MacHead)' == 'true'">
+    <MacFuseShimDir>$(MSBuildThisFileDirectory)../../native/macos_fuse</MacFuseShimDir>
+    <MacFuseShim>$(MacFuseShimDir)/liborthostreamxp_fuse.dylib</MacFuseShim>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MacHead)' == 'true'">
+    <None Include="$(MacFuseShim)" Link="liborthostreamxp_fuse.dylib"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
+          ExcludeFromSingleFile="true" />
+  </ItemGroup>
+  <Target Name="BuildMacFuseShim" BeforeTargets="PrepareForBuild"
+          Condition="'$(MacHead)' == 'true' and $([MSBuild]::IsOSPlatform('OSX')) and '$(MacFuseShim)' == '$(MacFuseShimDir)/liborthostreamxp_fuse.dylib'"
+          Inputs="$(MacFuseShimDir)/build-macos.sh;$(MacFuseShimDir)/darwin_fuse_abi.h;$(MacFuseShimDir)/fuse_shim.c;$(MacFuseShimDir)/fuse_shim.h"
+          Outputs="$(MacFuseShim)">
+    <Exec Command="bash &quot;$(MacFuseShimDir)/build-macos.sh&quot;" />
   </Target>
 
 </Project>

@@ -282,8 +282,8 @@ internal sealed class MainViewModel : ObservableObject
             case ProblemAction.RunSetup:
                 RunSetup();
                 break;
-            case ProblemAction.DownloadWinFsp:
-                Shell.Open(SystemCheck.WinFspDownload);
+            case ProblemAction.DownloadDriver:
+                Shell.Open(MountDrivers.Current.Detect().Help.AbsoluteUri);
                 break;
             case ProblemAction.OpenCustomScenery:
                 if (SettingsDocument.Load(SettingsDocument.DefaultPath).Get("xplane") is { } xplane)

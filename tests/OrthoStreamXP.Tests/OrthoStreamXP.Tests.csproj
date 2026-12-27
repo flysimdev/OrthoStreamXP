@@ -7,6 +7,7 @@
     <SelfContained>false</SelfContained>
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- Test names use underscores; tests are not a public API. -->
     <NoWarn>$(NoWarn);CA1707;CA1515;CA1861</NoWarn>
   </PropertyGroup>
@@ -21,6 +22,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Enable portable mount tests independently of the encoder suite's platform rules. -->
+    <Compile Include="MountSmokeTests.cs" Condition="'$(WindowsHead)' != 'true'" />
     <ProjectReference Include="../../src/OrthoStreamXP.Core/OrthoStreamXP.Core.csproj" />
     <ProjectReference Include="..\..\src\OrthoStreamXP\OrthoStreamXP.csproj" />
     <!-- The Build Scenery tests use OrthoGlobalXP's engine types directly (a plain Reference does not flow through the project). -->

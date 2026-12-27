@@ -2,14 +2,9 @@ using OrthoStreamXP.Scenery;
 
 namespace OrthoStreamXP.Setup;
 
-/// <summary>Finds what OrthoStreamXP works with on this PC (WinFsp, X-Plane) and checks the scenery packages folder the person chose.</summary>
+/// <summary>Finds what OrthoStreamXP works with on this PC (X-Plane) and checks the scenery packages folder the person chose.</summary>
 internal static class SystemCheck
 {
-    public const string WinFspDownload = "https://winfsp.dev/rel/";
-
-    /// <summary>Whether WinFsp (the driver that shows the scenery to X-Plane) is installed.</summary>
-    public static bool WinFspInstalled() => OperatingSystem.IsWindows() && WindowsDriver.IsInstalled();
-
     /// <summary>An X-Plane folder: it has the Custom Scenery folder packages are mounted in.</summary>
     public static bool IsXPlaneFolder(string? folder) =>
         !string.IsNullOrWhiteSpace(folder) && Directory.Exists(Path.Join(folder, "Custom Scenery"));

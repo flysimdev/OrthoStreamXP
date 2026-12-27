@@ -15,7 +15,7 @@
             </StackPanel>
 
             <TextBlock Style="{StaticResource Secondary}" Margin="0,20,0,0"
-                       Text="OrthoStreamXP puts aerial photos into your X-Plane 12 scenery packages as you fly. It downloads the pictures from Bing and Esri, turns them into X-Plane textures and shows them to X-Plane through WinFsp. Your packages on disk are never changed." />
+                       Text="OrthoStreamXP puts aerial photos into your X-Plane 12 scenery packages as you fly. It downloads the pictures from Bing and Esri, turns them into X-Plane textures and shows them to X-Plane through a filesystem driver. Your packages on disk are never changed." />
 
             <TextBlock Text="This PC" Style="{StaticResource SectionTitle}" />
             <Border Style="{StaticResource RowCard}">
@@ -25,11 +25,11 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="WinFsp" />
-                        <TextBlock Text="{Binding WinFspStatus}" Style="{StaticResource Caption}" Margin="0,2,0,0" />
+                        <TextBlock Text="{Binding DriverName}" />
+                        <TextBlock Text="{Binding DriverStatus}" Style="{StaticResource Caption}" Margin="0,2,0,0" />
                     </StackPanel>
-                    <Button Grid.Column="1" Content="Get WinFsp" Command="{Binding GetWinFsp}" VerticalAlignment="Center"
-                            Visibility="{Binding WinFspMissing, Converter={StaticResource Visible}}" />
+                    <Button Grid.Column="1" Content="{Binding GetDriverText}" Command="{Binding GetDriver}" VerticalAlignment="Center"
+                            Visibility="{Binding DriverMissing, Converter={StaticResource Visible}}" />
                 </Grid>
             </Border>
             <Border Style="{StaticResource RowCard}">

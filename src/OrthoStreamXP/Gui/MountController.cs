@@ -17,7 +17,7 @@ internal enum ProblemAction
     OpenSettings,
     RunSetup,
     OpenCustomScenery,
-    DownloadWinFsp,
+    DownloadDriver,
 }
 
 /// <summary>A problem in plain words: what happened, and what to do about it.</summary>
@@ -114,16 +114,18 @@ internal sealed class MountController : ObservableObject
         Log.Step("Starting OrthoStreamXP");
         try
         {
-            if (!SystemCheck.WinFspInstalled())
+            IMountDriver driver = MountDrivers.Current;
+            DriverInfo info = driver.Detect();
+            if (!info.Installed)
             {
-                Problem = new UserProblem("WinFsp is needed",
-                    "OrthoStreamXP shows the scenery to X-Plane through WinFsp, a free file-system driver. Install it, restart your computer, then press Start again.",
-                    ProblemAction.DownloadWinFsp, "Get WinFsp");
+                Problem = new UserProblem(info.Problem is null ? "A filesystem driver is needed" : "The filesystem driver is unavailable",
+                    MountDrivers.StatusText(info, OperatingSystem.IsWindows(), setup: true),
+                    ProblemAction.DownloadDriver, "Get driver");
                 State = MountState.Stopped;
                 return;
             }
             string path = SettingsDocument.DefaultPath;
-            _session = await Task.Run(() =>
+            MountSession session = await Task.Run(() =>
             {
                 SettingsDocument document = SettingsDocument.Load(path);
                 StartedWith = document.Values();
@@ -132,11 +134,13 @@ internal sealed class MountController : ObservableObject
                 Log.Configure(settings.LogOutput, settings.LogPath, settings.LogDetail);
                 if (settings.LogOutput.HasFlag(LogOutput.File)) Log.Info($"Log file: {settings.LogPath}{(settings.LogDetail ? " (detailed)" : "")}");
                 Log.Info($"Settings file: {path}");
-                return MountSession.Start(settings);
+                return MountSession.Start(settings, driver);
             }).ConfigureAwait(true);
+            _session = session;
             XPlaneWasRunningAtStart = SystemCheck.IsXPlaneRunning() == true;
             StartedAt = DateTime.Now;
             State = MountState.Running;
+            _ = ObserveCompletionAsync(session);
         }
         catch (Exception ex) when (ex is SettingsException or IOException or UnauthorizedAccessException or DllNotFoundException
                                        or TypeInitializationException or BadImageFormatException or InvalidOperationException)
@@ -148,10 +152,21 @@ internal sealed class MountController : ObservableObject
         }
     }
 
-    /// <param name="hurry">Windows is ending the session: do not wait long for builds still running.</param>
-    public async Task StopAsync(bool hurry = false)
+    private Task? _pendingStop;
+
+    public Task StopAsync(bool hurry = false)
     {
-        if (State != MountState.Running || _session is not { } session) return;
+        if (_session is not { } session) return Task.CompletedTask;
+        if (_pendingStop is { IsCompleted: false })
+        {
+            if (hurry) _ = session.StopAsync(hurry: true);
+            return _pendingStop;
+        }
+        return _pendingStop = StopCoreAsync(session, hurry);
+    }
+
+    private async Task StopCoreAsync(MountSession session, bool hurry)
+    {
         State = MountState.Stopping;
         try
         {
@@ -164,14 +179,31 @@ internal sealed class MountController : ObservableObject
                 GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
             }).ConfigureAwait(true);
             Log.Step("OrthoStreamXP stopped: the photo scenery is no longer shown to X-Plane");
-        }
-        finally
-        {
             LastReview = session.Review;
             LastReport = session.Report;
             _session = null;
             StartedWith = null;
             State = MountState.Stopped;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("OrthoStreamXP could not finish stopping", ex);
+            Problem = new UserProblem("The scenery could not be unmounted", ex.Message);
+            State = MountState.Running;
+        }
+    }
+
+    private async Task ObserveCompletionAsync(MountSession session)
+    {
+        try
+        {
+            await session.Completion.ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            if (!ReferenceEquals(_session, session) || State != MountState.Running) return;
+            Problem = new UserProblem("The scenery disconnected", ex.Message);
+            await StopAsync(hurry: true).ConfigureAwait(true);
         }
     }
 
@@ -186,6 +218,8 @@ internal sealed class MountController : ObservableObject
                     ProblemAction.OpenSettings, "Open settings");
             if (message.Contains("must not already exist", StringComparison.Ordinal))
             {
+                if (message.Contains("mounted volume", StringComparison.Ordinal))
+                    return new UserProblem("A scenery folder is in the way", message, ProblemAction.OpenCustomScenery, "Open Custom Scenery");
                 string folder = message[(message.IndexOf(": ", StringComparison.Ordinal) + 2)..];
                 int end = folder.IndexOf(" (", StringComparison.Ordinal);
                 string name = Path.GetFileName(end > 0 ? folder[..end] : folder);
@@ -207,10 +241,12 @@ internal sealed class MountController : ObservableObject
                     ProblemAction.OpenSettings, "Open settings");
             return new UserProblem("A setting needs attention", message, ProblemAction.OpenSettings, "Open settings");
         }
-        if (ex is DllNotFoundException or TypeInitializationException or BadImageFormatException
-            || message.Contains("WinFsp", StringComparison.Ordinal) || message.Contains("winfsp", StringComparison.OrdinalIgnoreCase))
+        if (OperatingSystem.IsWindows() && (ex is DllNotFoundException or TypeInitializationException or BadImageFormatException
+            || message.Contains("winfsp", StringComparison.OrdinalIgnoreCase)))
             return new UserProblem("WinFsp could not show the scenery",
-                $"{message} If you installed WinFsp or OrthoStreamXP since Windows last started, restart your computer. Otherwise installing (or repairing) WinFsp usually fixes this.", ProblemAction.DownloadWinFsp, "Get WinFsp");
+                $"{message} If you installed WinFsp or OrthoStreamXP since Windows last started, restart your computer. Otherwise installing (or repairing) WinFsp usually fixes this.", ProblemAction.DownloadDriver, "Get WinFsp");
+        if (message.Contains("must not already exist", StringComparison.Ordinal))
+            return new UserProblem("A scenery folder is in the way", message, ProblemAction.OpenCustomScenery, "Open Custom Scenery");
         if (ex is UnauthorizedAccessException)
             return new UserProblem("A folder cannot be written",
                 $"{message} Choose a cache folder you can write to, such as one in your user folder.", ProblemAction.OpenSettings, "Open settings");

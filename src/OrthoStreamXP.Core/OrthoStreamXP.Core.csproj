@@ -7,8 +7,8 @@
     <AppSource>../OrthoStreamXP</AppSource>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="$(AppSource)/Configuration/**/*.cs;$(AppSource)/Infrastructure/**/*.cs;$(AppSource)/Scenery/**/*.cs;$(AppSource)/Setup/**/*.cs;$(AppSource)/Textures/**/*.cs;$(AppSource)/Tuning/**/*.cs;$(AppSource)/Mounting/MountStatus.cs"
-             Exclude="$(AppSource)/Scenery/FileSystem/SceneryFileSystem.cs;$(AppSource)/Setup/Installation/Installation.cs;$(AppSource)/Setup/Installation/AppUpdates.cs;$(AppSource)/Setup/Installation/UpdateCheck.cs" />
+    <Compile Include="$(AppSource)/Configuration/**/*.cs;$(AppSource)/Infrastructure/**/*.cs;$(AppSource)/Scenery/**/*.cs;$(AppSource)/Setup/**/*.cs;$(AppSource)/Textures/**/*.cs;$(AppSource)/Tuning/**/*.cs;$(AppSource)/Mounting/*.cs"
+             Exclude="$(AppSource)/Setup/Installation/Installation.cs;$(AppSource)/Setup/Installation/AppUpdates.cs;$(AppSource)/Setup/Installation/UpdateCheck.cs" />
     <InternalsVisibleTo Include="orthostreamxp" />
     <InternalsVisibleTo Include="OrthoStreamXP.Tests" />
     <InternalsVisibleTo Include="OrthoStreamXP.InstanceProbe" />

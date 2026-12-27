@@ -3,6 +3,8 @@ using OrthoStreamXP.Textures;
 
 namespace OrthoStreamXP.Tests;
 
+using Setup = StreamingFixture;
+
 /// <summary>
 /// Mip streaming: X-Plane gets a full-size DDS at once, each read is answered by the levels it touches, and
 /// only those levels are downloaded, at the zoom they need.
@@ -24,9 +26,6 @@ public sealed class StreamingTests : IDisposable
         _tree.Dispose();
     }
 
-    private sealed record Setup(FakeTileServer Server, TileSource Tiles, SceneryRoots Roots, TextureBuilder Builder,
-        ViewTracker View, TextureStreamer Streamer);
-
     /// <param name="level">-3: ZL16 textures are 1024 px from zoom 14, their base level 2 (zoom 12). -2: 2048 px from zoom 15, base level 3.</param>
     /// <remarks>
     /// The engine takes its base zoom from the store; these tests keep a zoom 12 base (not the program's 13), so the small
@@ -34,29 +33,9 @@ public sealed class StreamingTests : IDisposable
     /// </remarks>
     private Setup Streaming(int level = -3, double maxWait = 0.2, Func<int, TimeSpan>? delay = null, Setup? sharing = null, int detailedBuilds = 16,
         long buildTiles = TextureStreamer.DefaultBuildTiles, Func<Uri, Task?>? hold = null, Daylight? nightPause = null, ReadLog? readLog = null,
-        AltitudeDetail? altitude = null, TextureResolution? resolution = null)
-    {
-        FakeTileServer server = sharing?.Server ?? new FakeTileServer(delay: delay, hold: hold);
-        TileSource tiles = sharing?.Tiles ?? Track(new TileSource("test", FakeTileServer.Template, 32, handler: server) { Store = new TileStore(_tree.PathOf("base"), maxZoom: 12) });
-        var plan = new TexturePlan(level, TextureSizing.MaxSize) { Resolution = resolution ?? TextureResolution.Full };
-        var roots = new SceneryRoots(_tree.PathOf("source"), _tree.PathOf("cache"), null, plan);
-        Directory.CreateDirectory(roots.Source);
-        var builder = new TextureBuilder(tiles, 2);
-        var view = new ViewTracker();
-        // detailedBuilds full-size builds fit in the build memory at once.
-        long buildMemory = detailedBuilds * TextureStreamer.BuildWeight(plan.SizeFor(16));
-        // k = 1830: the distances in these tests are laid out for it, whatever the default.
-        var streamer = Track(new TextureStreamer(roots, builder, view, new PagingModel(1830),
-            new StreamingOptions(NearWaitSeconds: 20, MaxWaitSeconds: maxWait, BuildMemoryBytes: buildMemory, BuildTiles: buildTiles), nightPause,
-            readLog, "Test package", altitude));
-        return new Setup(server, tiles, roots, builder, view, streamer);
-    }
-
-    private T Track<T>(T item) where T : IDisposable
-    {
-        _disposables.Add(item);
-        return item;
-    }
+        AltitudeDetail? altitude = null, TextureResolution? resolution = null) =>
+        Setup.Create(_tree, _disposables, level, maxWait, delay, sharing, detailedBuilds, buildTiles, hold, nightPause,
+            readLog, altitude, resolution);
 
     private static VirtualPath Texture(string stem = Stem) => VirtualPath.Of("textures", stem + ".dds");
 
@@ -235,7 +214,7 @@ public sealed class StreamingTests : IDisposable
 
     /// <summary>A position far from <paramref name="t"/> while flying: the start is over, and its reads are far.</summary>
     private static void Flying(Setup s, StreamedTexture t) =>
-        s.View.Update(new CameraReport(t.Lat - 3, t.Lon, 300, null, new Motion(60, 0), false, DateTime.UtcNow));
+        s.FlyPast(t);
 
     [Fact]
     public async Task In_flight_a_far_read_is_answered_at_once_and_its_one_base_tile_is_fetched_behind_it()
@@ -345,7 +324,7 @@ public sealed class StreamingTests : IDisposable
         Assert.Equal(3, t.BaseMip);
         ReadLevel(s.Streamer, t, 3);
         await Until(() => s.Streamer.RealFrom(t) <= 3); // the base tile is in
-        s.View.Update(new CameraReport(t.Lat - 3, t.Lon, 300, null, new Motion(60, 0), false, DateTime.UtcNow)); // flying: max-wait
+        s.FlyPast(t); // flying: max-wait
 
         var (standIn, answer) = ReadLevel(s.Streamer, t, 2);
         Assert.Equal((Band.Middle, Served.StandIn), (answer.Band, answer.Served));
@@ -941,7 +920,7 @@ public sealed class StreamingTests : IDisposable
     [Fact]
     public void In_flight_a_read_next_to_the_aircraft_still_waits_only_max_wait()
     {
-        Setup s = SlowNearBuilds();
+        Setup s = Streaming(maxWait: 0.2, delay: _ => TimeSpan.FromSeconds(2));
         StreamedTexture here = s.Streamer.Get(Texture())!;
         s.View.Update(new CameraReport(here.Lat, here.Lon, 300, null, new Motion(60, 0), false, DateTime.UtcNow)); // flying, positions coming
 

@@ -47,6 +47,57 @@ internal sealed class MacOsStorage : IStorage
     public bool SamePath(string a, string b) => _identity.SamePath(a, b);
     public bool IsWithinOrEqual(string folder, string parent) => _identity.IsWithinOrEqual(folder, parent);
 
+    internal static void CheckMountpoint(string path)
+    {
+        if (HasMountAt(path))
+            throw new IOException($"Mount point path must not already exist: '{path}' is a mounted volume. Verify and eject the volume before removing its empty mount folder.");
+    }
+
+    internal static unsafe bool HasMountAt(string path)
+    {
+        string? parent = Path.GetDirectoryName(path);
+        if (parent is null) return false;
+        nint resolved = DarwinNative.RealPath(parent, 0);
+        if (resolved == 0) throw PathError(parent, Marshal.GetLastPInvokeError());
+        string target;
+        try
+        {
+            target = MountAlias(Path.Join(Marshal.PtrToStringUTF8(resolved), Path.GetFileName(path)));
+        }
+        finally
+        {
+            DarwinNative.Free(resolved);
+        }
+
+        const int nowait = 2, entrySize = 2168, pathOffset = 88, nameSize = 1024;
+        int count = DarwinNative.GetFsStat(0, 0, nowait);
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            if (count < 0) throw PathError(target, Marshal.GetLastPInvokeError());
+            int capacity = checked(count + 16);
+            byte[] entries = new byte[checked(capacity * entrySize)];
+            fixed (byte* data = entries)
+                count = DarwinNative.GetFsStat((nint)data, entries.Length, nowait);
+            if (count < 0) throw PathError(target, Marshal.GetLastPInvokeError());
+            if (count >= capacity) continue;
+            for (int i = 0; i < count; i++)
+            {
+                ReadOnlySpan<byte> bytes = entries.AsSpan(i * entrySize + pathOffset, nameSize);
+                int end = bytes.IndexOf((byte)0);
+                if (end < 0) continue;
+                string mounted = System.Text.Encoding.UTF8.GetString(bytes[..end]);
+                if (target.Equals(MountAlias(mounted), StringComparison.Ordinal)) return true;
+            }
+            return false;
+        }
+        throw new IOException($"The mount table changed repeatedly while checking '{target}'.");
+    }
+
+    private static string MountAlias(string path) =>
+        path.StartsWith("/private/var/", StringComparison.Ordinal) ||
+        path.StartsWith("/private/tmp/", StringComparison.Ordinal) ||
+        path.StartsWith("/private/etc/", StringComparison.Ordinal) ? path[8..] : path;
+
     private static PathIdentity.ResolvedPath ResolveIdentity(string full)
     {
         (string existing, string suffix) = ResolveAncestor(full);
