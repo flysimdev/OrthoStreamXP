@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Media;
 using Avalonia.Threading;
 
 namespace OrthoStreamXP.Gui;
@@ -7,6 +8,8 @@ namespace OrthoStreamXP.Gui;
 /// <summary>Owns the desktop loop and joins the instance watcher before the election handle is released.</summary>
 internal sealed class GuiHost : IDisposable
 {
+    internal const string InterFamily = "avares://Avalonia.Fonts.Inter/Assets#Inter";
+
     private readonly CancellationTokenSource _shutdown = new();
     private Task? _watcher;
     public Exception? FatalError { get; }
@@ -26,6 +29,7 @@ internal sealed class GuiHost : IDisposable
         try
         {
             return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont()
+                .With(new FontManagerOptions { DefaultFamilyName = InterFamily })
                 .AfterSetup(builder => ((App)builder.Instance!).Host = host)
                 .StartWithClassicDesktopLifetime(args, ShutdownMode.OnExplicitShutdown);
         }

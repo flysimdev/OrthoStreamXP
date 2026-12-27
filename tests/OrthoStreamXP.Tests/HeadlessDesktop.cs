@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Headless;
+using Avalonia.Media;
 using OrthoStreamXP.Gui;
 
 namespace OrthoStreamXP.Tests;
@@ -27,5 +28,6 @@ public static class TestAppBuilder
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>()
         .UseSkia()
         .WithInterFont()
+        .With(new FontManagerOptions { DefaultFamilyName = GuiHost.InterFamily })
         .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
 }

@@ -1,94 +1,184 @@
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
-using System.Windows.Media.Animation;
+using Avalonia;
+using Avalonia.Animation;
+using Avalonia.Animation.Easings;
+using Avalonia.Controls;
+using Avalonia.Media;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 namespace OrthoStreamXP.Gui;
 
-/// <summary>
-/// Shows, while a row of a list is dragged, the order it would make: the rows between its place and where it would land
-/// slide over to open a gap there, and a faint copy of it sits in the gap. Only render transforms move, so the layout (and
-/// where the pointer is measured from) stays as it was until the drop.
-/// </summary>
+/// <summary>Slides the realized rows into their proposed slots while hit testing uses their original layout.</summary>
 internal sealed class ReorderPreview
 {
+    internal static readonly TimeSpan SlideDuration = TimeSpan.FromMilliseconds(160);
     private const double PlaceholderOpacity = 0.25;
-    private static readonly Duration Slide = new(TimeSpan.FromMilliseconds(160));
-    private static readonly CubicEase Ease = CreateEase();
-
-    private readonly FrameworkElement[] _rows;
+    private readonly Row[] _rows;
     private readonly int _from;
     private int? _insertAt;
+    private IDisposable? _restore;
+    private bool _resetting, _restored;
 
-    /// <param name="list">A list whose rows are all realised (not virtualised).</param>
-    /// <param name="from">The dragged row.</param>
+    internal StackPanel Panel { get; }
+
     public ReorderPreview(ItemsControl list, int from)
     {
-        _rows = [.. Enumerable.Range(0, list.Items.Count).Select(i => list.ItemContainerGenerator.ContainerFromIndex(i)).OfType<FrameworkElement>()];
+        ArgumentOutOfRangeException.ThrowIfNegative(from);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(from, list.Items.Count);
         _from = from;
-        foreach (FrameworkElement row in _rows)
-            if (row.RenderTransform is not TranslateTransform) row.RenderTransform = new TranslateTransform();
-        if (from >= 0 && from < _rows.Length) _rows[from].Opacity = PlaceholderOpacity;
+        _rows = new Row[list.Items.Count];
+        if (list.ContainerFromIndex(0)?.GetVisualParent() is not StackPanel { Orientation: Avalonia.Layout.Orientation.Vertical, Spacing: 0 } panel)
+            throw new InvalidOperationException("Scenery reorder requires a realized, nonvirtualized vertical stack.");
+        Panel = panel;
+        for (int i = 0; i < _rows.Length; i++)
+        {
+            Control? container = list.ContainerFromIndex(i);
+            if (container is null || container.GetVisualParent() != Panel || container.Margin != default ||
+                !MapDrawing.HasArea(container.Bounds.Size) || !ReferenceEquals(list.ItemFromContainer(container), list.Items[i]))
+                throw new InvalidOperationException("The realized scenery rows do not match the list.");
+            _rows[i] = new Row(container, list.Items[i]);
+        }
+
+        try
+        {
+            foreach (Row row in _rows) row.Install();
+            _rows[_from].Control.SetCurrentValue(Visual.OpacityProperty, PlaceholderOpacity);
+            Panel.DetachedFromVisualTree += OnDetached;
+        }
+        catch
+        {
+            Reset(animate: false);
+            throw;
+        }
     }
 
-    /// <summary>
-    /// The row the dragged one would go before (the row count: last), by which half of a row the pointer is over, measured
-    /// on the rows' places before any slid aside, so the gap opening does not move the target under the pointer.
-    /// </summary>
-    public int InsertIndex(DragEventArgs e)
+    internal bool IsValid(ItemsControl list)
     {
-        if (_rows.Length == 0 || VisualTreeHelper.GetParent(_rows[0]) is not UIElement panel) return 0;
-        double y = e.GetPosition(panel).Y;
+        if (_restored || !Panel.IsEffectivelyVisible || _rows.Length != list.Items.Count) return false;
         for (int i = 0; i < _rows.Length; i++)
-            if (y < VisualTreeHelper.GetOffset(_rows[i]).Y + _rows[i].ActualHeight / 2) return i;
+        {
+            Row row = _rows[i];
+            if (!ReferenceEquals(list.Items[i], row.Item) || list.ContainerFromIndex(i) != row.Control ||
+                row.Control.GetVisualParent() != Panel || row.Control.Bounds != row.Slot) return false;
+        }
+        return true;
+    }
+
+    public int InsertIndex(Point panelPoint)
+    {
+        for (int i = 0; i < _rows.Length; i++)
+            if (panelPoint.Y < _rows[i].Slot.Y + _rows[i].Slot.Height / 2) return i;
         return _rows.Length;
     }
 
-    /// <summary>Opens the gap before the row at <paramref name="insertAt"/>; null closes it (the pointer left the list).</summary>
     public void Show(int? insertAt)
     {
-        if (insertAt == _insertAt || _from < 0 || _from >= _rows.Length) return;
+        if (_resetting || _restored || insertAt == _insertAt) return;
+        if (insertAt is < 0 || insertAt > _rows.Length) throw new ArgumentOutOfRangeException(nameof(insertAt));
         _insertAt = insertAt;
-        int to = insertAt is not { } at ? _from : at > _from ? at - 1 : at;
-        double placeholder = 0;
+        int destination = insertAt is not { } gap ? _from : gap > _from ? gap - 1 : gap;
+        double height = _rows[_from].Slot.Height, sourceOffset = 0;
         for (int i = 0; i < _rows.Length; i++)
         {
             if (i == _from) continue;
-            double y = to > _from && i > _from && i <= to ? -_rows[_from].ActualHeight
-                     : to < _from && i >= to && i < _from ? _rows[_from].ActualHeight
-                     : 0;
-            placeholder -= Math.Sign(y) * _rows[i].ActualHeight;
-            Animate(_rows[i], y);
+            double offset = destination > _from && i > _from && i <= destination ? -height
+                : destination < _from && i >= destination && i < _from ? height : 0;
+            sourceOffset -= Math.Sign(offset) * _rows[i].Slot.Height;
+            _rows[i].Move(offset);
         }
-        Animate(_rows[_from], placeholder);
+        _rows[_from].Move(sourceOffset);
     }
 
-    /// <summary>Puts every row back: sliding (the drag was cancelled), or at once (the list is about to take the new order).</summary>
     public void Reset(bool animate)
     {
-        foreach (FrameworkElement row in _rows)
+        if (_restored) return;
+        _rows[_from].RestoreOpacity();
+        if (!animate || !Panel.IsAttachedToVisualTree())
         {
-            row.Opacity = 1;
-            if (animate)
-            {
-                Animate(row, 0);
-            }
-            else
-            {
-                var transform = (TranslateTransform)row.RenderTransform;
-                transform.BeginAnimation(TranslateTransform.YProperty, null);
-                transform.Y = 0;
-            }
+            Restore();
+            return;
         }
+        if (_resetting) return;
+        _resetting = true;
+        bool moved = false;
+        foreach (Row row in _rows)
+        {
+            moved |= row.Target != 0 || row.Offset.Y != 0;
+            row.Move(0);
+        }
+        if (moved) _restore = DispatcherTimer.RunOnce(Restore, SlideDuration);
+        else Restore();
     }
 
-    private static void Animate(FrameworkElement row, double y) =>
-        ((TranslateTransform)row.RenderTransform).BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(y, Slide) { EasingFunction = Ease });
+    private void OnDetached(object? sender, VisualTreeAttachmentEventArgs e) => Reset(animate: false);
 
-    private static CubicEase CreateEase()
+    private void Restore()
     {
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        ease.Freeze();
-        return ease;
+        if (_restored) return;
+        _restored = true;
+        _restore?.Dispose();
+        _restore = null;
+        Panel.DetachedFromVisualTree -= OnDetached;
+        foreach (Row row in _rows) row.Restore();
+    }
+
+    private sealed class Row
+    {
+        private readonly ITransform? _originalTransform;
+        private readonly RelativePoint _originalOrigin;
+        private readonly double _originalOpacity;
+        private bool _installed;
+
+        internal Row(Control control, object? item)
+        {
+            Control = control;
+            Item = item;
+            Slot = control.Bounds;
+            _originalTransform = control.RenderTransform;
+            _originalOrigin = control.RenderTransformOrigin;
+            _originalOpacity = control.Opacity;
+            Offset = new TranslateTransform
+            {
+                Transitions =
+                [
+                    new DoubleTransition { Property = TranslateTransform.YProperty, Duration = SlideDuration, Easing = new CubicEaseOut() },
+                ],
+            };
+        }
+
+        internal Control Control { get; }
+        internal object? Item { get; }
+        internal Rect Slot { get; }
+        internal TranslateTransform Offset { get; }
+        internal double Target { get; private set; }
+
+        internal void Install()
+        {
+            _installed = true;
+            Control.SetCurrentValue(Visual.RenderTransformOriginProperty, RelativePoint.TopLeft);
+            Control.SetCurrentValue(Visual.RenderTransformProperty, Offset);
+        }
+
+        internal void Move(double target)
+        {
+            if (Target == target) return;
+            Target = target;
+            Offset.Y = target;
+        }
+
+        internal void RestoreOpacity()
+        {
+            if (_installed) Control.SetCurrentValue(Visual.OpacityProperty, _originalOpacity);
+        }
+
+        internal void Restore()
+        {
+            if (!_installed) return;
+            _installed = false;
+            Offset.Transitions = null;
+            Offset.Y = 0;
+            Control.SetCurrentValue(Visual.RenderTransformProperty, _originalTransform);
+            Control.SetCurrentValue(Visual.RenderTransformOriginProperty, _originalOrigin);
+        }
     }
 }

@@ -1,40 +1,43 @@
 using System.Globalization;
-using System.Windows;
-using System.Windows.Media;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media;
+using Avalonia.Media.Immutable;
 using OrthoStreamXP.Tuning;
 
 namespace OrthoStreamXP.Gui;
 
 /// <summary>Brushes and text for the report drawings, from the window's theme.</summary>
-internal abstract class ReportDrawing : FrameworkElement
+internal abstract class ReportDrawing : Control
 {
-    public static readonly DependencyProperty ReportProperty = DependencyProperty.Register(nameof(Report), typeof(FlightReport), typeof(ReportDrawing),
-        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly StyledProperty<FlightReport?> ReportProperty =
+        AvaloniaProperty.Register<ReportDrawing, FlightReport?>(nameof(Report));
+
+    static ReportDrawing() => AffectsRender<ReportDrawing>(ReportProperty);
+
+    protected ReportDrawing()
+    {
+        ResourcesChanged += (_, _) => InvalidateVisual();
+        ActualThemeVariantChanged += (_, _) => InvalidateVisual();
+    }
 
     public FlightReport? Report
     {
-        get => (FlightReport?)GetValue(ReportProperty);
+        get => GetValue(ReportProperty);
         set => SetValue(ReportProperty, value);
     }
 
-    protected Brush Theme(string key, Color fallback) => TryFindResource(key) as Brush ?? new SolidColorBrush(fallback);
+    protected IBrush ThemeBrush(string key, Color fallback) =>
+        this.TryFindResource(key, ActualThemeVariant, out object? value) && value is IBrush brush
+            ? brush : new ImmutableSolidColorBrush(fallback);
 
-    protected Brush Accent => Theme("AccentFillColorDefaultBrush", Colors.SteelBlue);
-    protected Brush Text => Theme("TextFillColorSecondaryBrush", Colors.Gray);
-    protected Brush Grid => Theme("CardStrokeColorDefaultBrush", Color.FromArgb(40, 128, 128, 128));
-    protected Brush Builds => Theme("SystemFillColorSuccessBrush", Colors.SeaGreen);
-    protected Brush StandIns => Theme("SystemFillColorCriticalBrush", Colors.IndianRed);
+    protected IBrush Accent => ThemeBrush("AccentFillColorDefaultBrush", Colors.SteelBlue);
+    protected IBrush Text => ThemeBrush("TextFillColorSecondaryBrush", Colors.Gray);
+    protected IBrush Grid => ThemeBrush("CardStrokeColorDefaultBrush", Color.FromArgb(40, 128, 128, 128));
+    protected IBrush Builds => ThemeBrush("SystemFillColorSuccessBrush", Colors.SeaGreen);
+    protected IBrush StandIns => ThemeBrush("SystemFillColorCriticalBrush", Colors.IndianRed);
 
-    protected FormattedText Label(string text) =>
-        new(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), 11, Text, VisualTreeHelper.GetDpi(this).PixelsPerDip);
-
-    protected static Brush Faded(Brush brush, double opacity)
-    {
-        Brush faded = brush.CloneCurrentValue();
-        faded.Opacity = opacity;
-        faded.Freeze();
-        return faded;
-    }
+    protected FormattedText Label(string text) => MapDrawing.Text(text, 11, Text, CultureInfo.CurrentCulture);
 }
 
 /// <summary>
@@ -43,12 +46,16 @@ internal abstract class ReportDrawing : FrameworkElement
 /// </summary>
 internal sealed class FlightChart : ReportDrawing
 {
-    protected override void OnRender(DrawingContext dc)
+    public override void Render(DrawingContext dc)
     {
+        base.Render(dc);
+        var rect = new Rect(Bounds.Size);
+        if (!MapDrawing.HasArea(rect.Size)) return;
         if (Report is not { Samples.Count: > 1 } report) return;
         const double left = 44, right = 44, top = 8, bottom = 22, marks = 8;
-        double width = ActualWidth - left - right, height = ActualHeight - top - bottom - marks;
+        double width = rect.Width - left - right, height = rect.Height - top - bottom - marks;
         if (width <= 10 || height <= 10) return;
+        using var clip = dc.PushClip(rect);
         double end = Math.Max(1, report.Samples[^1].Seconds);
         double X(double seconds) => left + seconds / end * width;
 
@@ -68,24 +75,30 @@ internal sealed class FlightChart : ReportDrawing
         }
         dc.DrawText(Label("Mbit/s"), new Point(4, top + height + 4));
         FormattedText perMinute = Label("built/min");
-        dc.DrawText(perMinute, new Point(ActualWidth - perMinute.Width - 2, top + height + 4));
+        dc.DrawText(perMinute, new Point(rect.Width - perMinute.Width - 2, top + height + 4));
         double step = TimeStep(end);
+        double lastRight = double.NegativeInfinity;
         for (double s = 0; s <= end; s += step)
         {
             FormattedText label = Label(s == 0 ? "0" : $"{s / 60:0} min");
-            dc.DrawText(label, new Point(Math.Min(X(s) - label.Width / 2, ActualWidth - label.Width), top + height + marks + 6));
+            double x = Math.Max(0, Math.Min(X(s) - label.Width / 2, rect.Width - label.Width));
+            if (x < lastRight + 6) continue;
+            dc.DrawText(label, new Point(x, top + height + marks + 6));
+            lastRight = x + label.Width;
         }
 
         // Download speed, filled.
         var area = new StreamGeometry();
         using (StreamGeometryContext g = area.Open())
         {
-            g.BeginFigure(new Point(X(report.Samples[0].Seconds), top + height), true, true);
-            foreach (var (seconds, mbits) in speed) g.LineTo(new Point(X(seconds), top + height - mbits / topSpeed * height), true, true);
-            g.LineTo(new Point(X(speed[^1].Seconds), top + height), true, true);
+            g.BeginFigure(new Point(X(report.Samples[0].Seconds), top + height), true);
+            foreach (var (seconds, mbits) in speed) g.LineTo(new Point(X(seconds), top + height - mbits / topSpeed * height));
+            g.LineTo(new Point(X(speed[^1].Seconds), top + height));
+            g.EndFigure(isClosed: true);
         }
-        area.Freeze();
-        dc.DrawGeometry(Faded(Accent, 0.35), new Pen(Accent, 1.2), area);
+        IBrush accent = Accent;
+        using (dc.PushOpacity(0.35)) dc.DrawGeometry(accent, null, area);
+        dc.DrawGeometry(null, new Pen(accent, 1.2), area);
 
         // Textures built a minute.
         if (builds.Count > 1)
@@ -93,10 +106,10 @@ internal sealed class FlightChart : ReportDrawing
             var line = new StreamGeometry();
             using (StreamGeometryContext g = line.Open())
             {
-                g.BeginFigure(new Point(X(builds[0].Seconds), top + height - builds[0].PerMinute / topBuilds * height), false, false);
-                foreach (var (seconds, perMin) in builds.Skip(1)) g.LineTo(new Point(X(seconds), top + height - perMin / topBuilds * height), true, true);
+                g.BeginFigure(new Point(X(builds[0].Seconds), top + height - builds[0].PerMinute / topBuilds * height), false);
+                foreach (var (seconds, perMin) in builds.Skip(1)) g.LineTo(new Point(X(seconds), top + height - perMin / topBuilds * height));
+                g.EndFigure(isClosed: false);
             }
-            line.Freeze();
             dc.DrawGeometry(null, new Pen(Builds, 1.6), line);
         }
 
@@ -108,7 +121,7 @@ internal sealed class FlightChart : ReportDrawing
     }
 
     /// <summary>Textures built a minute, over the minute before each sample.</summary>
-    private static IEnumerable<(double Seconds, double PerMinute)> BuildsPerMinute(FlightReport report)
+    internal static IEnumerable<(double Seconds, double PerMinute)> BuildsPerMinute(FlightReport report)
     {
         IReadOnlyList<ReportSample> s = report.Samples;
         for (int i = 0, j = 0; i < s.Count; i++)
@@ -118,8 +131,9 @@ internal sealed class FlightChart : ReportDrawing
         }
     }
 
-    private static double TimeStep(double seconds) =>
-        new[] { 60.0, 300, 600, 900, 1800, 3600, 7200 }.FirstOrDefault(step => seconds / step <= 8, 14400);
+    private static readonly double[] TimeSteps = [60, 300, 600, 900, 1800, 3600, 7200];
+
+    internal static double TimeStep(double seconds) => TimeSteps.FirstOrDefault(step => seconds / step <= 8, 14400);
 }
 
 /// <summary>
@@ -128,75 +142,86 @@ internal sealed class FlightChart : ReportDrawing
 /// </summary>
 internal sealed class RouteMap : ReportDrawing
 {
-    public static readonly DependencyProperty BackdropProperty = DependencyProperty.Register(nameof(Backdrop), typeof(ImageSource), typeof(RouteMap),
-        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly StyledProperty<IImage?> BackdropProperty =
+        AvaloniaProperty.Register<RouteMap, IImage?>(nameof(Backdrop));
 
-    /// <summary>The place under the route, for <see cref="RouteView.For"/>'s piece of the globe.</summary>
-    public ImageSource? Backdrop
+    private static readonly IBrush CityTag = new ImmutableSolidColorBrush(Color.FromArgb(0xAA, 0, 0, 0));
+
+    static RouteMap() => AffectsRender<RouteMap>(BackdropProperty);
+
+    /// <summary>The borrowed backdrop for <see cref="RouteView.For"/>'s piece of the globe.</summary>
+    public IImage? Backdrop
     {
-        get => (ImageSource?)GetValue(BackdropProperty);
+        get => GetValue(BackdropProperty);
         set => SetValue(BackdropProperty, value);
     }
 
-    protected override void OnRender(DrawingContext dc)
+    public override void Render(DrawingContext dc)
     {
-        if (Report is not { } report || RouteView.For(report) is not { } view) return;
+        base.Render(dc);
+        var rect = new Rect(Bounds.Size);
+        if (!MapDrawing.HasArea(rect.Size)) return;
+        if (rect.Width <= 1 || rect.Height <= 1 || Report is not { } report || RouteView.For(report) is not { } view) return;
         var points = report.Positions.ToList();
-        double w = ActualWidth, h = ActualHeight;
+        double w = rect.Width, h = rect.Height;
         Point At(double lat, double lon) => new((lon - view.West) / (view.East - view.West) * w, (view.North - lat) / (view.North - view.South) * h);
         Point Of(ReportSample s) => At(s.Lat!.Value, s.Lon!.Value);
 
-        dc.PushClip(new RectangleGeometry(new Rect(0, 0, w, h), 6, 6));
-        dc.DrawRectangle(Faded(Accent, 0.08), null, new Rect(0, 0, w, h));
-        if (Backdrop is not null) dc.DrawImage(Backdrop, new Rect(0, 0, w, h));
-
-        // Cities: a dot and the name on a dark tag, readable on any picture.
-        double dip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-        FormattedText Name(string text) => new(text, System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), 11, Brushes.White, dip);
-        var tag = new SolidColorBrush(Color.FromArgb(0xAA, 0, 0, 0));
-        tag.Freeze();
-        foreach (CityLabel city in Cities.Place(view, (lat, lon) => At(lat, lon), name => { FormattedText f = Name(name); return new Size(f.Width + 8, f.Height); }, w, h, max: 8))
+        using (dc.PushClip(new RoundedRect(rect, 6)))
         {
-            FormattedText text = Name(city.Name);
-            dc.DrawEllipse(Brushes.White, new Pen(tag, 1), new Point(city.X, city.Y), 2.5, 2.5);
-            dc.DrawRoundedRectangle(tag, null, new Rect(city.X + 5, city.Y - text.Height / 2 - 1, text.Width + 8, text.Height + 2), 3, 3);
-            dc.DrawText(text, new Point(city.X + 9, city.Y - text.Height / 2));
-        }
+            IBrush accent = Accent;
+            using (dc.PushOpacity(0.08)) dc.DrawRectangle(accent, null, rect);
+            if (Backdrop is { } backdrop) dc.DrawImage(backdrop, rect);
 
-        // The route: white under the accent colour, so it shows on any picture.
-        var route = new StreamGeometry();
-        using (StreamGeometryContext g = route.Open())
-        {
-            ReportSample? last = null;
-            foreach (ReportSample s in points)
+            // Cities stay readable over the photograph.
+            static FormattedText Name(string text) => MapDrawing.Text(text, 11, Brushes.White, CultureInfo.CurrentCulture);
+            foreach (CityLabel city in Cities.Place(view, (lat, lon) => At(lat, lon), name => { FormattedText f = Name(name); return new Size(f.Width + 8, f.Height); }, w, h, max: 8))
             {
-                // A jump (a move to another place) starts a new line.
-                if (last is null || Scenery.Geo.DistanceM(last.Lat!.Value, last.Lon!.Value, s.Lat!.Value, s.Lon!.Value) > 50_000)
-                    g.BeginFigure(Of(s), false, false);
-                else g.LineTo(Of(s), true, true);
-                last = s;
+                FormattedText text = Name(city.Name);
+                dc.DrawEllipse(Brushes.White, new Pen(CityTag, 1), new Point(city.X, city.Y), 2.5, 2.5);
+                dc.DrawRectangle(CityTag, null, new Rect(city.X + 5, city.Y - text.Height / 2 - 1, text.Width + 8, text.Height + 2), 3, 3);
+                dc.DrawText(text, new Point(city.X + 9, city.Y - text.Height / 2));
             }
-        }
-        route.Freeze();
-        dc.DrawGeometry(null, new Pen(Brushes.White, 5) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, route);
-        dc.DrawGeometry(null, new Pen(Accent, 3) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, route);
 
-        IReadOnlyList<ReportSample> all = report.Samples;
-        ReportSample? where = null;
-        var outline = new Pen(Brushes.White, 1.5);
-        for (int i = 0; i < all.Count; i++)
-        {
-            if (all[i].Lat is not null) where = all[i];
-            long more = i == 0 ? 0 : all[i].StandIns - all[i - 1].StandIns;
-            if (more > 0 && where is not null)
+            // The route: white under the accent colour, so it shows on any picture.
+            var route = new StreamGeometry();
+            using (StreamGeometryContext g = route.Open())
             {
-                double r = 3 + Math.Min(5, Math.Log2(more));
-                dc.DrawEllipse(Faded(StandIns, 0.85), outline, Of(where), r, r);
+                ReportSample? last = null;
+                foreach (ReportSample s in points)
+                {
+                    // A jump (a move to another place) starts a new line.
+                    if (last is null || Scenery.Geo.DistanceM(last.Lat!.Value, last.Lon!.Value, s.Lat!.Value, s.Lon!.Value) > 50_000)
+                    {
+                        if (last is not null) g.EndFigure(isClosed: false);
+                        g.BeginFigure(Of(s), false);
+                    }
+                    else g.LineTo(Of(s));
+                    last = s;
+                }
+                g.EndFigure(isClosed: false);
             }
+            dc.DrawGeometry(null, new Pen(Brushes.White, 5) { LineJoin = PenLineJoin.Round, LineCap = PenLineCap.Round }, route);
+            dc.DrawGeometry(null, new Pen(accent, 3) { LineJoin = PenLineJoin.Round, LineCap = PenLineCap.Round }, route);
+
+            IReadOnlyList<ReportSample> all = report.Samples;
+            ReportSample? where = null;
+            var outline = new Pen(Brushes.White, 1.5);
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (all[i].Lat is not null && all[i].Lon is not null) where = all[i];
+                long more = i == 0 ? 0 : all[i].StandIns - all[i - 1].StandIns;
+                if (more > 0 && where is not null)
+                {
+                    double r = 3 + Math.Min(5, Math.Log2(more));
+                    Point center = Of(where);
+                    using (dc.PushOpacity(0.85)) dc.DrawEllipse(StandIns, null, center, r, r);
+                    dc.DrawEllipse(null, outline, center, r, r);
+                }
+            }
+            dc.DrawEllipse(Builds, outline, Of(points[0]), 5, 5);
+            dc.DrawEllipse(ThemeBrush("TextFillColorPrimaryBrush", Colors.Black), outline, Of(points[^1]), 5, 5);
         }
-        dc.DrawEllipse(Builds, outline, Of(points[0]), 5, 5);
-        dc.DrawEllipse(Theme("TextFillColorPrimaryBrush", Colors.Black), outline, Of(points[^1]), 5, 5);
-        dc.Pop();
-        dc.DrawRoundedRectangle(null, new Pen(Grid, 1), new Rect(0.5, 0.5, w - 1, h - 1), 6, 6);
+        dc.DrawRectangle(null, new Pen(Grid, 1), rect.Deflate(0.5), 6, 6);
     }
 }

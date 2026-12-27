@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 namespace OrthoStreamXP.Gui;
 
@@ -129,6 +130,7 @@ internal sealed partial class App : Application
             window.CloseDialog();
             try
             {
+                foreach (TileMapView map in window.GetVisualDescendants().OfType<TileMapView>()) map.StopStreetMap();
                 main.SaveBuildChoices();
                 await main.StopBackgroundWorkAsync().WaitAsync(TimeSpan.FromSeconds(4)).ConfigureAwait(true);
                 main.Dispose();

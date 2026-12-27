@@ -1,52 +1,89 @@
-using System.Windows;
-using System.Windows.Documents;
-using System.Windows.Media;
-using System.Windows.Media.Effects;
-using System.Windows.Media.Imaging;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
 
 namespace OrthoStreamXP.Gui;
 
-/// <summary>A picture of a dragged row that floats with the pointer, lifted by a shadow, drawn over the page.</summary>
-internal sealed class DragGhost : Adorner
+/// <summary>Owns one snapshot of the dragged row, positioned above the page in its adorner layer.</summary>
+internal sealed class DragGhost : IDisposable
 {
-    private readonly ImageBrush _picture;
-    private readonly Size _size;
-    private Point _at;
+    private readonly Control _page;
+    private readonly AdornerLayer _layer;
+    private readonly Image _image;
+    private RenderTargetBitmap? _snapshot;
 
-    /// <param name="page">The element the ghost is drawn over; <see cref="MoveTo"/> takes points relative to it.</param>
-    /// <param name="row">The row, pictured as it looks now.</param>
-    public DragGhost(UIElement page, FrameworkElement row) : base(page)
+    private DragGhost(Control page, AdornerLayer layer, Image image, RenderTargetBitmap snapshot)
     {
-        IsHitTestVisible = false;
-        _size = new Size(row.ActualWidth, row.ActualHeight);
-        _picture = new ImageBrush(Snapshot(row, _size));
-        _picture.Freeze();
-        Opacity = 0.92;
-        Effect = new DropShadowEffect { BlurRadius = 18, ShadowDepth = 4, Direction = 270, Opacity = 0.35 };
+        _page = page;
+        _layer = layer;
+        _image = image;
+        _snapshot = snapshot;
     }
 
-    /// <summary>Puts the ghost's top-left corner at <paramref name="topLeft"/>.</summary>
+    internal RenderTargetBitmap? Snapshot => _snapshot;
+
+    public static DragGhost? TryCreate(Control page, Control row) =>
+        TryCreate(page, row, TopLevel.GetTopLevel(row)?.RenderScaling ?? 1);
+
+    internal static DragGhost? TryCreate(Control page, Control row, double scale)
+    {
+        Size size = row.Bounds.Size;
+        if (!MapDrawing.HasArea(size) || !double.IsFinite(scale) || scale <= 0 ||
+            AdornerLayer.GetAdornerLayer(page) is not { } layer ||
+            row.TranslatePoint(default, page) is not { } rowOnPage ||
+            page.TranslatePoint(rowOnPage, layer) is not { } start) return null;
+
+        double width = Math.Ceiling(size.Width * scale), height = Math.Ceiling(size.Height * scale);
+        if (width > int.MaxValue || height > int.MaxValue) return null;
+        var snapshot = new RenderTargetBitmap(new PixelSize(Math.Max(1, checked((int)width)), Math.Max(1, checked((int)height))),
+            new Vector(96 * scale, 96 * scale));
+        var image = new Image
+        {
+            Width = size.Width, Height = size.Height, Stretch = Stretch.Fill, IsHitTestVisible = false, Opacity = 0.92,
+            Effect = new DropShadowEffect { BlurRadius = 18, OffsetX = 0, OffsetY = 4, Color = Colors.Black, Opacity = 0.35 },
+        };
+        try
+        {
+            snapshot.Render(row);
+            image.Source = new SnapshotImage(snapshot, size, scale);
+            Canvas.SetLeft(image, start.X);
+            Canvas.SetTop(image, start.Y);
+            layer.Children.Add(image);
+            return new DragGhost(page, layer, image, snapshot);
+        }
+        catch
+        {
+            layer.Children.Remove(image);
+            image.Source = null;
+            snapshot.Dispose();
+            throw;
+        }
+    }
+
     public void MoveTo(Point topLeft)
     {
-        _at = topLeft;
-        InvalidateVisual();
+        if (_snapshot is null || _page.TranslatePoint(topLeft, _layer) is not { } at) return;
+        Canvas.SetLeft(_image, at.X);
+        Canvas.SetTop(_image, at.Y);
     }
 
-    protected override void OnRender(DrawingContext drawingContext) =>
-        drawingContext.DrawRectangle(_picture, null, new Rect(_at, _size));
-
-    /// <summary>The row drawn through a brush, so the picture starts at its own corner, not at its place in the list.</summary>
-    private static RenderTargetBitmap Snapshot(FrameworkElement row, Size size)
+    public void Dispose()
     {
-        DpiScale dpi = VisualTreeHelper.GetDpi(row);
-        var drawing = new DrawingVisual();
-        using (DrawingContext context = drawing.RenderOpen())
-            context.DrawRectangle(new VisualBrush(row), null, new Rect(size));
-        var bitmap = new RenderTargetBitmap(
-            Math.Max(1, (int)Math.Ceiling(size.Width * dpi.DpiScaleX)), Math.Max(1, (int)Math.Ceiling(size.Height * dpi.DpiScaleY)),
-            dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
-        bitmap.Render(drawing);
-        bitmap.Freeze();
-        return bitmap;
+        if (_snapshot is not { } snapshot) return;
+        _snapshot = null;
+        _layer.Children.Remove(_image);
+        _image.Source = null;
+        snapshot.Dispose();
+    }
+
+    // Image supplies a source rectangle in DIPs. A render-target bitmap samples in physical pixels.
+    private sealed class SnapshotImage(RenderTargetBitmap bitmap, Size size, double scaling) : IImage
+    {
+        public Size Size => size;
+
+        public void Draw(DrawingContext context, Rect sourceRect, Rect destRect) =>
+            context.DrawImage(bitmap, new Rect(sourceRect.Position * scaling, sourceRect.Size * scaling), destRect);
     }
 }

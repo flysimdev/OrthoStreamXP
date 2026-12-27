@@ -13,7 +13,7 @@
 
   <ItemGroup>
     <!-- Phase 5 restores the viewport tests with the controls. Phase 6 restores each full-page rendering fixture. -->
-    <Compile Remove="MapViewportTests.cs;ViewsTests.Legacy.cs" />
+    <Compile Remove="ViewsTests.Legacy.cs" />
     <Compile Remove="Bc1EncoderTests.cs" Condition="!$([MSBuild]::IsOSPlatform('Windows')) And !$([MSBuild]::IsOSPlatform('OSX'))" />
   </ItemGroup>
 
