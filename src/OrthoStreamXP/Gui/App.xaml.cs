@@ -6,17 +6,26 @@ namespace OrthoStreamXP.Gui;
 internal sealed partial class App
 {
     private MainViewModel? _main;
-    private RegisteredWaitHandle? _activation;
+    private bool _pendingActivation;
 
-    /// <summary>A second start of the program sets this event: show this window instead.</summary>
-    internal void WatchActivation(EventWaitHandle requests) =>
-        _activation = ThreadPool.RegisterWaitForSingleObject(requests, (_, _) => Dispatcher.BeginInvoke(() =>
+    /// <summary>Posts a restore request to the window's dispatcher.</summary>
+    internal void RequestActivation()
+    {
+        if (!Dispatcher.HasShutdownStarted) Dispatcher.BeginInvoke(ActivateWindow);
+    }
+
+    private void ActivateWindow()
+    {
+        if (MainWindow is not { } window)
         {
-            if (MainWindow is not { } window) return;
-            window.Show();
-            if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
-            window.Activate();
-        }), null, Timeout.Infinite, executeOnlyOnce: false);
+            _pendingActivation = true;
+            return;
+        }
+        _pendingActivation = false;
+        window.Show();
+        if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+        window.Activate();
+    }
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -29,6 +38,7 @@ internal sealed partial class App
         var window = new MainWindow(_main);
         MainWindow = window;
         window.Show();
+        if (_pendingActivation) ActivateWindow();
         window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => _ = _main.OnOpenedAsync());
     }
 
@@ -41,7 +51,6 @@ internal sealed partial class App
 
     protected override void OnExit(ExitEventArgs e)
     {
-        _activation?.Unregister(null);
         Log.Sink = null;
         base.OnExit(e);
     }

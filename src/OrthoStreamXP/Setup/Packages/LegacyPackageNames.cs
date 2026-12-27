@@ -28,6 +28,11 @@ internal static class LegacyPackageNames
     {
         if (string.IsNullOrWhiteSpace(packagesFolder) || !Directory.Exists(packagesFolder)) return;
         MovePackages(packagesFolder);
+        MoveRenamed(packagesFolder, cache, xplane);
+    }
+
+    internal static void MoveRenamed(string packagesFolder, string? cache, string? xplane)
+    {
         (string Old, string New)[] moved = [.. Names.Where(n => !Directory.Exists(Path.Join(packagesFolder, n.Old))
                                                               && Directory.Exists(Path.Join(packagesFolder, n.New)))];
         if (moved.Length == 0) return;

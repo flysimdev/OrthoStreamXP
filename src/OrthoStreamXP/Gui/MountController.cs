@@ -134,7 +134,7 @@ internal sealed class MountController : ObservableObject
                 Log.Info($"Settings file: {path}");
                 return MountSession.Start(settings);
             }).ConfigureAwait(true);
-            XPlaneWasRunningAtStart = SystemCheck.IsXPlaneRunning();
+            XPlaneWasRunningAtStart = SystemCheck.IsXPlaneRunning() == true;
             StartedAt = DateTime.Now;
             State = MountState.Running;
         }

@@ -16,6 +16,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../OrthoStreamXP.InstanceProbe/OrthoStreamXP.InstanceProbe.csproj" ReferenceOutputAssembly="false" />
     <Using Include="Xunit" />
   </ItemGroup>
 
@@ -41,5 +42,21 @@
     </PackageReference>
     <PackageReference Include="xunit.v3" Version="4.0.2" />
   </ItemGroup>
+
+  <Target Name="CopyInstanceProbe" AfterTargets="Build">
+    <MSBuild Projects="../OrthoStreamXP.InstanceProbe/OrthoStreamXP.InstanceProbe.csproj"
+             Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="_InstanceProbeOutput" />
+    </MSBuild>
+    <PropertyGroup>
+      <_InstanceProbeDirectory>@(_InstanceProbeOutput->'%(RootDir)%(Directory)')</_InstanceProbeDirectory>
+    </PropertyGroup>
+    <ItemGroup>
+      <_InstanceProbeFiles Include="$(_InstanceProbeDirectory)**/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_InstanceProbeFiles)"
+          DestinationFiles="@(_InstanceProbeFiles->'$(TargetDir)probe/%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+  </Target>
 
 </Project>

@@ -270,7 +270,7 @@ public sealed class SceneryPacksTests : IDisposable
     [InlineData(StringComparison.Ordinal, false)]
     public void Custom_Scenery_containment_uses_the_selected_case_policy(StringComparison comparison, bool inside) =>
         Assert.Equal(inside, SceneryPacks.IsInCustomScenery(
-            _tree.PathOf("X-Plane 12/custom scenery/z_autoOrtho"), _tree.PathOf("X-Plane 12"), comparison));
+            _tree.PathOf("X-Plane 12/custom scenery/z_autoOrtho"), _tree.PathOf("X-Plane 12"), new PathIdentity(comparison)));
 
     [Fact(Skip = "Drive letters are Windows paths", SkipUnless = nameof(IsWindows))]
     public void Custom_Scenery_on_another_drive_is_outside_the_chosen_X_Plane() =>

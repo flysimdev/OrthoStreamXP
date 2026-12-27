@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Windows.Input;
 using System.Windows.Threading;
@@ -98,7 +97,7 @@ internal sealed class HomeViewModel : ObservableObject, IPage
     public event EventHandler? XPlaneQuit;
 
     /// <summary>X-Plane is installed where the settings say, and not running: one button starts it (and OrthoStreamXP first).</summary>
-    public bool ShowFly => Mount.State is MountState.Stopped or MountState.Running && _xplaneProgram is not null && !_xplaneRunning;
+    public bool ShowFly => Mount.State is MountState.Stopped or MountState.Running && _xplaneProgram is not null && _xplaneRunning == false;
 
     public string FlyText => Mount.State == MountState.Running ? "Start X-Plane" : "Start and fly";
 
@@ -382,14 +381,16 @@ internal sealed class HomeViewModel : ObservableObject, IPage
     }
 
     private string? _xplaneProgram;
-    private bool _xplaneRunning;
+    private bool? _xplaneRunning;
+    private IReadOnlyList<Simulator>? _runningSimulators;
     private readonly XPlaneWatch _xplaneWatch = new();
 
     /// <summary>Notes where X-Plane is installed and whether it runs (on start-up and every few seconds).</summary>
     private void CheckXPlane()
     {
         _xplaneProgram = SystemCheck.XPlaneProgram(SettingsDocument.Load(SettingsDocument.DefaultPath).Get("xplane"));
-        _xplaneRunning = SystemCheck.IsXPlaneRunning();
+        _runningSimulators = SystemCheck.RunningXPlane();
+        _xplaneRunning = _runningSimulators is { } running ? running.Count > 0 : null;
         if (_xplaneWatch.QuitSince(_xplaneRunning)) XPlaneQuit?.Invoke(this, EventArgs.Empty);
     }
 
@@ -403,22 +404,30 @@ internal sealed class HomeViewModel : ObservableObject, IPage
             LoadSettingsSummary();
             if (Mount.State != MountState.Running) return; // the start failed: its problem is shown
         }
-        if (SystemCheck.IsXPlaneRunning())
+        bool? running = SystemCheck.IsXPlaneRunning();
+        if (running != false)
         {
             // Started meanwhile by hand: never a second X-Plane.
-            _xplaneRunning = true;
+            _xplaneRunning = running;
+            if (running is null)
+                _xplaneProblem = new Notice(Severity.Warning, "X-Plane status unavailable",
+                    "Check whether X-Plane is running, then start it yourself if needed.");
             Update();
+            if (running == true) XPlaneStarted?.Invoke(this, EventArgs.Empty);
             return;
         }
         try
         {
             string? arguments = SettingsDocument.Load(SettingsDocument.DefaultPath).Get("xplane-arguments");
             Log.Step(string.IsNullOrWhiteSpace(arguments) ? "Starting X-Plane" : $"Starting X-Plane with {arguments.Trim()}");
-            SystemCheck.StartXPlane(program, arguments);
+            if (OperatingSystem.IsMacOS())
+                await Task.Run(() => SystemCheck.StartXPlane(program, arguments)).ConfigureAwait(true);
+            else
+                SystemCheck.StartXPlane(program, arguments);
             _xplaneRunning = true;
             _xplaneProblem = null;
         }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException or SettingsException)
         {
             Log.Warning($"X-Plane could not be started from {program}: {ex.Message}");
             _xplaneProblem = new Notice(Severity.Error, "X-Plane could not be started", $"{ex.Message} Start it yourself; the photo scenery is ready for it.");
@@ -709,29 +718,8 @@ internal sealed class HomeViewModel : ObservableObject, IPage
         return notices;
     }
 
-    private bool XPlaneRestartedSinceStart()
-    {
-        Process[] running = Process.GetProcessesByName("X-Plane");
-        try
-        {
-            if (running.Length == 0) return false;
-            return running.Any(p =>
-            {
-                try
-                {
-                    return p.StartTime > Mount.StartedAt;
-                }
-                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
-                {
-                    return false;
-                }
-            });
-        }
-        finally
-        {
-            foreach (Process p in running) p.Dispose();
-        }
-    }
+    private bool XPlaneRestartedSinceStart() =>
+        _runningSimulators?.Any(simulator => simulator.StartedAt > Mount.StartedAt) == true;
 
     private static string Count(long? value) => value is { } v ? v.ToString("N0", CultureInfo.CurrentCulture) : "–";
 }

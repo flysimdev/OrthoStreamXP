@@ -11,6 +11,7 @@
              Exclude="$(AppSource)/Scenery/FileSystem/SceneryFileSystem.cs;$(AppSource)/Setup/Installation/Installation.cs;$(AppSource)/Setup/Installation/AppUpdates.cs;$(AppSource)/Setup/Installation/UpdateCheck.cs" />
     <InternalsVisibleTo Include="orthostreamxp" />
     <InternalsVisibleTo Include="OrthoStreamXP.Tests" />
+    <InternalsVisibleTo Include="OrthoStreamXP.InstanceProbe" />
     <InternalsVisibleTo Include="OrthoStreamXP.Benchmarks" />
     <PackageReference Include="SkiaSharp" Version="2.88.9" />
     <PackageReference Include="SharpCompress" Version="0.50.10" />

@@ -10,10 +10,15 @@ namespace OrthoStreamXP.Setup;
 /// the plugin) are carried over. A marker file in the folder says which version OrthoStreamXP installed.
 /// </summary>
 /// <param name="downloads">Where the zips are downloaded to (and resumed from after a stop); each is deleted once installed.</param>
-internal sealed class AddonInstaller(AssetDownload download, string xplane, string downloads)
+/// <param name="running">The simulator status probe, defaulting to desktop process observation.</param>
+/// <param name="moveDirectory">The directory move operation used for the staged swap and rollback.</param>
+internal sealed class AddonInstaller(AssetDownload download, string xplane, string downloads,
+    Func<bool?>? running = null, Action<string, string>? moveDirectory = null)
 {
     public const string MarkerFile = "orthostreamxp-addon.json";
     private const string OldSuffix = ".orthostreamxp-old";
+    private readonly Func<bool?> _running = running ?? SystemCheck.IsXPlaneRunning;
+    private readonly Action<string, string> _moveDirectory = moveDirectory ?? Directory.Move;
 
     /// <summary>How deep below X-Plane's Aircraft folder an aircraft's .acf is looked for (Aircraft\Laminar Research\Cessna 172 SP\x.acf).</summary>
     private const int AcfDepth = 3;
@@ -44,8 +49,9 @@ internal sealed class AddonInstaller(AssetDownload download, string xplane, stri
             };
             try
             {
-                places.AddRange(Directory.EnumerateFiles(aircraft, acf, options).Select(f => Path.GetDirectoryName(f)!)
-                    .Where(d => !places.Contains(d, StringComparer.OrdinalIgnoreCase)).Order(StringComparer.OrdinalIgnoreCase));
+                foreach (string directory in Directory.EnumerateFiles(aircraft, acf, options)
+                             .Select(file => Path.GetDirectoryName(file)!).Order(StringComparer.OrdinalIgnoreCase))
+                    if (!places.Any(place => MountSettings.SamePath(place, directory))) places.Add(directory);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -112,10 +118,11 @@ internal sealed class AddonInstaller(AssetDownload download, string xplane, stri
 
     /// <summary>Deletes the add-on's folder in the place.</summary>
     /// <exception cref="InstallException">X-Plane has its files open.</exception>
-    public static void Remove(Addon addon, string place)
+    public static void Remove(Addon addon, string place, Func<bool?>? running = null)
     {
         string folder = InstallFolder(addon, place);
         if (!Directory.Exists(folder)) return;
+        RequireIdle(running ?? SystemCheck.IsXPlaneRunning);
         try
         {
             Directory.Delete(folder, recursive: true);
@@ -127,21 +134,23 @@ internal sealed class AddonInstaller(AssetDownload download, string xplane, stri
         Log.Info($"{addon.Name} was removed from {folder}");
     }
 
-    private static void Replace(Addon addon, string place, AddonRelease release, string zip, CancellationToken cancel)
+    private void Replace(Addon addon, string place, AddonRelease release, string zip, CancellationToken cancel)
     {
         string folder = InstallFolder(addon, place), old = folder + OldSuffix;
         ZipUnpacker.RejectLink(old);
         string parent = Path.GetDirectoryName(folder)!;
         Directory.CreateDirectory(parent);
-        if (Directory.Exists(old))
-        {
-            if (Directory.Exists(folder)) DeleteLeftover(old);
-            else Directory.Move(old, folder);
-        }
 
         string staged = ZipUnpacker.CreateStagingDirectory(parent);
         try
         {
+            if (Directory.Exists(old))
+            {
+                RequireIdle(_running);
+                if (Directory.Exists(folder)) Directory.Delete(old, recursive: true);
+                else _moveDirectory(old, folder);
+            }
+
             IReadOnlyList<string> files;
             using (FileStream stream = File.OpenRead(zip))
                 files = AddonArchive.Unpack(stream, staged, addon.Kind, cancel);
@@ -149,14 +158,19 @@ internal sealed class AddonInstaller(AssetDownload download, string xplane, stri
             File.WriteAllText(ZipUnpacker.PathInside(staged, MarkerFile), JsonSerializer.Serialize(new Marker(addon.Id, release.Version)));
             cancel.ThrowIfCancellationRequested();
             bool hadOriginal = Directory.Exists(folder);
-            if (hadOriginal) Directory.Move(folder, old);
+            if (hadOriginal)
+            {
+                RequireIdle(_running);
+                cancel.ThrowIfCancellationRequested();
+                _moveDirectory(folder, old);
+            }
             try
             {
-                Directory.Move(staged, folder);
+                _moveDirectory(staged, folder);
             }
             catch
             {
-                if (hadOriginal) Directory.Move(old, folder);
+                if (hadOriginal) _moveDirectory(old, folder);
                 throw;
             }
             DeleteLeftover(old);
@@ -169,6 +183,12 @@ internal sealed class AddonInstaller(AssetDownload download, string xplane, stri
         {
             DeleteLeftover(staged);
         }
+    }
+
+    private static void RequireIdle(Func<bool?> running)
+    {
+        if (running() is not false)
+            throw new InstallException("Close X-Plane and try again. OrthoStreamXP must confirm it is closed before changing an installed add-on.");
     }
 
     /// <summary>

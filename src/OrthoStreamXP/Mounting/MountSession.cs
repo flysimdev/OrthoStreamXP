@@ -163,7 +163,7 @@ internal sealed class MountSession : IDisposable
                 nightPainting is null ? null : new NightTextures(package.Cache, s.Textures.SizeFor, nightPainting)));
             Log.Info($"Package {package.Name}: read-only from {package.Source}, cache overlay {package.Cache}, mounted at {package.Mountpoint}");
         }
-        // When Windows runs short (X-Plane loading scenery): the kept build pictures are let go at once, not after their
+        // When the system runs short (X-Plane loading scenery): the kept build pictures are let go at once, not after their
         // minute, and the builds ahead of X-Plane run fewer at a time, while its own reads go on as ever. The first check
         // is an interval away, so the handler is in place before it.
         _memory = new MemoryPressureMonitor(_buffers);
@@ -506,7 +506,7 @@ internal sealed class MountSession : IDisposable
         {
             await Task.Delay(FlightRecorder.Interval, stop).ConfigureAwait(false);
             CpuSample cpu = _cpu.Sample();
-            _readLog?.Cpu(cpu.Windows, cpu.Process);
+            _readLog?.Cpu(cpu.SystemBusy, cpu.Process);
             bool inFlight = _listener?.Latest is { } aircraft && DateTime.UtcNow - aircraft.ReceivedUtc < TimeSpan.FromSeconds(10);
             GateLimit limit = _mounts.Select(m => m.Streamer?.BuildLimit ?? GateLimit.None).FirstOrDefault(l => l != GateLimit.None);
             _recorder.Add(inFlight, _tiles?.QueuedDownloads > 0, limit, SystemMemory.Now(), Environment.WorkingSet);
@@ -553,6 +553,6 @@ internal sealed class MountSession : IDisposable
     private string LoadSummary() =>
         _cpu.Summary() + (_buffers is { } b ? $"; build pictures {b.RentedBytes >> 20} MB in use, {b.KeptBytes >> 20} MB kept" : "") +
         (_tiles is { } t ? $"; downloaded tiles in RAM {t.CachedBytes >> 20} MB" : "") +
-        (_memory is { FreedBytes: > 0 } m ? $", {m.FreedBytes >> 20} MB let go while Windows was short of memory" : "") +
+        (_memory is { FreedBytes: > 0 } m ? $", {m.FreedBytes >> 20} MB let go while the system was short of memory" : "") +
         (_memory is { Compactions: > 0 } c ? $", heap compacted {c.Compactions} times" : "");
 }

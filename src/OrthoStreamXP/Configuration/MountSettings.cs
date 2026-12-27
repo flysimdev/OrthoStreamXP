@@ -91,8 +91,12 @@ internal sealed record MountSettings
         // One cache folder for every setup: each texture plan keeps its files in its own subfolder.
         string planCache = Path.Join(cache, texturePlan.FolderName);
         // The regions an earlier version installed take their new names before the packages are listed (nothing is mounted yet).
-        Setup.LegacyPackageNames.Move(values.String("base-packages"), cache, values.String("xplane"));
-        IReadOnlyList<PackagePlan> packages = PlanPackages(values, planCache, out string? customScenery, out IReadOnlyList<string> notPackages);
+        string? basePackages = values.String("base-packages");
+        if (!string.IsNullOrWhiteSpace(basePackages) && Directory.Exists(basePackages))
+            Setup.LegacyPackageNames.MovePackages(basePackages);
+        IReadOnlyList<PackagePlan> packages = PlanPackages(values, planCache, out string? customScenery, out IReadOnlyList<string> notPackages, cache);
+        if (!string.IsNullOrWhiteSpace(basePackages))
+            Setup.LegacyPackageNames.MoveRenamed(basePackages, cache, values.String("xplane"));
         string sceneryPacksValue = values.String("scenery-packs") ?? "on";
         bool updateSceneryPacks = ParseOnOff(sceneryPacksValue) ?? throw new SettingsException($"scenery-packs must be on or off, not '{sceneryPacksValue}'");
         string logValue = values.String("log-output") ?? "both";
@@ -228,7 +232,7 @@ internal sealed record MountSettings
     /// </summary>
     /// <param name="customScenery">X-Plane's Custom Scenery folder when xplane is given.</param>
     /// <param name="notPackages">Subfolders of base-packages that are not scenery packages.</param>
-    internal static IReadOnlyList<PackagePlan> PlanPackages(SettingValues values, string cache, out string? customScenery, out IReadOnlyList<string> notPackages)
+    internal static IReadOnlyList<PackagePlan> PlanPackages(SettingValues values, string cache, out string? customScenery, out IReadOnlyList<string> notPackages, string? cacheRoot = null)
     {
         string? source = FullPath(values.String("source"));
         string? basePackages = FullPath(values.String("base-packages"));
@@ -244,8 +248,15 @@ internal sealed record MountSettings
         customScenery = xplane is null ? null : Path.Join(xplane, "Custom Scenery");
         if (customScenery is not null && !Directory.Exists(customScenery))
             throw new SettingsException($"Not an X-Plane folder (it has no Custom Scenery folder): {xplane}");
-        if (xplane is not null && (source ?? basePackages) is { } packages && SceneryPacks.IsInCustomScenery(packages, xplane))
-            throw new SettingsException($"{InCustomScenery}: {packages}");
+        try
+        {
+            if (xplane is not null && (source ?? basePackages) is { } packages && SceneryPacks.IsInCustomScenery(packages, xplane))
+                throw new SettingsException($"{InCustomScenery}: {packages}");
+        }
+        catch (IOException ex)
+        {
+            throw new SettingsException(ex.Message);
+        }
         notPackages = [];
         List<PackagePlan> plan;
         if (source is not null)
@@ -276,16 +287,33 @@ internal sealed record MountSettings
                 throw new SettingsException($"No scenery packages (subfolders with an Earth nav data folder) in {basePackages}");
         }
 
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var destinations = new List<string>();
+        IStorage storage = Platform.Current.Storage;
         foreach (PackagePlan package in plan)
         {
             string? parent = Path.GetDirectoryName(package.Mountpoint);
             if (parent is null || !Directory.Exists(parent))
                 throw new SettingsException($"Parent directory for mount point must exist: {parent}");
-            if (Path.Exists(package.Mountpoint))
-                throw new SettingsException($"Mount point path must not already exist; WinFsp creates it while mounted: {package.Mountpoint}" +
-                                         (customScenery is null ? "" : " (Custom Scenery already has a folder of that name: remove or rename it)"));
-            if (SamePath(package.Mountpoint, package.Source) || SamePath(package.Mountpoint, package.Cache) || SamePath(package.Mountpoint, cache))
-                throw new SettingsException("Mount point must differ from both source and cache directories");
+            try
+            {
+                if (storage.SamePath(package.Mountpoint, package.Source) || storage.SamePath(package.Mountpoint, package.Cache)
+                    || storage.SamePath(package.Mountpoint, cache)
+                    || (cacheRoot is not null && storage.SamePath(package.Mountpoint, cacheRoot)))
+                    throw new SettingsException("Mount point must differ from both source and cache directories");
+
+                if (!names.Add(package.Name) || destinations.Any(path => storage.SamePath(path, package.Mountpoint)))
+                    throw new SettingsException($"Scenery packages have conflicting mount names: {package.Mountpoint}");
+                destinations.Add(package.Mountpoint);
+
+                if (MountpointExists(package.Mountpoint))
+                    throw new SettingsException($"Mount point path must not already exist; the mount creates it: {package.Mountpoint}" +
+                                             (customScenery is null ? "" : " (Custom Scenery already has a folder of that name: remove or rename it)"));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                throw new SettingsException(ex.Message);
+            }
         }
         return plan;
     }
@@ -349,15 +377,27 @@ internal sealed record MountSettings
 
     private static string? FullPath(string? path) => path is null ? null : Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
 
+    private static bool MountpointExists(string path)
+    {
+        try
+        {
+            _ = File.GetAttributes(path);
+            return true;
+        }
+        catch (FileNotFoundException)
+        {
+            return false;
+        }
+    }
+
     internal static bool SamePath(string a, string b)
     {
         if (string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(b)) return false;
         try
         {
-            return string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)),
-                StringComparison.OrdinalIgnoreCase);
+            return Platform.Current.Storage.SamePath(a, b);
         }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException or UnauthorizedAccessException)
         {
             return false;
         }

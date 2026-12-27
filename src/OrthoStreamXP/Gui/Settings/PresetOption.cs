@@ -117,7 +117,7 @@ internal sealed class PresetOption(QualityPreset preset, Action<QualityPreset> c
     }
 
     /// <summary>
-    /// A warning when the photo textures and X-Plane's own needs (about 5 GB) would be more than the graphics card has.
+    /// A warning when the photo textures and X-Plane's own needs (about 5 GB) would be more than the graphics budget.
     /// </summary>
     public string? MemoryWarning
     {
@@ -126,7 +126,7 @@ internal sealed class PresetOption(QualityPreset preset, Action<QualityPreset> c
             if (PresetMemory.Card is not { } card) return null;
             long bytes = PresetMemory.Estimate.BytesAt(Preset.PlanAt(Resolution));
             return bytes + Tuning.GraphicsMemory.XPlaneOwnBytes <= card ? null
-                : $"Your graphics card has {CacheInventory.FormatBytes(card)}. With X-Plane's own needs (about 5 GB), {Preset.Name} may run it short: "
+                : $"Your graphics memory budget is {CacheInventory.FormatBytes(card)}. With X-Plane's own needs (about 5 GB), {Preset.Name} may run it short: "
                   + "X-Plane then stutters, or lowers the detail of its textures. A smaller preset or a lower resolution is safer.";
         }
     }

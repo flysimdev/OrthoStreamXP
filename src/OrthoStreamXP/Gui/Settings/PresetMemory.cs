@@ -6,7 +6,7 @@ using OrthoStreamXP.Tuning;
 
 namespace OrthoStreamXP.Gui;
 
-/// <summary>The graphics memory figures for the preset cards: the photo textures' estimate, and the graphics card's own.</summary>
+/// <summary>The graphics memory figures for the preset cards: the photo textures' estimate and the available graphics budget.</summary>
 internal static class PresetMemory
 {
     public static Tuning.GraphicsMemory Estimate { get; private set; } = Tuning.GraphicsMemory.TestFlight;
@@ -16,7 +16,7 @@ internal static class PresetMemory
     /// <summary>The latest connection test, kept beside the settings file.</summary>
     public static ConnectionResult? Connection { get; private set; } = ConnectionResult.Load(ConnectionResult.PathFor(SettingsDocument.DefaultPath));
 
-    /// <summary>The preset for this PC: from the graphics card, and the last flight once there is one.</summary>
+    /// <summary>The preset for this PC: from the graphics budget, and the last flight once there is one.</summary>
     public static Tuning.Recommendation Recommended { get; private set; } = Tuning.PresetAdvisor.Recommend(Card, Tuning.GraphicsMemory.TestFlight, [], Connection);
 
     /// <summary>

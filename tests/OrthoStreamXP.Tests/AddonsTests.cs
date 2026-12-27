@@ -32,7 +32,8 @@ public sealed partial class AddonsTests : IDisposable
     private string Plugins => Path.Join(XPlane, "Resources", "plugins");
     private string Cessna => Path.Join(XPlane, "Aircraft", "Laminar Research", "Cessna 172 SP");
 
-    private AddonInstaller Installer() => new(new AssetDownload(_http, attempts: 1), XPlane, _tree.PathOf("downloads"));
+    private AddonInstaller Installer(Func<bool?>? running = null, Action<string, string>? moveDirectory = null) =>
+        new(new AssetDownload(_http, attempts: 1), XPlane, _tree.PathOf("downloads"), running ?? (() => false), moveDirectory);
 
     // ---------------------------------------------------------------- the catalog
 
@@ -340,7 +341,7 @@ public sealed partial class AddonsTests : IDisposable
         Assert.Equal("v3", AddonInstaller.Installed(livery, rep)?.Version);
         Assert.Null(AddonInstaller.Installed(livery, Cessna));
 
-        AddonInstaller.Remove(livery, rep);
+        AddonInstaller.Remove(livery, rep, () => false);
         Assert.Null(AddonInstaller.Installed(livery, rep));
     }
 
@@ -351,10 +352,65 @@ public sealed partial class AddonsTests : IDisposable
         AddonInstaller installer = Installer();
         await installer.InstallAsync(TrimSpeed, Plugins, Publish(TrimSpeed.Repository, "v1.0.0", PluginZip("TrimSpeedXP", "one")), NoProgress, CancellationToken.None);
 
-        AddonInstaller.Remove(TrimSpeed, Plugins);
+        AddonInstaller.Remove(TrimSpeed, Plugins, () => false);
 
         Assert.Null(AddonInstaller.Installed(TrimSpeed, Plugins));
         Assert.True(Directory.Exists(Path.Join(XPlane, "Resources", "plugins", "Other")));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(null)]
+    public async Task Destructive_changes_require_confirmed_idle(bool? running)
+    {
+        string plugin = _tree.WriteText("X-Plane 12/Resources/plugins/TrimSpeedXP/64/mac.xpl", "old");
+        AddonRelease release = Publish(TrimSpeed.Repository, "v2", Zip(("TrimSpeedXP/64/mac.xpl", "new")));
+        var installer = Installer(() => running);
+
+        var installError = await Assert.ThrowsAsync<InstallException>(() =>
+            installer.InstallAsync(TrimSpeed, Plugins, release, NoProgress, TestContext.Current.CancellationToken));
+        var removeError = Assert.Throws<InstallException>(() => AddonInstaller.Remove(TrimSpeed, Plugins, () => running));
+
+        Assert.Contains("Close X-Plane", installError.Message, StringComparison.Ordinal);
+        Assert.Contains("Close X-Plane", removeError.Message, StringComparison.Ordinal);
+        Assert.Equal("old", File.ReadAllText(plugin));
+        Assert.Equal(["TrimSpeedXP"], Directory.GetDirectories(Plugins).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public async Task A_failed_final_move_restores_the_original_and_cleans_staging()
+    {
+        string plugin = _tree.WriteText("X-Plane 12/Resources/plugins/TrimSpeedXP/64/mac.xpl", "old");
+        AddonRelease release = Publish(TrimSpeed.Repository, "v2", Zip(("TrimSpeedXP/64/mac.xpl", "new")));
+        int moves = 0;
+        var installer = Installer(moveDirectory: (from, to) =>
+        {
+            if (++moves == 2) throw new IOException("Injected final move failure");
+            Directory.Move(from, to);
+        });
+
+        var error = await Assert.ThrowsAsync<InstallException>(() =>
+            installer.InstallAsync(TrimSpeed, Plugins, release, NoProgress, TestContext.Current.CancellationToken));
+
+        Assert.Contains("Injected final move failure", error.Message, StringComparison.Ordinal);
+        Assert.Equal(3, moves);
+        Assert.Equal("old", File.ReadAllText(plugin));
+        Assert.Equal(["TrimSpeedXP"], Directory.GetDirectories(Plugins).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public async Task A_mac_only_release_updates_its_binary_and_removes_the_old_layout()
+    {
+        _tree.WriteText("X-Plane 12/Resources/plugins/TrimSpeedXP/mac_x64/old.xpl", "old");
+        string settings = _tree.WriteText("X-Plane 12/Resources/plugins/TrimSpeedXP/settings/user.ini", "kept");
+        AddonRelease release = Publish(TrimSpeed.Repository, "v2", Zip(("TrimSpeedXP/64/mac.xpl", "new")));
+
+        await Installer().InstallAsync(TrimSpeed, Plugins, release, NoProgress, TestContext.Current.CancellationToken);
+
+        string folder = AddonInstaller.FolderOf(TrimSpeed, Plugins);
+        Assert.Equal("new", File.ReadAllText(Path.Join(folder, "64", "mac.xpl")));
+        Assert.False(Directory.Exists(Path.Join(folder, "mac_x64")));
+        Assert.Equal("kept", File.ReadAllText(settings));
     }
 
     // ---------------------------------------------------------------- updates waiting

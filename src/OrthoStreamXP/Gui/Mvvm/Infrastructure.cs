@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Windows.Input;
 
 namespace OrthoStreamXP.Gui;
@@ -38,37 +37,25 @@ internal sealed class RelayCommand<T>(Action<T> execute, Func<T, bool>? canExecu
     }
 }
 
-/// <summary>Opens folders, files and web pages the way Explorer would.</summary>
+/// <summary>Opens folders, files and web pages in the desktop shell.</summary>
 internal static class Shell
 {
-    public static void Open(string target)
+    public static void Open(string target) => _ = RunAsync(target, Platform.Current.Desktop.Open);
+
+    public static void Reveal(string file) => _ = RunAsync(file, Platform.Current.Desktop.Reveal);
+
+    private static async Task RunAsync(string target, Action<string> action)
     {
         try
         {
-            Process.Start(new ProcessStartInfo(target) { UseShellExecute = true })?.Dispose();
+            if (OperatingSystem.IsMacOS())
+                await Task.Run(() => action(target)).ConfigureAwait(false);
+            else
+                action(target);
         }
-        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or FileNotFoundException)
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException or ArgumentException)
         {
             Log.Warning($"Could not open {target}: {ex.Message}");
-        }
-    }
-
-    /// <summary>Opens Explorer with the file selected.</summary>
-    public static void Reveal(string file)
-    {
-        if (File.Exists(file)) Open("explorer.exe", $"/select,\"{file}\"");
-        else if (Path.GetDirectoryName(file) is { } folder && Directory.Exists(folder)) Open(folder);
-    }
-
-    private static void Open(string program, string arguments)
-    {
-        try
-        {
-            Process.Start(new ProcessStartInfo(program, arguments) { UseShellExecute = true })?.Dispose();
-        }
-        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
-        {
-            Log.Warning($"Could not open {arguments}: {ex.Message}");
         }
     }
 

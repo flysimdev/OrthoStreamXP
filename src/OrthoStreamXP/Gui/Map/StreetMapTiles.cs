@@ -11,7 +11,7 @@ internal readonly record struct StreetMapTile(int Zoom, int X, int Y);
 
 /// <summary>
 /// OpenStreetMap's standard tiles for the Build Scenery map's background, as its tile usage policy asks: an identifying
-/// User-Agent, a few connections, tiles kept on disk (<c>%LOCALAPPDATA%\OrthoStreamXP\osm</c>) for two weeks and in memory,
+/// User-Agent, a few connections, tiles kept on disk (<c>osm in the application data folder</c>) for two weeks and in memory,
 /// and only the tiles on screen asked for, those nearest the middle first.
 /// </summary>
 internal sealed class StreetMapTiles : IDisposable

@@ -5,34 +5,33 @@ namespace OrthoStreamXP.Gui;
 /// <summary>Runs the window: one at a time, on its own UI thread, without a console of its own.</summary>
 internal static partial class GuiHost
 {
-    private const string InstanceName = @"Local\OrthoStreamXP.Window";
-    private const string ActivateName = @"Local\OrthoStreamXP.Window.Activate";
-
-    public static int Run()
+    public static int Run(IInstance instance)
     {
         DetachOwnConsole();
-        using var instance = new Mutex(initiallyOwned: true, InstanceName, out bool first);
-        if (!first)
-        {
-            // Already open: bring that window to the front instead of opening a second one.
-            if (EventWaitHandle.TryOpenExisting(ActivateName, out EventWaitHandle? activate))
-                using (activate) activate.Set();
-            return 0;
-        }
-
-        using var activateRequests = new EventWaitHandle(false, EventResetMode.AutoReset, ActivateName);
         int exitCode = 0;
         var ui = new Thread(() =>
         {
             var app = new App();
             app.InitializeComponent();
-            app.WatchActivation(activateRequests);
-            exitCode = app.Run();
+            using var shutdown = new CancellationTokenSource();
+            Task watcher = instance.WatchAsync(app.RequestActivation, shutdown.Token);
+            try
+            {
+                exitCode = app.Run();
+            }
+            finally
+            {
+                shutdown.Cancel();
+                try
+                {
+                    watcher.GetAwaiter().GetResult();
+                }
+                catch (OperationCanceledException) when (shutdown.IsCancellationRequested) { }
+            }
         });
         ui.SetApartmentState(ApartmentState.STA);
         ui.Start();
         ui.Join();
-        Log.Close();
         return exitCode;
     }
 

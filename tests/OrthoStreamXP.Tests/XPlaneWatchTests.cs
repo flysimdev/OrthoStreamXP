@@ -26,6 +26,15 @@ public sealed class XPlaneWatchTests
     }
 
     [Fact]
+    public void Unknown_observations_do_not_report_or_forget_a_running_simulator()
+    {
+        var watch = new XPlaneWatch();
+        Assert.False(watch.QuitSince(true));
+        Assert.False(watch.QuitSince(null));
+        Assert.True(watch.QuitSince(false));
+    }
+
+    [Fact]
     public void A_second_flight_is_watched_too()
     {
         var watch = new XPlaneWatch();

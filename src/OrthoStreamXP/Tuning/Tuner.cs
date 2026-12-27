@@ -94,7 +94,7 @@ internal sealed record CurrentSettings(int Level, bool Streaming, double NearWai
 /// of a flight to go on and changes one thing in one direction by a step, so flight after flight the settings settle
 /// on what this PC and connection do best at the preset. The rules follow what the test flights showed:
 /// <list type="bullet">
-/// <item>Windows short of memory: builds hold less (build-memory), unless OrthoStreamXP held far more than its builds
+/// <item>System memory is low: builds hold less (build-memory), unless OrthoStreamXP held far more than its builds
 /// may (then a finding, as no setting fixes it).</item>
 /// <item>Downloads timing out or refused: fewer at once. All busy while tiles still arrive fast: more at once, as many
 /// as the connection test found best when there is one (a flight runs at one number, so it cannot tell how many more
@@ -121,11 +121,11 @@ internal static class Tuner
         // Memory first: X-Plane needs it more than the builds do, unless the builds were not what held it.
         if (memoryLow && OwnMemoryBeyondBuilds(f, s))
             list.Add(new Suggestion(null, "OrthoStreamXP held more memory than its builds", null, null,
-                $"Windows had only {Gb(f.MinAvailableMemoryBytes)} of memory free at the lowest, while OrthoStreamXP held {Gb(f.OwnMemoryAtMinBytes)}: " +
+                $"Available system memory fell to {Gb(f.MinAvailableMemoryBytes)}, while OrthoStreamXP held {Gb(f.OwnMemoryAtMinBytes)}: " +
                 $"far more than its builds may use ({s.BuildMemoryMb} MB), so a smaller build memory would free little. Closing other programs leaves more to X-Plane."));
         else if (memoryLow && s.BuildMemoryMb > 256)
             list.Add(Change(TunedSettings.BuildMemory, s.BuildMemoryMb, Math.Max(256, RoundTo(s.BuildMemoryMb / 2.0, 128)),
-                $"Windows had only {Gb(f.MinAvailableMemoryBytes)} of memory free at the lowest. Builds that hold less leave more to X-Plane."));
+                $"Available system memory fell to {Gb(f.MinAvailableMemoryBytes)}. Builds that hold less leave more to X-Plane."));
 
         // The connection.
         if (Downloads(f, s, test, peakMbits) is { } downloads) list.Add(downloads);
@@ -248,7 +248,7 @@ internal static class Tuner
     internal const long BesidesBuildsBytes = 3L << 30;
 
     /// <summary>
-    /// OrthoStreamXP itself held far more than its builds may, when Windows was lowest: then the builds are not what
+    /// OrthoStreamXP itself held far more than its builds may, at the lowest available memory reading: then the builds are not what
     /// to cut, and halving them would only make the scenery sharpen more slowly.
     /// </summary>
     private static bool OwnMemoryBeyondBuilds(FlightFacts f, CurrentSettings s) =>

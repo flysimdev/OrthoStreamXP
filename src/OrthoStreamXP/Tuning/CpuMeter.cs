@@ -1,26 +1,19 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using OrthoStreamXP.Setup;
 
 namespace OrthoStreamXP.Tuning;
 
-/// <summary>Windows' CPU time of every processor together, in 100 ns units: idle, and all of it (kernel time includes idle).</summary>
-internal static partial class SystemCpu
+/// <summary>Cumulative idle and total CPU counters across the system.</summary>
+internal static class SystemCpu
 {
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetSystemTimes(out long idle, out long kernel, out long user);
-
-    /// <summary>(idle, total) so far, or null if Windows does not say.</summary>
-    public static (long Idle, long Total)? Now() =>
-        OperatingSystem.IsWindows() && GetSystemTimes(out long idle, out long kernel, out long user) ? (idle, kernel + user) : null;
+    public static (long Idle, long Total)? Now() => Platform.Current.Metrics.Cpu();
 }
 
-/// <summary>One sample of <see cref="CpuMeter"/>: the share of every processor (0 to 1) this process and all of Windows used, each null if not measured.</summary>
-internal readonly record struct CpuSample(double? Process, double? Windows);
+/// <summary>One sample of <see cref="CpuMeter"/>: the share of every processor (0 to 1) this process and the system used, each null if not measured.</summary>
+internal readonly record struct CpuSample(double? Process, double? SystemBusy);
 
 /// <summary>
-/// The CPU this process and all of Windows used, sampled every few seconds, and the memory the process holds. A
+/// The CPU this process and the system used, sampled every few seconds, and the memory the process holds. A
 /// scenery load lasts about a minute, so the summary gives the busiest sample next to the average: the average of
 /// two minutes hides it.
 /// </summary>
@@ -43,20 +36,20 @@ internal sealed class CpuMeter
         _fullCollections = GC.CollectionCount(2);
     }
 
-    /// <summary>The share of every processor all of Windows used in the latest sample (0 to 1), null before one.</summary>
+    /// <summary>The share of every processor the system used in the latest sample (0 to 1), null before one.</summary>
     public double? SystemBusy { get; private set; }
 
     /// <summary>Notes the CPU used since the previous sample, and returns it.</summary>
     public CpuSample Sample()
     {
-        _process.Refresh();
-        TimeSpan cpu = _process.TotalProcessorTime;
-        (long Idle, long Total)? system = SystemCpu.Now();
-        long now = Stopwatch.GetTimestamp();
         lock (_gate)
         {
+            _process.Refresh();
+            TimeSpan cpu = _process.TotalProcessorTime;
+            (long Idle, long Total)? system = SystemCpu.Now();
+            long now = Stopwatch.GetTimestamp();
             double? process = Share(cpu - _processCpu, Stopwatch.GetElapsedTime(_sampledAt, now), Environment.ProcessorCount);
-            double? windows = _system is { } before && system is { } after ? Busy(before, after) : null;
+            double? busy = _system is { } before && system is { } after ? Busy(before, after) : null;
             (_processCpu, _system, _sampledAt) = (cpu, system, now);
             if (process is { } p)
             {
@@ -64,34 +57,34 @@ internal sealed class CpuMeter
                 _processSamples++;
                 _processPeak = Math.Max(_processPeak, p);
             }
-            if (windows is { } w)
+            SystemBusy = busy;
+            if (busy is { } sample)
             {
-                _systemSum += w;
+                _systemSum += sample;
                 _systemSamples++;
-                _systemPeak = Math.Max(_systemPeak, w);
-                SystemBusy = w;
+                _systemPeak = Math.Max(_systemPeak, sample);
             }
-            return new CpuSample(process, windows);
+            return new CpuSample(process, busy);
         }
     }
 
     /// <summary>One log line about the time since the previous one (or the start), which begins the next.</summary>
     public string Summary()
     {
-        string process, windows;
+        string process, busy;
         TimeSpan period;
         lock (_gate)
         {
             long now = Stopwatch.GetTimestamp();
             period = Stopwatch.GetElapsedTime(_periodStarted, now);
             process = Describe(_processSum, _processSamples, _processPeak);
-            windows = Describe(_systemSum, _systemSamples, _systemPeak);
+            busy = Describe(_systemSum, _systemSamples, _systemPeak);
             (_processSum, _processSamples, _processPeak, _systemSum, _systemSamples, _systemPeak) = (0, 0, 0, 0, 0, 0);
             _periodStarted = now;
         }
         int fullCollections = GC.CollectionCount(2), since = fullCollections - Interlocked.Exchange(ref _fullCollections, fullCollections);
         return $"Load over the last {period.TotalMinutes:0.#} min (share of all {Environment.ProcessorCount} logical processors): OrthoStreamXP CPU {process}, " +
-               $"all of Windows {windows}; memory: {Memory(LastFullCollection(), Environment.WorkingSet)}, " +
+               $"the system {busy}; memory: {Memory(LastFullCollection(), Environment.WorkingSet)}, " +
                $"{since} full garbage collection{(since == 1 ? "" : "s")}";
     }
 
@@ -131,7 +124,8 @@ internal sealed class CpuMeter
     internal static double? Busy((long Idle, long Total) before, (long Idle, long Total) after)
     {
         long total = after.Total - before.Total;
-        return total <= 0 ? null : Math.Clamp(1 - (double)(after.Idle - before.Idle) / total, 0, 1);
+        long idle = after.Idle - before.Idle;
+        return total <= 0 || idle < 0 || idle > total ? null : 1 - (double)idle / total;
     }
 
     /// <summary>The share of <paramref name="processors"/> that <paramref name="cpu"/> of CPU time in <paramref name="elapsed"/> is.</summary>

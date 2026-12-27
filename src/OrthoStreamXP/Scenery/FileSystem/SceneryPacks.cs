@@ -32,12 +32,12 @@ internal static class SceneryPacks
     /// (such as Custom Scenery\z_autoortho\scenery). The packages are mounted into that Custom Scenery, so ones kept there would
     /// be in it twice. A folder of the person's own that is only named Custom Scenery does not count.
     /// </summary>
-    public static bool IsInCustomScenery(string folder, string xplane, StringComparison comparison = StringComparison.OrdinalIgnoreCase)
+    public static bool IsInCustomScenery(string folder, string xplane, PathIdentity? identity = null)
     {
-        string customScenery = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Join(xplane, "Custom Scenery")));
-        string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
-        return full.Equals(customScenery, comparison)
-               || full.StartsWith(customScenery + Path.DirectorySeparatorChar, comparison);
+        string customScenery = Path.Join(xplane, "Custom Scenery");
+        return identity is null
+            ? Platform.Current.Storage.IsWithinOrEqual(folder, customScenery)
+            : identity.IsWithinOrEqual(folder, customScenery);
     }
 
     /// <summary>

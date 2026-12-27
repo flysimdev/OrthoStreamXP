@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using OrthoStreamXP.Scenery;
 using OrthoStreamXP.Textures;
 
@@ -6,7 +5,7 @@ namespace OrthoStreamXP.Tuning;
 
 /// <summary>
 /// What one session measured, for <see cref="Tuner"/>: the streamers' answers and waits, the downloads, and samples
-/// taken every few seconds of how busy the downloads and builds were and how much memory Windows had left.
+/// taken every few seconds of how busy the downloads and builds were and how much memory the system had left.
 /// Shares are of the samples taken while X-Plane was sending the aircraft position (in flight).
 /// </summary>
 internal sealed record FlightFacts
@@ -26,7 +25,7 @@ internal sealed record FlightFacts
     /// <summary>Share of the flight with X-Plane's builds held back by the build tiles.</summary>
     public double BuildsWaitedForTilesShare { get; init; }
     public long TotalMemoryBytes { get; init; }
-    /// <summary>The least physical memory Windows had free during the session.</summary>
+    /// <summary>The least physical memory available on the system during the session.</summary>
     public long MinAvailableMemoryBytes { get; init; }
     /// <summary>The physical memory OrthoStreamXP itself held (its working set) at that moment; 0 when not measured.</summary>
     public long OwnMemoryAtMinBytes { get; init; }
@@ -45,7 +44,7 @@ internal sealed class FlightRecorder
     /// <param name="inFlight">X-Plane is sending the aircraft position.</param>
     /// <param name="downloadsQueued">Every download worker is busy and more downloads wait.</param>
     /// <param name="buildLimit">What holds X-Plane's builds back now.</param>
-    /// <param name="memory">Windows' physical memory (total, available), when known.</param>
+    /// <param name="memory">The system's physical memory (total, available), when known.</param>
     /// <param name="ownMemory">The physical memory this process holds (its working set).</param>
     public void Add(bool inFlight, bool downloadsQueued, GateLimit buildLimit, (long Total, long Available)? memory, long ownMemory = 0)
     {
@@ -90,40 +89,12 @@ internal sealed class FlightRecorder
     }
 }
 
-/// <summary>Windows' physical memory.</summary>
-internal static partial class SystemMemory
+/// <summary>System-wide physical memory readings.</summary>
+internal static class SystemMemory
 {
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MemoryStatusEx
-    {
-        public uint Length;
-        public uint MemoryLoad;
-        public ulong TotalPhys;
-        public ulong AvailPhys;
-        public ulong TotalPageFile;
-        public ulong AvailPageFile;
-        public ulong TotalVirtual;
-        public ulong AvailVirtual;
-        public ulong AvailExtendedVirtual;
-    }
+    public static (long Total, long Available)? Now() =>
+        Platform.Current.Metrics.Memory() is { } reading ? (reading.Total, reading.Available) : null;
 
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GlobalMemoryStatusEx(ref MemoryStatusEx status);
-
-    /// <summary>(total, available) bytes, or null if Windows does not say.</summary>
-    public static (long Total, long Available)? Now()
-    {
-        if (!OperatingSystem.IsWindows()) return null;
-        var status = new MemoryStatusEx { Length = (uint)Marshal.SizeOf<MemoryStatusEx>() };
-        return GlobalMemoryStatusEx(ref status) ? ((long)status.TotalPhys, (long)status.AvailPhys) : null;
-    }
-
-    /// <summary>Windows' memory load (0-100 % of physical memory in use) and the available bytes, or null if Windows does not say.</summary>
-    public static (int LoadPercent, long Available)? Load()
-    {
-        if (!OperatingSystem.IsWindows()) return null;
-        var status = new MemoryStatusEx { Length = (uint)Marshal.SizeOf<MemoryStatusEx>() };
-        return GlobalMemoryStatusEx(ref status) ? ((int)status.MemoryLoad, (long)status.AvailPhys) : null;
-    }
+    public static (int LoadPercent, long Available)? Load() =>
+        Platform.Current.Metrics.Memory() is { } reading ? (reading.LoadPercent, reading.Available) : null;
 }

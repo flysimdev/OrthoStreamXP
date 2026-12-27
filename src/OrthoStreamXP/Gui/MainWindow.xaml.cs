@@ -47,7 +47,7 @@ internal sealed partial class MainWindow
     {
         await XPlaneWindow.HandOverAsync(settle: TimeSpan.FromSeconds(1), timeout: TimeSpan.FromMinutes(3)).ConfigureAwait(true);
         // X-Plane quit meanwhile: the window stays, as it would come back for the quit anyway.
-        if (IsVisible && SystemCheck.IsXPlaneRunning()) tray.HideWindow();
+        if (IsVisible && SystemCheck.IsXPlaneRunning() == true) tray.HideWindow();
     }
 
     /// <summary>Closing while the scenery is mounted asks first, then unmounts before the window goes.</summary>

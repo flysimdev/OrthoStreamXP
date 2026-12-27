@@ -4,7 +4,7 @@ using OrthoStreamXP.Tuning;
 
 namespace OrthoStreamXP;
 
-/// <summary>How short Windows is of physical memory, by its memory load and the bytes still available.</summary>
+/// <summary>How short the system is of physical memory, by its memory load and the bytes still available.</summary>
 internal enum MemoryPressure
 {
     /// <summary>Plenty: the build pictures are kept for the next builds as usual.</summary>
@@ -21,14 +21,14 @@ internal enum MemoryPressure
 }
 
 /// <summary>
-/// Watches Windows' memory every <see cref="Interval"/> while a mount runs and, when it runs short (X-Plane's scenery
+/// Watches system memory every <see cref="Interval"/> while a mount runs and, when it runs short (X-Plane's scenery
 /// loading, mostly), gives back what OrthoStreamXP holds only to save work: the build pictures idle between builds
 /// (<see cref="BuildBufferPool.Trim"/>), the texture levels kept for X-Plane's next reads that no handle holds now (the
 /// releases added with <see cref="AddRelease"/>), and the gaps they leave in the large-object heap, which only a
-/// compacting collection returns to Windows; through <see cref="Changed"/> the mount holds the builds ahead of X-Plane
+/// compacting collection returns to the system; through <see cref="Changed"/> the mount holds the builds ahead of X-Plane
 /// to fewer at once (<see cref="AheadBuildsAt"/>). Nothing X-Plane is reading or waiting for is touched, and no texture
 /// is made smaller or coarser: what was let go is read from disk or made again when asked for. One check is a single
-/// Windows call.
+/// system call.
 /// </summary>
 internal sealed class MemoryPressureMonitor : IDisposable
 {
@@ -61,7 +61,7 @@ internal sealed class MemoryPressureMonitor : IDisposable
     private long _freedBytes;
     private int _compactions;
 
-    /// <param name="read">Windows' memory load and available bytes (tests replace it).</param>
+    /// <param name="read">system memory load and available bytes (tests replace it).</param>
     /// <param name="start">Checks every <see cref="Interval"/>; false: only when <see cref="Check"/> is called (tests).</param>
     public MemoryPressureMonitor(BuildBufferPool buffers, Func<(int LoadPercent, long Available)?>? read = null, TimeProvider? time = null, bool start = true)
     {
@@ -118,7 +118,7 @@ internal sealed class MemoryPressureMonitor : IDisposable
         return cleared < previous ? (MemoryPressure)Math.Max((int)now, (int)cleared) : previous;
     }
 
-    /// <summary>Reads Windows' memory once and acts on the level; the timer calls it, tests call it directly.</summary>
+    /// <summary>Reads system memory once and acts on the level; the timer calls it, tests call it directly.</summary>
     public void Check()
     {
         if (_read() is not { } memory) return;
@@ -138,7 +138,7 @@ internal sealed class MemoryPressureMonitor : IDisposable
                     foreach (Func<long> release in _releases) freed += release();
                 }
                 // What was let go, and the build pictures of other sizes before it, are large objects: a background
-                // collection frees them but leaves the gaps, which Windows gets back only once the heap is compacted.
+                // collection frees them but leaves the gaps, which the system gets back only once the heap is compacted.
                 if (Allowed(_lastCompact, CompactEvery) && Fragmented() > CompactAboveBytes)
                 {
                     _lastCompact = _time.GetTimestamp();
@@ -150,7 +150,7 @@ internal sealed class MemoryPressureMonitor : IDisposable
             if (freed > 0) Interlocked.Add(ref _freedBytes, freed);
             if (Level != previous) changed = Level;
             if (Level != previous || compacted)
-                Log.Info($"Windows memory {Level.ToString().ToLowerInvariant()}: {memory.LoadPercent} % in use, {memory.Available / Mb} MB available" +
+                Log.Info($"System memory {Level.ToString().ToLowerInvariant()}: {memory.LoadPercent} % in use, {memory.Available / Mb} MB available" +
                          (freed > 0 ? $"; let go {freed / Mb} MB" : "") + (compacted ? "; heap compacted" : ""));
         }
         if (changed is { } level) Changed?.Invoke(level);

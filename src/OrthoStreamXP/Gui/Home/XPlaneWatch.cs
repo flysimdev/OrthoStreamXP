@@ -9,10 +9,11 @@ internal sealed class XPlaneWatch
     private bool _seenRunning;
 
     /// <summary>Notes whether X-Plane runs now; true when it ran at the last check and no longer does.</summary>
-    public bool QuitSince(bool runningNow)
+    public bool QuitSince(bool? runningNow)
     {
-        bool quit = _seenRunning && !runningNow;
-        _seenRunning = runningNow;
+        if (runningNow is not { } running) return false;
+        bool quit = _seenRunning && !running;
+        _seenRunning = running;
         return quit;
     }
 }

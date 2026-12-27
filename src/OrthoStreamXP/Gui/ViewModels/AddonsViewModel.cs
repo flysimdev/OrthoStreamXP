@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Diagnostics;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using OrthoStreamXP.Setup;
@@ -16,7 +15,8 @@ internal sealed class AddonsViewModel : ObservableObject, IPage
     private readonly Func<string?> _xplane;
     private readonly string _files;
     private CancellationTokenSource? _install;
-    private bool _working, _loading, _xplaneRunning;
+    private bool _working, _loading;
+    private bool? _xplaneRunning;
     private int _tab;
     private string? _message;
     private readonly SeenAddons _seen;
@@ -115,13 +115,16 @@ internal sealed class AddonsViewModel : ObservableObject, IPage
         ? $"Plugins are installed in {Path.Join(xplane, "Resources", "plugins")}, liveries in their aircraft's liveries folder."
         : "Choose your X-Plane folder in Settings first: the add-ons are installed there.";
 
-    public string? RunningNote => _xplaneRunning
-        ? "X-Plane is running: a plugin installed now is loaded at its next start. Close X-Plane to update or remove a plugin."
-        : null;
+    public string? RunningNote => _xplaneRunning switch
+    {
+        true => "X-Plane is running: a plugin installed now is loaded at its next start. Close X-Plane to update or remove an add-on.",
+        null => "X-Plane status is unavailable. Check that it is closed before changing add-ons.",
+        false => null,
+    };
 
     public void OnShown()
     {
-        _xplaneRunning = XPlaneRunning();
+        _xplaneRunning = SystemCheck.IsXPlaneRunning();
         Raise(nameof(RunningNote));
         Raise(nameof(FolderText));
         _ = LoadAsync(refresh: false);
@@ -348,12 +351,5 @@ internal sealed class AddonsViewModel : ObservableObject, IPage
         {
             Log.Warning($"Could not delete {file}: {ex.Message}");
         }
-    }
-
-    private static bool XPlaneRunning()
-    {
-        Process[] running = Process.GetProcessesByName("X-Plane");
-        foreach (Process process in running) process.Dispose();
-        return running.Length > 0;
     }
 }

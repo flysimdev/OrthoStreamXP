@@ -27,7 +27,7 @@ internal static class LegacyNames
     public static void MoveSettings(string fromFolder, string settingsPath)
     {
         string to = Path.GetDirectoryName(Path.GetFullPath(settingsPath))!;
-        if (string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(fromFolder)), Path.TrimEndingDirectorySeparator(to), StringComparison.OrdinalIgnoreCase))
+        if (Platform.Current.Storage.SamePath(fromFolder, to))
         {
             foreach (string extension in SettingsCompanions)
                 MoveFile(Path.Join(to, OldPrefix + extension), Path.Join(to, NewPrefix + extension));
