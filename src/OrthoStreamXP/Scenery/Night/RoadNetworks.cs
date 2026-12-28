@@ -3,47 +3,58 @@ using System.Globalization;
 namespace OrthoStreamXP.Scenery;
 
 /// <summary>
-/// X-Plane's roads by 1° tile, read from the overlay packages' DSFs (the roads X-Plane draws over photo scenery) and
-/// kept for the last few tiles asked for. A DSF packed with 7-Zip is unpacked. A tile no overlay package has, has no roads.
+/// The roads and railways by 1° tile, read from the DSFs of the road packages and kept for the last few tiles asked
+/// for. Each tile comes from the first package that has it: OrthoLife's roads (from OpenStreetMap) where they are
+/// built, else the overlay packages' (the roads X-Plane draws over photo scenery). A DSF packed with 7-Zip is
+/// unpacked. A tile no package has, has no roads.
 /// </summary>
 internal sealed class RoadNetworks
 {
     /// <summary>Tiles kept read: the 3 x 3 around the aircraft.</summary>
     private const int Kept = 9;
 
+    /// <summary>OrthoLifeXP's package of roads and railways, in X-Plane's Custom Scenery.</summary>
+    public const string OrthoLifeRoads = "OrthoLife_Roads";
+
     private readonly IReadOnlyList<string> _packages;
     private readonly Dictionary<(int South, int West), Lazy<RoadNetwork?>> _tiles = [];
     private readonly LinkedList<(int South, int West)> _recent = new();
     private readonly Lock _lock = new();
 
-    /// <param name="overlayPackages">Package folders with an Earth nav data folder, searched in this order.</param>
-    public RoadNetworks(IReadOnlyList<string> overlayPackages) => _packages = overlayPackages;
+    /// <param name="roadPackages">Package folders with an Earth nav data folder, searched in this order.</param>
+    public RoadNetworks(IReadOnlyList<string> roadPackages) => _packages = roadPackages;
 
     public IReadOnlyList<string> Packages => _packages;
 
     /// <summary>
-    /// The overlay packages to read roads from: the mounted packages whose name says overlays (their own folders,
-    /// never the mount), then such packages in X-Plane's Custom Scenery that are not mounted by this program.
+    /// The packages to read roads from, in this order: <see cref="OrthoLifeRoads"/>, then the mounted packages whose
+    /// name says overlays, then such packages in X-Plane's Custom Scenery. A mounted package is read from its own
+    /// folder, never through the mount.
     /// </summary>
-    public static IReadOnlyList<string> FindOverlayPackages(IReadOnlyList<PackagePlan> mounted, string? customScenery)
+    public static IReadOnlyList<string> FindRoadPackages(IReadOnlyList<PackagePlan> mounted, string? customScenery)
     {
         static bool IsOverlay(string name) => name.Contains("overlay", StringComparison.OrdinalIgnoreCase);
-        var found = mounted.Where(p => IsOverlay(p.Name)).Select(p => p.Source).ToList();
+        static bool IsOrthoLife(string name) => string.Equals(name, OrthoLifeRoads, StringComparison.OrdinalIgnoreCase);
+        var orthoLife = mounted.Where(p => IsOrthoLife(p.Name)).Select(p => p.Source).ToList();
+        var overlays = mounted.Where(p => IsOverlay(p.Name)).Select(p => p.Source).ToList();
         if (customScenery is not null && Directory.Exists(customScenery))
         {
             var mountedNames = mounted.Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
             try
             {
-                found.AddRange(Directory.EnumerateDirectories(customScenery)
-                    .Where(d => IsOverlay(Path.GetFileName(d)) && !mountedNames.Contains(Path.GetFileName(d)))
-                    .Order(StringComparer.OrdinalIgnoreCase));
+                var unmounted = Directory.EnumerateDirectories(customScenery)
+                    .Where(d => !mountedNames.Contains(Path.GetFileName(d)))
+                    .Order(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                orthoLife.AddRange(unmounted.Where(d => IsOrthoLife(Path.GetFileName(d))));
+                overlays.AddRange(unmounted.Where(d => IsOverlay(Path.GetFileName(d))));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Log.Warning($"Night lights: {customScenery} could not be listed for overlay packages: {ex.Message}");
+                Log.Warning($"Night lights: {customScenery} could not be listed for road packages: {ex.Message}");
             }
         }
-        return found;
+        return [.. orthoLife, .. overlays];
     }
 
     /// <summary>"Earth nav data\+40+000\+43+007.dsf" for the tile at 43° N, 7° E.</summary>
@@ -99,7 +110,7 @@ internal sealed class RoadNetworks
                 Log.Warning($"Night lights: the roads of {file} could not be read: {ex.Message}");
             }
         }
-        Log.Detail($"Night lights: no overlay package has the roads of {relative}; its textures stay dark at night");
+        Log.Detail($"Night lights: no road package has the roads of {relative}; its textures stay dark at night");
         return null;
     }
 }

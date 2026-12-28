@@ -32,6 +32,8 @@
     <PackageReference Include="Velopack" Version="1.2.161" />
     <!-- Laminar's 7z-packed Global Scenery DSFs, read and written by OrthoGlobalXP.Core (below): its one dependency, same version. -->
     <PackageReference Include="SharpCompress" Version="0.50.10" />
+    <!-- Polygon clipping of SceneryObjects (below): its one dependency, same version. -->
+    <PackageReference Include="Clipper2" Version="2.0.0" />
   </ItemGroup>
 
   <ItemGroup>
@@ -43,7 +45,30 @@
       <HintPath>..\..\lib\OrthoGlobalXP.Core\OrthoGlobalXP.Core.dll</HintPath>
       <Private>true</Private>
     </Reference>
+    <!--
+      OrthoLifeXP's engine (the Packages page's "Build scenery objects" tab): buildings, forests, roads and the rest from
+      OpenStreetMap as overlay packages. Compiled and checked in by lib\SceneryObjects\build.ps1; bundled into the single-file exe.
+    -->
+    <Reference Include="SceneryObjects">
+      <HintPath>..\..\lib\SceneryObjects\SceneryObjects.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <!-- The tab builds in sceneryobjects-build.exe, a process with the engine's memory settings: restored and built first, placed by the targets below. -->
+    <ProjectReference Include="..\SceneryObjects.Worker\SceneryObjects.Worker.csproj" ReferenceOutputAssembly="false" Private="false" />
   </ItemGroup>
+
+  <!--
+    sceneryobjects-build.exe lies next to orthostreamxp.exe, a single file of its own (its runtime settings inside): after a build in the
+    output folder, after a publish in the publish folder (outside orthostreamxp.exe's bundle, so the installer has it too).
+  -->
+  <Target Name="PlaceSceneryObjectsWorker" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+    <MSBuild Projects="..\SceneryObjects.Worker\SceneryObjects.Worker.csproj" Targets="Publish"
+             Properties="Configuration=$(Configuration);PublishDir=$([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(OutDir)'))" />
+  </Target>
+  <Target Name="PublishSceneryObjectsWorker" AfterTargets="Publish">
+    <MSBuild Projects="..\SceneryObjects.Worker\SceneryObjects.Worker.csproj" Targets="Publish"
+             Properties="Configuration=$(Configuration);PublishDir=$([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(PublishDir)'))" />
+  </Target>
 
   <ItemGroup>
     <!--

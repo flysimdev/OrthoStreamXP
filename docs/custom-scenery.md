@@ -15,9 +15,9 @@ X-Plane keeps a list of its scenery packages in `Custom Scenery\scenery_packs.in
 
 ## Finding a package
 
-The list can be long. Type part of a package's name or folder in the search box above the list to show only the packages that match, for example `kden` or `D:\Ortho4XP`. Capitals do not matter, and a folder can be typed with `\` or `/`. On the right, the page counts the packages: all of them, or how many match while you search (*3 of 1,623 packages*). **Esc** or the **×** in the box empties it and shows the whole list again; the search stays while the list is read again (**Refresh**, Start, Stop).
+The list can be long. Type part of a package's name or folder in the search box above the list to show only the packages that match, for example `library` or `D:\Ortho4XP`. Capitals do not matter, and a folder can be typed with `\` or `/`. On the right, the page counts the packages: all of them, or how many match while you search (*3 of 39 packages*). **Esc** or the **×** in the box empties it and shows the whole list again; the search stays while the list is read again (**Refresh**, Start, Stop).
 
-![Searching for kden: three of the packages match, each with Show in list](images/custom-scenery-search.png)
+![Searching for library: three of the packages match, each with Show in list](images/custom-scenery-search.png)
 
 While you search, the switches work as usual, but packages cannot be dragged: between two packages that match, many others may be hidden. To move a package you found, click **Show in list** in its row. The search is cleared, the page scrolls to the package and marks it with a coloured border, and you can drag it to its new place.
 
@@ -40,6 +40,8 @@ Leave the photo scenery near the end, below airports and overlays. With **Keep t
 ![The list while OrthoStreamXP runs: its packages are marked OrthoStreamXP and the list cannot be changed](images/custom-scenery-running.png)
 
 ## The packages OrthoStreamXP adds
+
+This is about the photo scenery. The [world objects](packages.md#world-objects) you build (`OrthoLife_*`) are ordinary packages in `Custom Scenery`: they are listed when they are built, below X-Plane's global airports, and stay in the list when OrthoStreamXP stops.
 
 When you click **Start**, OrthoStreamXP adds its packages to the end of the list. When you click **Stop**, it takes out again the ones it added, because their folders are gone from `Custom Scenery` until the next start. A package that was already in the list before the start (for example from an earlier version of OrthoStreamXP) stays where it is.
 

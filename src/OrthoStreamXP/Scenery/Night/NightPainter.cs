@@ -3,7 +3,8 @@ using OrthoStreamXP.Textures;
 namespace OrthoStreamXP.Scenery;
 
 /// <summary>
-/// Paints the lights of a town on a photo texture's night texture, from X-Plane's own roads:
+/// Paints the lights of a town on a photo texture's night texture, from the roads and railways of
+/// <see cref="RoadNetworks"/> (OrthoLife's, else X-Plane's own from the overlays):
 /// <list type="bullet">
 /// <item>street lamps along each road, every 28-45 m by its class, a third white LEDs and the rest sodium orange, at
 /// random levels and one in eight out; dimmer and farther apart along a country road. Each lamp is the pool of light
@@ -14,7 +15,8 @@ namespace OrthoStreamXP.Scenery;
 /// <item>the houses' light, smooth and faint, in a band along the town streets, and the streets themselves faintly
 /// lit (seen where X-Plane draws no 3D road);</item>
 /// <item>how built up the place is (<see cref="RoadNetwork.BuiltUp"/>) decides how many lamps are lit (all in a village,
-/// a fifth in the open country) and how bright the windows are.</item>
+/// a fifth in the open country) and how bright the windows are;</item>
+/// <item>a railway's lamps (stations, yards, crossings) only where it runs through a town, more in a city.</item>
 /// </list>
 /// Between the lights it is black: X-Plane lights the photo itself at night. Every texture is drawn at the same metres
 /// per pixel (<see cref="NightTextures.SideFor"/>), so neighbours of different zoom levels shine alike, and the same
@@ -33,16 +35,14 @@ internal sealed class NightPainter(RoadNetworks roads)
     private const double LampSetbackM = 2;
     /// <summary>How wide the glow round the lamps is (its Gaussian's sigma).</summary>
     private const double GlowSigmaM = 15;
-    /// <summary>The share of lamps lit where nothing is built up; all are lit from <see cref="VillageBuiltUp"/> on.</summary>
-    private const double LitShareMin = 0.2, VillageBuiltUp = 0.25;
     /// <summary>A lamp's light where nothing is built up, against 2 - this in a city centre.</summary>
     private const double LampCountry = 0.8;
     /// <summary>The windows' light where nothing is built up, and how much more in a city centre.</summary>
     private const double WindowsCountry = 0.2, WindowsCity = 1.3;
     /// <summary>What the lights drawn are multiplied by.</summary>
     public const float Gain = 0.9f;
-    /// <summary>Light fainter than this (out of 255, in its brightest channel) is black: BC1 cannot keep its colour.</summary>
-    public const int Floor = 6;
+    /// <summary>Light fainter than this (of 1, in red, its brightest channel) eases to black (<see cref="Ease"/>).</summary>
+    private const float FadeBelow = 12 / 255f;
     /// <summary>How far round the texture roads are looked for: their glow reaches in.</summary>
     private const double MarginDegrees = 0.005;
 
@@ -92,7 +92,7 @@ internal sealed class NightPainter(RoadNetworks roads)
         double brightness = look.Brightness * (rural ? RoadClasses.RuralBrightness : 1);
         int middle = count / 2;
         double builtUp = network.BuiltUp(network.South + lat[middle], network.West + lon[middle]);
-        double litShare = LitShareMin + (1 - LitShareMin) * Math.Min(1, builtUp / VillageBuiltUp);
+        double litShare = look.CountryLitShare + (1 - look.CountryLitShare) * Math.Min(1, builtUp / look.FullyLitBuiltUp);
 
         // The street itself, as much as its lamps are lit, and the windows along a town street.
         double streetWidth = Math.Max(1, Math.Round(look.WidthM / metresPerPixel));
@@ -158,8 +158,9 @@ internal sealed class NightPainter(RoadNetworks roads)
             if (warmGlow[i] == 0 && coolGlow[i] == 0 && town[i] == 0) continue; // the glows cover the lamps and streets
             float warm = warmGlow[i] * GlowWeight + canvas.Sodium[i] * LampWeight + town[i] * (1 - TownWhite);
             float cool = coolGlow[i] * GlowWeight + canvas.Led[i] * LampWeight + town[i] * TownWhite;
-            byte r = ToByte((warm * Sodium[0] + cool * Led[0]) * Gain), g = ToByte((warm * Sodium[1] + cool * Led[1]) * Gain), b = ToByte((warm * Sodium[2] + cool * Led[2]) * Gain);
-            if (Math.Max(r, Math.Max(g, b)) < Floor) continue;
+            float red = (warm * Sodium[0] + cool * Led[0]) * Gain, ease = Ease(red);
+            byte r = ToByte(red * ease), g = ToByte((warm * Sodium[1] + cool * Led[1]) * Gain * ease), b = ToByte((warm * Sodium[2] + cool * Led[2]) * Gain * ease);
+            if (r == 0) continue;
             (rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]) = (r, g, b);
             any = true;
         }
@@ -178,6 +179,17 @@ internal sealed class NightPainter(RoadNetworks roads)
     /// <see cref="LampSizeM"/> (2π sigma² = its area).
     /// </summary>
     internal static double LampSigma(double metresPerPixel) => LampSizeM / metresPerPixel / Math.Sqrt(2 * Math.PI);
+
+    /// <summary>
+    /// What a light of this red is multiplied by: 1 from <see cref="FadeBelow"/> up, down to 0 along a smooth curve
+    /// below it. The glow ends in black without an edge, and a road's faint light between far lamps stays unseen.
+    /// </summary>
+    private static float Ease(float red)
+    {
+        if (red >= FadeBelow) return 1;
+        float t = red / FadeBelow;
+        return t * t * (3 - 2 * t);
+    }
 
     private static byte ToByte(float value) => (byte)Math.Clamp((int)(value * 255 + 0.5f), 0, 255);
 

@@ -11,14 +11,16 @@ using OrthoGlobalXP.Geo;
 namespace OrthoStreamXP.Gui;
 
 /// <summary>
-/// The Packages page's Build tab: wires the map to the page's model (the tile under the mouse, the parts of the map to show), the
+/// The Build tab of the Packages page, and the setup's builder: wires the map to the page's model (the tile under the mouse, the parts of the map to show), the
 /// zoom buttons, the region search's drop-down list, and the log following its last line. The model outlives the view (a page is made again each time it is
 /// shown), so the view listens to it only while it is loaded.
 /// </summary>
 internal sealed partial class BuildSceneryView
 {
     private const double ZoomStep = 1.6, PickedMaxPixelsPerDegree = 400;
-    private BuildSceneryViewModel? _model;
+    /// <summary>The map's height: what the page leaves of the window beside its title, choices, search and build button, within these.</summary>
+    private const double RestOfPage = 372, LowestMap = 320, HighestMap = 1000;
+    private TileBuildViewModel? _model;
     private Window? _window;
     private ScrollViewer? _pageScroller;
     private bool _choosingRegion;
@@ -37,8 +39,12 @@ internal sealed partial class BuildSceneryView
         _window = Window.GetWindow(this);
         if (_window is not null) _window.Deactivated += OnWindowDeactivated;
         _pageScroller = FindPageScroller();
-        if (_pageScroller is not null) _pageScroller.ScrollChanged += OnPageScrolled;
-        _model = DataContext as BuildSceneryViewModel;
+        if (_pageScroller is not null)
+        {
+            _pageScroller.ScrollChanged += OnPageScrolled;
+            FitMap(_pageScroller.ViewportHeight);
+        }
+        _model = DataContext as TileBuildViewModel;
         if (_model is null) return;
         MapView.HoverChanged += OnHoverChanged;
         _model.FrameRequested += OnFrameRequested;
@@ -71,6 +77,11 @@ internal sealed partial class BuildSceneryView
     private void OnZoomIn(object sender, RoutedEventArgs e) => MapView.ZoomBy(ZoomStep);
 
     private void OnZoomOut(object sender, RoutedEventArgs e) => MapView.ZoomBy(1 / ZoomStep);
+
+    private void OnShowGuide(object sender, RoutedEventArgs e)
+    {
+        if (Window.GetWindow(this) is { } window) BuildGuide.ShowFor(window, DataContext);
+    }
 
     private void OnShowPicked(object sender, RoutedEventArgs e) => ShowPicked();
 
@@ -137,11 +148,18 @@ internal sealed partial class BuildSceneryView
         if (RegionPopup.IsOpen && !RegionBox.IsMouseOver && !RegionList.IsMouseOver) RegionPopup.IsOpen = false;
     }
 
-    /// <summary>The list stays where it opened, so it closes when the page scrolls away under it.</summary>
+    /// <summary>
+    /// The list stays where it opened, so it closes when the page scrolls away under it. A window of another height gets a map of
+    /// another height.
+    /// </summary>
     private void OnPageScrolled(object sender, ScrollChangedEventArgs e)
     {
-        if (e.OriginalSource == _pageScroller && e.VerticalChange != 0) RegionPopup.IsOpen = false;
+        if (e.OriginalSource != _pageScroller) return;
+        if (e.VerticalChange != 0) RegionPopup.IsOpen = false;
+        if (e.ViewportHeightChange != 0) FitMap(e.ViewportHeight);
     }
+
+    private void FitMap(double viewportHeight) => MapArea.Height = Math.Clamp(viewportHeight - RestOfPage, LowestMap, HighestMap);
 
     /// <summary>The scroller of the page the tab is on.</summary>
     private ScrollViewer? FindPageScroller()

@@ -318,12 +318,15 @@ internal sealed class MountSession : IDisposable
         if (summaries && !hurry) TrimCache();
     }
 
-    /// <summary>The night lights' painting: X-Plane's roads from the overlay packages, and how many paintings run at once.</summary>
+    /// <summary>
+    /// The night lights' painting: the roads and railways of OrthoLife_Roads, else X-Plane's from the overlay packages,
+    /// and how many paintings run at once.
+    /// </summary>
     private NightPainting StartNightLights(MountSettings s)
     {
-        var roads = new RoadNetworks(RoadNetworks.FindOverlayPackages(s.Packages, s.CustomScenery));
+        var roads = new RoadNetworks(RoadNetworks.FindRoadPackages(s.Packages, s.CustomScenery));
         if (roads.Packages.Count > 0)
-            Log.Step($"Night lights: on; towns are lit along X-Plane's roads (from {string.Join(", ", roads.Packages.Select(Path.GetFileName))})");
+            Log.Step($"Night lights: on; towns are lit along the roads and railways of {string.Join(", ", roads.Packages.Select(Path.GetFileName))}, the first that has a tile");
         else
             Log.Warning("Night lights: on, but no overlay package with X-Plane's roads was found (install a region on the Packages page); the photo tiles stay dark at night");
         return _nightPainting = new NightPainting(new NightPainter(roads), Math.Clamp(Environment.ProcessorCount / 4, 1, 4));

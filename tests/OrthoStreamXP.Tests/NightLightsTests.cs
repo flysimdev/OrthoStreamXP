@@ -49,14 +49,17 @@ public sealed class NightLightsTests : IDisposable
             .Road(50, (7.10, 43.20), (7.11, 43.21), (7.12, 43.20)) // local street, as a range
             .Road(59, DsfBuilder.ChainForm.List16, (7.30, 43.30), (7.31, 43.30)) // rural local road
             .Road(100, DsfBuilder.ChainForm.List32, (7.50, 43.50), (7.60, 43.60)) // motorway
-            .Road(151, (7.70, 43.70), (7.80, 43.80)) // railway: not a road
+            .Road(151, (7.70, 43.70), (7.80, 43.80)) // railway
+            .Road(220, (7.75, 43.70), (7.85, 43.80)) // power line: not lit
+            .Road(72, (7.65, 43.70), (7.66, 43.80)) // OrthoLife's unpaved road: not lit
             .Road(20, (7.90, 43.90)) // a single point lights nothing
             .Build();
 
         RoadNetwork roads = DsfNetworkReader.Read(dsf, South, West);
 
-        Assert.Equal(3, roads.Count);
-        Assert.Equal(new[] { RoadClass.Local, RoadClass.Local, RoadClass.Motorway }, new[] { roads.ClassOf(0), roads.ClassOf(1), roads.ClassOf(2) });
+        Assert.Equal(4, roads.Count);
+        Assert.Equal(new[] { RoadClass.Local, RoadClass.Local, RoadClass.Motorway, RoadClass.Railway },
+            new[] { roads.ClassOf(0), roads.ClassOf(1), roads.ClassOf(2), roads.ClassOf(3) });
         Assert.Equal(new[] { false, true, false }, new[] { roads.IsRural(0), roads.IsRural(1), roads.IsRural(2) });
         var (lon, lat) = roads.Points(0);
         Assert.Equal(3, lon.Length);
@@ -120,7 +123,10 @@ public sealed class NightLightsTests : IDisposable
     [InlineData(100, (int)RoadClass.Motorway, false)]
     [InlineData(110, (int)RoadClass.Motorway, false)]
     [InlineData(120, (int)RoadClass.Ramp, false)]
-    [InlineData(151, (int)RoadClass.None, false)] // railway
+    [InlineData(70, (int)RoadClass.Local, false)] // single-lane road; OrthoLife's service road
+    [InlineData(72, (int)RoadClass.None, false)] // OrthoLife's unpaved road
+    [InlineData(151, (int)RoadClass.Railway, false)] // main line
+    [InlineData(154, (int)RoadClass.Railway, false)] // tram
     [InlineData(220, (int)RoadClass.None, false)] // power line
     public void Road_subtypes_are_sorted_into_classes(int subtype, int expected, bool rural)
     {
@@ -174,7 +180,40 @@ public sealed class NightLightsTests : IDisposable
         ];
         Assert.Equal(
             [_tree.PathOf("packages/OrthoStream_Overlays"), _tree.PathOf("Custom Scenery/yOrtho4XP_Overlays")],
-            RoadNetworks.FindOverlayPackages(mounted, _tree.PathOf("Custom Scenery")));
+            RoadNetworks.FindRoadPackages(mounted, _tree.PathOf("Custom Scenery")));
+    }
+
+    [Fact]
+    public void OrthoLife_s_roads_come_before_the_overlays_and_its_other_layers_are_not_read()
+    {
+        Directory.CreateDirectory(_tree.PathOf("Custom Scenery/OrthoLife_Roads"));
+        Directory.CreateDirectory(_tree.PathOf("Custom Scenery/OrthoLife_Paths"));
+        Directory.CreateDirectory(_tree.PathOf("Custom Scenery/OrthoLife_Buildings"));
+        Directory.CreateDirectory(_tree.PathOf("Custom Scenery/OrthoGlobal_Overlays_XP"));
+        Directory.CreateDirectory(_tree.PathOf("Custom Scenery/yOrtho4XP_Overlays"));
+
+        Assert.Equal(
+            [_tree.PathOf("Custom Scenery/OrthoLife_Roads"), _tree.PathOf("Custom Scenery/OrthoGlobal_Overlays_XP"), _tree.PathOf("Custom Scenery/yOrtho4XP_Overlays")],
+            RoadNetworks.FindRoadPackages([], _tree.PathOf("Custom Scenery")));
+    }
+
+    [Fact]
+    public void A_tile_is_read_from_OrthoLife_where_it_is_built_and_from_the_overlays_elsewhere()
+    {
+        // OrthoLife has 43N 7E, with a railway; the overlay has that tile and the one east of it.
+        _tree.WriteBytes("OrthoLife_Roads/" + RoadNetworks.TileFile(South, West).Replace('\\', '/'),
+            new DsfBuilder(South, West).Road(54, (7.10, 43.20), (7.11, 43.21)).Road(151, (7.20, 43.20), (7.30, 43.30)).Build());
+        _tree.WriteBytes("overlays/" + RoadNetworks.TileFile(South, West).Replace('\\', '/'),
+            new DsfBuilder(South, West).Road(100, (7.50, 43.50), (7.60, 43.60)).Build());
+        _tree.WriteBytes("overlays/" + RoadNetworks.TileFile(South, West + 1).Replace('\\', '/'),
+            new DsfBuilder(South, West + 1).Road(100, (8.50, 43.50), (8.60, 43.60)).Build());
+        var roads = new RoadNetworks([_tree.PathOf("OrthoLife_Roads"), _tree.PathOf("overlays")]);
+
+        RoadNetwork orthoLife = roads.For(South, West)!;
+        Assert.Equal(new[] { RoadClass.Local, RoadClass.Railway }, new[] { orthoLife.ClassOf(0), orthoLife.ClassOf(1) });
+        RoadNetwork fallback = roads.For(South, West + 1)!;
+        Assert.Equal(1, fallback.Count);
+        Assert.Equal(RoadClass.Motorway, fallback.ClassOf(0));
     }
 
     // --- Painting -----------------------------------------------------------------------------------------------
@@ -240,6 +279,42 @@ public sealed class NightLightsTests : IDisposable
         // there), as much on either side.
         Assert.True((left + right) / (left + right + carriageway) > 0.5, $"beside the road {left:F0} and {right:F0}, on it {carriageway:F0}");
         Assert.InRange(left / right, 0.7, 1.4);
+    }
+
+    [Fact]
+    public void A_railway_is_dark_in_the_country_and_lit_through_a_town()
+    {
+        var (north, west, south, east) = Bounds(Nice);
+        double middle = (west + east) / 2;
+        // A track down the edge of the Nice texture's town (built up, but past its last street), and one across the
+        // open country far from it.
+        double track = middle + 0.004;
+        var dsf = new DsfBuilder(South, West);
+        for (double lon = west + 0.0005; lon < middle; lon += 0.001) dsf.Road(50, (lon, south), (lon, north));
+        for (double lat = south + 0.0005; lat < north; lat += 0.001) dsf.Road(50, (west, lat), (middle - 0.002, lat));
+        dsf.Road(151, [.. Enumerable.Range(0, 41).Select(i => (track, south + (north - south) * i / 40))]); // points along it, as a map's
+        dsf.Road(151, (7.95, 43.01), (7.95, 43.09));
+        _tree.WriteBytes("rail/" + RoadNetworks.TileFile(South, West).Replace('\\', '/'), dsf.Build());
+        var withRailway = new NightPainter(new RoadNetworks([_tree.PathOf("rail")]));
+        var withoutRailway = new NightPainter(new RoadNetworks([OverlayWithTown()]));
+
+        Assert.False(withRailway.Paint(TextureName.At(43.05, 7.95, "BI", 16), new NightWorkspace(1024)));
+        const int Side = 1024;
+        var lit = new NightWorkspace(Side);
+        var unlit = new NightWorkspace(Side);
+        Assert.True(withRailway.Paint(Nice, lit));
+        Assert.True(withoutRailway.Paint(Nice, unlit));
+        // The light in a strip 60 m either side of the track (Web Mercator: columns are even in longitude).
+        int column = (int)Math.Round((track - west) / (east - west) * Side), half = (int)Math.Ceiling(60 / (Nice.GroundSizeM / Side));
+        long Strip(NightWorkspace w)
+        {
+            long sum = 0;
+            for (int y = 0; y < Side; y++)
+                for (int x = column - half; x <= column + half; x++) sum += w.Rgb[(y * Side + x) * 3];
+            return sum;
+        }
+        RoadNetwork net = new RoadNetworks([_tree.PathOf("rail")]).For(South, West)!;
+        Assert.True(Strip(lit) > 2 * Strip(unlit) + 1000, $"beside the track {Strip(lit)}, without it {Strip(unlit)}");
     }
 
     [Fact]
@@ -345,6 +420,49 @@ public sealed class NightLightsTests : IDisposable
                 Assert.True(level[i + 1] <= level[i] && level[i + 2] <= level[i]);
             }
         }
+    }
+
+    [Theory]
+    [InlineData(2048)] // as painted near the aircraft
+    [InlineData(4096)] // enlarged, beside it
+    public void A_road_s_light_fades_to_black_without_an_edge(int size)
+    {
+        var (north, west, south, east) = Bounds(Nice);
+        var dsf = new DsfBuilder(South, West).Road(10, ((west + east) / 2, south), ((west + east) / 2, north));
+        _tree.WriteBytes("overlays/" + RoadNetworks.TileFile(South, West).Replace('\\', '/'), dsf.Build());
+        var workspace = new NightWorkspace(2048);
+        Assert.True(new NightPainter(new RoadNetworks([_tree.PathOf("overlays")])).Paint(Nice, workspace));
+
+        byte[] level = Level(NightDds.Encode(workspace, size), size, 0);
+
+        // BC1's dimmest colour is 8: next to black there is only its first third (3). (Farther away a block of 4 pixels
+        // is wider than the whole fall of the light, and has only four colours for it.)
+        int edges = 0, rim = 0;
+        for (int y = 0; y < size; y++)
+            for (int x = 1; x < size; x++)
+            {
+                int a = level[(y * size + x - 1) * 3], b = level[(y * size + x) * 3];
+                if (Math.Min(a, b) > 0 || a == b) continue;
+                rim++;
+                if (Math.Max(a, b) > 3) edges++;
+            }
+        Assert.True(rim > size, $"{rim} pixels at the light's rim");
+        Assert.True(edges <= rim / 20, $"{edges} of {rim} pixels at the light's rim are an edge");
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(7)]
+    [InlineData(8)]
+    public void The_faintest_light_keeps_its_brightness_on_average(int red)
+    {
+        const int Side = 16;
+        byte[] rgb = new byte[Side * Side * 3];
+        for (int i = 0; i < rgb.Length; i += 3) (rgb[i], rgb[i + 1], rgb[i + 2]) = ((byte)red, (byte)(red * 0.7), (byte)(red * 0.36));
+        byte[] level = Level(NightDds.Encode(Painted(rgb, Side), Side), Side, 0);
+        Assert.InRange(Enumerable.Range(0, Side * Side).Average(i => level[i * 3]), red - 0.5, red + 0.5);
     }
 
     [Fact]
@@ -478,7 +596,7 @@ public sealed class NightLightsTests : IDisposable
         Assert.Equal(0, night.Counts.Painted);
         var layout = texture.Layout;
         byte[] far = WholeNightTexture(Nice, 1024), near = WholeNightTexture(Nice, 2048);
-        string file = _tree.PathOf($"cache/night/{Nice.Stem}.lit6");
+        string file = _tree.PathOf($"cache/night/{Nice.Stem}.lit8");
 
         // As X-Plane loads a far tile: the header chunk, then the levels from 512 px, with the photo's.
         var cursor = new ReadCursor();
@@ -560,9 +678,11 @@ public sealed class NightLightsTests : IDisposable
         _tree.WriteText($"cache/night/{Nice.Stem}.lit3", "square lamps");
         _tree.WriteText($"cache/night/{Nice.Stem}.lit4", "lamps on the road");
         _tree.WriteText($"cache/night/{Nice.Stem}.lit5", "speckled windows");
-        _tree.WriteText($"cache/night/{Nice.Stem}.lit6", "now");
-        Assert.Equal(5, NightTextures.RemoveOldFiles(_tree.PathOf("cache")));
-        Assert.Equal([_tree.PathOf($"cache/night/{Nice.Stem}.lit6")], Directory.GetFiles(_tree.PathOf("cache/night")));
+        _tree.WriteText($"cache/night/{Nice.Stem}.lit6", "overlay roads only, no railways");
+        _tree.WriteText($"cache/night/{Nice.Stem}.lit7", "an edge round the lights");
+        _tree.WriteText($"cache/night/{Nice.Stem}.lit8", "now");
+        Assert.Equal(7, NightTextures.RemoveOldFiles(_tree.PathOf("cache")));
+        Assert.Equal([_tree.PathOf($"cache/night/{Nice.Stem}.lit8")], Directory.GetFiles(_tree.PathOf("cache/night")));
     }
 
     [Fact]
@@ -570,7 +690,7 @@ public sealed class NightLightsTests : IDisposable
     {
         byte[] kept = new byte[200_000]; // four chunks: two black, one with light, one partly
         new Random(5).NextBytes(kept.AsSpan(70_000, 50_000));
-        string path = _tree.PathOf("cache/night/test.lit6");
+        string path = _tree.PathOf("cache/night/test.lit8");
         NightFile.Write(path, 3, kept);
 
         Assert.True(new FileInfo(path).Length < 60_000, "the black chunks take nothing");

@@ -26,7 +26,7 @@
 
 - **WinFsp**, a free Windows driver that OrthoStreamXP uses to show the scenery to X-Plane.
 - **An internet connection** for areas you have not flown yet.
-- **Disk space for the cache.** Each new 1° × 1° area you fly can take up to about 2 GB at Balanced, 8 GB at Sharp and 30 GB at Ultra or Extra. 25 GB is a reasonable minimum; a fast SSD is best.
+- **Disk space for the cache.** Each new 1° × 1° area you fly can take up to about 8 GB at Balanced, 31 GB at Sharp and 125 GB at Ultra or Extra, if every texture in it is built; most flights build only part of an area. 25 GB is a reasonable minimum; a fast SSD is best.
 - **A graphics card** with enough memory for the quality you choose (see [Settings › Quality](settings.md#quality)).
 
 ## 1. Install WinFsp

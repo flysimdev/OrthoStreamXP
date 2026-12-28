@@ -203,16 +203,16 @@ public sealed class SceneryBuildTests : IDisposable
         var store = new SceneryBuildPreferencesStore(_tree.PathOf("scenery-build.json"));
         store.Save(new SceneryBuildPreferences { TargetFolder = built });
         var model = new BuildSceneryViewModel(new MountController(), () => null, () => packages, folder => packages = folder, store);
-        Assert.False(model.IsPackagesFolder);
-        Assert.True(model.StreamFromTarget.CanExecute(null));
+        Assert.False(model.Photos.IsPackagesFolder);
+        Assert.True(model.Photos.StreamFromTarget.CanExecute(null));
 
-        model.StreamFromTarget.Execute(null);
+        model.Photos.StreamFromTarget.Execute(null);
 
         Assert.Equal(built, packages);
-        Assert.True(model.IsPackagesFolder);
-        Assert.Equal(built, model.TargetFolder);
-        Assert.Equal("", model.TargetNote);
-        Assert.False(model.StreamFromTarget.CanExecute(null));
+        Assert.True(model.Photos.IsPackagesFolder);
+        Assert.Equal(built, model.Photos.TargetFolder);
+        Assert.Equal("", model.Photos.TargetNote);
+        Assert.False(model.Photos.StreamFromTarget.CanExecute(null));
     }
 
     [Fact]
@@ -224,10 +224,10 @@ public sealed class SceneryBuildTests : IDisposable
         store.Save(new SceneryBuildPreferences { TargetFolder = built });
         var model = new BuildSceneryViewModel(new MountController(), () => null, () => packages, _ => { }, store);
 
-        model.StreamFromTarget.Execute(null);
+        model.Photos.StreamFromTarget.Execute(null);
 
-        Assert.Equal(built, model.TargetFolder);
-        Assert.False(model.IsPackagesFolder);
+        Assert.Equal(built, model.Photos.TargetFolder);
+        Assert.False(model.Photos.IsPackagesFolder);
         Assert.Contains("cannot be the scenery packages folder", model.Status, StringComparison.Ordinal);
     }
 
@@ -236,7 +236,7 @@ public sealed class SceneryBuildTests : IDisposable
     [InlineData(@"C:\X\Packages", @"C:\X\Other", false)]
     [InlineData("", @"C:\X", false)]
     public void The_packages_folder_is_recognised_whatever_its_case_or_last_slash(string a, string b, bool same) =>
-        Assert.Equal(same, BuildSceneryViewModel.SamePath(a, b));
+        Assert.Equal(same, PhotoTilesPart.SamePath(a, b));
 
     /// <summary>Reports at once, on the reporting thread (Progress posts to a thread pool, after the build may have returned).</summary>
     private sealed class SyncProgress<T>(Action<T> report) : IProgress<T>

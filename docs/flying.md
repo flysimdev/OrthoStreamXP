@@ -42,12 +42,12 @@ The sidebar on the left leads to the other pages: **Settings**, **Cache**, **Pac
 
 ### Leaving a package out
 
-![Scenery packages on the Home page, with OrthoStream_SA switched off](images/home-packages.png)
+![Scenery packages on the Home page, with OrthoGlobal_SouthAmerica_XP switched off](images/home-packages.png)
 
 Each package under **Scenery packages** (at the bottom of Home) has a switch. Turn it off to leave that package out of the photo scenery: its row fades, X-Plane does not see it while OrthoStreamXP runs, but it stays in your scenery packages folder and keeps its textures in the cache. Turn it on again to bring it back. This is handy to leave out a region you are not flying today, or to test a flight without one of your packages.
 
 - The switches can be changed only while OrthoStreamXP is stopped, and a change applies from the next start. While it runs, the list shows the packages in use.
-- At least one region must stay on. An overlay package on its own (such as `OrthoStream_Overlays`, with roads, forests and buildings) has no ground to draw on, so OrthoStreamXP does not start with only overlays switched on.
+- At least one region must stay on. An overlay package on its own (such as `OrthoGlobal_Overlays_XP` or `OrthoStream_Overlays`, with roads, forests and buildings) has no ground to draw on, so OrthoStreamXP does not start with only overlays switched on.
 
 To switch any of X-Plane's scenery on or off, or to change its order, use the [X-Plane Custom Scenery](custom-scenery.md) page.
 
