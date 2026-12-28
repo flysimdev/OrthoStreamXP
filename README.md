@@ -24,6 +24,7 @@ Traditional photo scenery often requires downloading and building large areas be
 
 - **Scenery on demand** — download imagery as X-Plane needs it, instead of preparing entire regions in advance.
 - **Scenery packages for anywhere** — pick the areas you fly on a map, and OrthoStreamXP builds their packages from X-Plane's own Global Scenery in seconds per tile, with no mesh to download.
+- **Buildings, forests and roads from the real map** — build world objects for the areas you fly from OpenStreetMap, on your own PC: buildings, trees, roads, railways, power lines and more. Built together with the ground, they also bring more exact coasts, lakes and rivers.
 - **Less disk space wasted** — keep the areas you fly and automatically remove older scenery when your cache reaches its limit.
 - **Better scenery ahead** — OrthoStreamXP follows your aircraft and downloads upcoming areas before you reach them.
 - **Simple quality settings** — choose Balanced, Sharp, Ultra, or Extra without learning dozens of technical parameters.
@@ -31,12 +32,12 @@ Traditional photo scenery often requires downloading and building large areas be
 - **Settings that adapt to your setup** — test your connection before the first flight to get a recommended preset, and after a sufficiently long flight, get recommendations based on how the scenery performed on your PC and internet connection. You decide whether to apply them.
 - **Seasonal colours** — optionally give summer imagery a more autumnal or winter appearance, based on the simulated date and location, with grass and fields optionally coloured by NASA's satellite record of how green each place really was.
 - **Clean photos up close** — X-Plane's procedural grass and dirt speckles are kept faint on the aerial photos by default, or set to the strength you like, without changing your scenery packages.
-- **Towns lit at night** — optionally give the photo scenery street lamps and the light of the houses along X-Plane's roads, so towns glow after dark as on X-Plane's own scenery. You can also skip the detailed photos at night to save downloads, keeping the lights.
+- **Towns lit at night** — optionally give the photo scenery street lamps and the light of the houses along the roads, so towns glow after dark as on X-Plane's own scenery. You can also skip the detailed photos at night to save downloads, keeping the lights.
 - **Exposure and a live preview** — tone down photos that look too bright next to X-Plane's own scenery, and see any colour change on a photo from your cache before you fly.
 - **See what happened during your flight** — review download performance, scenery loading, and your flight route.
 - **Your scenery list, without Notepad** — switch X-Plane's scenery packages on or off and drag them into order on the X-Plane Custom Scenery page (with a search box for long lists), and leave any of your photo scenery packages out of a flight with one switch on the Home page.
 - **Level airports** — an airport that sits on a bump or in a hollow of the photo scenery's ground can be flattened on the Airports page, one at a time, without changing the airport's own files. Undo puts it back.
-- **Free add-ons in one click** — install, update or remove FlySimDev's free X-Plane plugins and liveries on the Add-ons page, without unpacking zips or looking for the right folder.
+- **Free add-ons in one click** — install, update or remove FlySimDev's free X-Plane plugins and liveries on the Add-ons page, without unpacking zips or looking for the right folder. Home tells you when one has a new version or a new one is added, and you see what's new before you update.
 
 ### Designed for everyday flying
 
@@ -64,7 +65,7 @@ The installer also installs the .NET 10 desktop runtime if it is missing.
 
 **Important:** OrthoStreamXP streams imagery onto scenery packages. There are three ways to get them:
 
-1. **Build your own from X-Plane's Global Scenery:** pick the areas you fly on a map, during setup or later on the **Packages** page, and OrthoStreamXP makes their packages on your PC in a few seconds per tile, keeping X-Plane's relief, water, roads, forests and buildings. Nothing to download but the photos.
+1. **Build your own from X-Plane's Global Scenery:** pick the areas you fly on a map, during setup or later on the **Packages** page, and OrthoStreamXP makes their packages on your PC in a few seconds per tile, keeping X-Plane's relief, water, roads, forests and buildings. Nothing to download but the photos. Check **World objects** there too, and OrthoStreamXP also makes buildings, forests, roads and more from OpenStreetMap, and corrects the shorelines; that downloads the map and tree heights once.
 2. **Download a region from within OrthoStreamXP:** a whole region's mesh (Europe, North America, ...) from the **Packages** page. The few tiles AutoOrtho's collection lacks (around Portland, Oregon, and in Tonga) are added to their region from [OrthoStreamXP's own collection](https://github.com/flysimdev/orthostreamxp-scenery).
 3. **Use your own packages:** compatible packages can come from tools such as Ortho4XP, OrthoStudio XP, AutoOrtho, and XPME. You can select an existing package folder during setup.
 
@@ -131,7 +132,7 @@ Choose **Satellite** as the season to colour the grass and fields by NASA's sate
 OrthoStreamXP is currently in beta. Please keep the following in mind:
 
 - **Windows only:** the application depends on WinFsp.
-- **Scenery packages are required:** build them from X-Plane's Global Scenery on the Packages page, download a region's mesh (6 to 33 GB per region) there, or bring your own.
+- **Scenery packages are required:** build them from X-Plane's Global Scenery on the Packages page, download a region's mesh (6 to 31 GB per region) there, or bring your own.
 - **Internet required for new areas:** scenery loads from the internet on first use; subsequent flights can reuse cached imagery.
 - **Imagery varies by location:** quality, capture date, colours, and transitions between imagery sources may differ.
 - **Performance depends on your setup:** connection speed, disk performance, and graphics memory affect the experience.
@@ -145,6 +146,8 @@ OrthoStreamXP is free software released under the **GNU General Public License v
 The aerial imagery is provided by external services, including Bing Maps, Esri World Imagery, and Geoportal for Poland. The imagery is not part of the OrthoStreamXP software and remains subject to each provider's terms of use.
 
 Imagery is intended for personal flight simulation use under the applicable provider terms. Do not redistribute downloaded imagery.
+
+World objects and corrected shorelines are made from map data © OpenStreetMap contributors (ODbL) and tree heights © Meta and World Resources Institute (CC BY 4.0). The optional buildings missing in OpenStreetMap come from the Overture Maps Foundation (ODbL), with data from Microsoft and Google Open Buildings (CC BY 4.0).
 
 ## Updates and support
 

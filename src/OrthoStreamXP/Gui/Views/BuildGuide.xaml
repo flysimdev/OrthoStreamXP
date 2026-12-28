@@ -1,0 +1,94 @@
+<Window x:Class="OrthoStreamXP.Gui.BuildGuide"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:ClassModifier="internal"
+        Title="How to build scenery" Width="640" Height="720" MinWidth="440" MinHeight="340"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <Window.Resources>
+        <Style x:Key="Section" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,22,0,0" />
+        </Style>
+        <!-- What something is called on the page (or a step's number), and what it is for -->
+        <Style x:Key="Entry" TargetType="HeaderedContentControl">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Tag" Value="150" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="HeaderedContentControl">
+                        <DockPanel Margin="0,10,0,0">
+                            <TextBlock Text="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}" FontWeight="SemiBold" TextWrapping="Wrap"
+                                       Width="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Margin="0,0,14,0" />
+                            <TextBlock Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" TextWrapping="Wrap" />
+                        </DockPanel>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Step" TargetType="HeaderedContentControl" BasedOn="{StaticResource Entry}">
+            <Setter Property="Tag" Value="14" />
+        </Style>
+    </Window.Resources>
+    <Grid Margin="24,20,24,20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Border Style="{StaticResource Card}" Padding="0">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="20,16,20,18">
+                <StackPanel>
+                    <TextBlock Text="Step by step" Style="{StaticResource Section}" Margin="0" />
+                    <HeaderedContentControl Style="{StaticResource Step}" Header="1" Content="Check what to build at the top. Not sure? Check both."
+                                            Visibility="{Binding HasChoice, Converter={StaticResource Visible}}" />
+                    <HeaderedContentControl Style="{StaticResource Step}" Header="1" Content="See that the page shows no warning about the folder; if it does, choose another or press Stream from here."
+                                            Visibility="{Binding HasChoice, Converter={StaticResource Visible}, ConverterParameter=Invert}" />
+                    <HeaderedContentControl Style="{StaticResource Step}" Header="2" Content="Pick the tiles: click them on the map, or search for a region or country and press Pick. Start with one or two around an airport you know." />
+                    <HeaderedContentControl Style="{StaticResource Step}" Header="3" Content="Close X-Plane if you build world objects, then press Build the picked tiles. You can stop at any time: finished tiles are kept."
+                                            Visibility="{Binding HasChoice, Converter={StaticResource Visible}}" />
+                    <HeaderedContentControl Style="{StaticResource Step}" Header="3" Content="Press Build the picked tiles. You can stop at any time: finished tiles are kept."
+                                            Visibility="{Binding HasChoice, Converter={StaticResource Visible}, ConverterParameter=Invert}" />
+                    <HeaderedContentControl Style="{StaticResource Step}" Header="4" Content="When the tiles are green, start OrthoStreamXP, then X-Plane. If OrthoStreamXP was running during the build, restart it with X-Plane closed." />
+
+                    <StackPanel Visibility="{Binding HasChoice, Converter={StaticResource Visible}}">
+                        <TextBlock Text="What to build" Style="{StaticResource Section}" />
+                        <HeaderedContentControl Style="{StaticResource Entry}" Header="Tiles for streaming" Content="The ground, covered with aerial photos as you fly. Takes seconds for a tile. Needs OrthoStreamXP running when you fly." />
+                        <HeaderedContentControl Style="{StaticResource Entry}" Header="World objects" Content="What stands on the ground: buildings, trees, roads, power lines and more, from OpenStreetMap. Tested with tiles for streaming built here; with other packages they may not fit as well. Takes a minute or so for a tile, after downloading hundreds of megabytes once." />
+                        <HeaderedContentControl Style="{StaticResource Entry}" Header="Both" Content="The complete look. The ground also gets more exact coasts, lakes and rivers." />
+
+                        <TextBlock Text="Options for world objects" Style="{StaticResource Section}" />
+                        <HeaderedContentControl Style="{StaticResource Entry}" Header="Tree detail" Content="Finer finds more single trees, but downloads more: from about 70 MB to 1.8 GB for a tile. Medium suits most." />
+                        <HeaderedContentControl Style="{StaticResource Entry}" Header="Buildings missing in OpenStreetMap" Content="Fills gaps in the map with buildings found on satellite pictures. Makes the biggest difference in Latin America, Africa and Asia. Start with Medium, and choose Low if X-Plane runs slower. Their heights are estimated." />
+                        <HeaderedContentControl Style="{StaticResource Entry}" Header="Lights on every road and railway" Content="For brighter nights. Many more lamps, so X-Plane may run slower at night." />
+                        <HeaderedContentControl Style="{StaticResource Entry}" Header="Rebuild unchanged tiles" Content="Builds everything again, even what is up to date. Seldom needed: try it if a tile looks wrong." />
+                        <HeaderedContentControl Style="{StaticResource Entry}" Header="Downloaded maps, tree heights and extra buildings" Content="Kept so that the next build is quicker. Delete them to free space: the tiles you built stay, and a later build downloads what it needs again." />
+
+                        <TextBlock Text="How long it takes" Style="{StaticResource Section}" />
+                        <HeaderedContentControl Style="{StaticResource Entry}" Header="First build" Content="The longest, as the maps, tree heights and extra buildings are downloaded. They are kept, so building the same area again is much quicker." />
+                        <HeaderedContentControl Style="{StaticResource Entry}" Header="Your internet speed" Content="Decides most of the first build. A lower Tree detail downloads less." />
+                        <HeaderedContentControl Style="{StaticResource Entry}" Header="The data servers" Content="The data comes from free public servers. They can be slow or busy, so a download may take long even on a fast connection." />
+                        <HeaderedContentControl Style="{StaticResource Entry}" Header="Your PC" Content="Once everything is downloaded, the processor matters most. World objects take a minute or so for a tile, longer on an older PC." />
+                        <HeaderedContentControl Style="{StaticResource Entry}" Header="The place" Content="Large cities take longer than open country, and more tiles take more time. Try a few tiles first to see how long it takes for you." />
+
+                        <TextBlock Text="Updating world objects" Style="{StaticResource Section}" />
+                        <HeaderedContentControl Style="{StaticResource Step}" Header="1" Content="Press Check for newer maps under the map. The maps are not downloaded yet." />
+                        <HeaderedContentControl Style="{StaticResource Step}" Header="2" Content="Choose how much newer the map has to be. There is a new one every day, so a month or more is a good choice." />
+                        <HeaderedContentControl Style="{StaticResource Step}" Header="3" Content="Press Pick these tiles, then Build the picked tiles. That downloads their newer maps; every other build uses the maps you already have. Tiles where nothing changed are left as they are." />
+                    </StackPanel>
+
+                    <TextBlock Text="On the map" Style="{StaticResource Section}" />
+                    <HeaderedContentControl Style="{StaticResource Entry}" Header="Click" Content="Pick or drop a tile" />
+                    <HeaderedContentControl Style="{StaticResource Entry}" Header="Shift + drag" Content="Pick several" />
+                    <HeaderedContentControl Style="{StaticResource Entry}" Header="Ctrl + drag" Content="Drop several" />
+                    <HeaderedContentControl Style="{StaticResource Entry}" Header="Drag, scroll" Content="Move the map, zoom" />
+                    <HeaderedContentControl Style="{StaticResource Entry}" Header="Green tile" Content="Built: it has everything you checked at the top"
+                                            Visibility="{Binding HasChoice, Converter={StaticResource Visible}}" />
+                    <HeaderedContentControl Style="{StaticResource Entry}" Header="Green tile" Content="Built"
+                                            Visibility="{Binding HasChoice, Converter={StaticResource Visible}, ConverterParameter=Invert}" />
+                    <HeaderedContentControl Style="{StaticResource Entry}" Header="Failed tile" Content="The list under the build button says why" />
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+        <Button Grid.Row="1" Content="Close" IsCancel="True" MinWidth="96" HorizontalAlignment="Right" Margin="0,16,0,0" Click="OnClose" />
+    </Grid>
+</Window>

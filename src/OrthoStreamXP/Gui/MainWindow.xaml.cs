@@ -19,6 +19,11 @@ internal sealed partial class MainWindow
         {
             if (new UpdateDialog(offer) { Owner = this }.ShowDialog() == true) _main.Home.InstallConfirmedUpdate();
         };
+        // An add-on's Update button: its release notes first too.
+        _main.Addons.UpdateOffered += (_, update) =>
+        {
+            if (new UpdateDialog(update.Offer) { Owner = this }.ShowDialog() == true) _ = _main.Addons.InstallAsync(update.Card);
+        };
         // The Home page's Check for updates button found nothing to install.
         _main.Home.UpdateCheckReported += (_, message) =>
             MessageBox.Show(this, message, "OrthoStreamXP", MessageBoxButton.OK, MessageBoxImage.Information);

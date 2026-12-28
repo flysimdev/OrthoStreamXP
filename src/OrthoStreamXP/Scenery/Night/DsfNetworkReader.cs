@@ -5,8 +5,8 @@ namespace OrthoStreamXP.Scenery;
 /// <summary>
 /// Reads the road networks of an uncompressed DSF (X-Plane's scenery tile format): the coordinates of its 32-bit
 /// point pools (PO32, scaled by SC32) and the chains its command stream (CMDS) draws from them. Everything else in
-/// the file (terrain, objects, polygons) is skipped. X-Plane's own Global Scenery is 7-Zip compressed and not read
-/// (<see cref="IsCompressed"/>); the overlay packages the region installer places are plain DSFs.
+/// the file (terrain, objects, polygons) is skipped. A DSF packed with 7-Zip is unpacked first
+/// (<see cref="DsfArchive.Unpack"/>).
 /// </summary>
 internal static class DsfNetworkReader
 {
@@ -15,15 +15,12 @@ internal static class DsfNetworkReader
     // Atom ids are four characters stored as a little-endian integer.
     private const uint Geodesy = 0x47454F44, Commands = 0x434D4453, Pool32 = 0x504F3332, Scale32 = 0x53433332; // GEOD, CMDS, PO32, SC32
 
-    /// <summary>Whether the file is a 7-Zip archive (how X-Plane ships its Global Scenery DSFs).</summary>
-    public static bool IsCompressed(ReadOnlySpan<byte> file) => file.Length >= 6 && file[..6].SequenceEqual((ReadOnlySpan<byte>)[0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C]);
-
     /// <summary>The roads of the DSF of the tile at <paramref name="south"/>, <paramref name="west"/>.</summary>
     /// <exception cref="InvalidDataException">The file is not an uncompressed DSF, or is damaged.</exception>
     public static RoadNetwork Read(ReadOnlySpan<byte> file, int south, int west)
     {
         if (file.Length < HeaderSize + FooterSize || !file[..8].SequenceEqual("XPLNEDSF"u8))
-            throw new InvalidDataException(IsCompressed(file) ? "the DSF is compressed (7-Zip)" : "not a DSF file");
+            throw new InvalidDataException(DsfArchive.IsPacked(file) ? "the DSF is compressed (7-Zip)" : "not a DSF file");
         try
         {
             ReadOnlySpan<byte> atoms = file[HeaderSize..^FooterSize];

@@ -17,7 +17,8 @@ internal sealed class AddonReleases(HttpClient http, string cacheFile)
     {
         Dictionary<string, AddonRelease> kept = ReadCache();
         bool fresh = !refresh && File.Exists(cacheFile) && DateTime.UtcNow - File.GetLastWriteTimeUtc(cacheFile) < MaxAge;
-        if (fresh && repositories.All(kept.ContainsKey)) return kept;
+        // One kept without its notes is from a version that did not keep them: asked for again.
+        if (fresh && repositories.All(r => kept.GetValueOrDefault(r)?.Notes is not null)) return kept;
         var found = new Dictionary<string, AddonRelease>(StringComparer.OrdinalIgnoreCase);
         bool answered = false;
         foreach (string repository in repositories.Distinct(StringComparer.OrdinalIgnoreCase))
@@ -54,7 +55,7 @@ internal sealed class AddonReleases(HttpClient http, string cacheFile)
         return ParseLatest(await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false));
     }
 
-    /// <summary>A release of GitHub's API: its tag and its first usable zip; null when it carries no zip.</summary>
+    /// <summary>A release of GitHub's API: its tag, its notes and its first usable zip; null when it carries no zip.</summary>
     /// <exception cref="JsonException">The text is not JSON.</exception>
     internal static AddonRelease? ParseLatest(string json)
     {
@@ -63,6 +64,7 @@ internal sealed class AddonReleases(HttpClient http, string cacheFile)
         if (release.ValueKind != JsonValueKind.Object || !release.TryGetProperty("tag_name", out JsonElement tag) || tag.GetString() is not { Length: > 0 } version)
             return null;
         if (!release.TryGetProperty("assets", out JsonElement assets) || assets.ValueKind != JsonValueKind.Array) return null;
+        string notes = release.TryGetProperty("body", out JsonElement body) && body.ValueKind == JsonValueKind.String ? body.GetString() ?? "" : "";
         foreach (JsonElement asset in assets.EnumerateArray())
         {
             string name = asset.TryGetProperty("name", out JsonElement n) ? n.GetString() ?? "" : "";
@@ -70,7 +72,7 @@ internal sealed class AddonReleases(HttpClient http, string cacheFile)
             var zip = new MeshAsset(name,
                 asset.TryGetProperty("browser_download_url", out JsonElement u) ? u.GetString() ?? "" : "",
                 asset.TryGetProperty("size", out JsonElement s) && s.ValueKind == JsonValueKind.Number ? s.GetInt64() : -1);
-            if (zip.IsUsable) return new AddonRelease(version, zip);
+            if (zip.IsUsable) return new AddonRelease(version, zip, notes);
         }
         return null;
     }

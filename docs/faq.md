@@ -40,15 +40,21 @@ OrthoStreamXP suits a different way of flying:
 
 ### How does it handle the transition from water to land?
 
-It does not change it. The water, the coastlines and the sea and inland water come from your scenery packages, with the settings they were built with. OrthoStreamXP only supplies the photos. If you are happy with the water in your Ortho4XP or OrthoStudio XP packages, it looks the same with OrthoStreamXP.
+It does not change it. The water, the coastlines and the sea and inland water come from your scenery packages, with the settings they were built with. OrthoStreamXP only supplies the photos. For the packages you build in OrthoStreamXP, building them together with **World objects** gives them the map's shorelines in place of X-Plane's (see [Packages › Corrected water](packages.md#corrected-water)). If you are happy with the water in your Ortho4XP or OrthoStudio XP packages, it looks the same with OrthoStreamXP.
 
 ### Does it work with SimHeaven (X-World)?
 
 Yes. Install SimHeaven the way its instructions say, and OrthoStreamXP as this guide describes. OrthoStreamXP puts its packages at the end of `scenery_packs.ini`, below SimHeaven, airports and other overlays, so they stay on top of the photos.
 
+The [world objects](packages.md#world-objects) you can build in OrthoStreamXP do the same job as SimHeaven: buildings, forests and roads from OpenStreetMap. Fly with one or the other: switch the packages of the one you don't want off on the [X-Plane Custom Scenery](custom-scenery.md) page.
+
 ### An airport sits on a hill or in a dip. Can I fix it?
 
 Yes, for X-Plane's own airports. The ground comes from your scenery packages, and it is more detailed than X-Plane's, so a few airports no longer sit level on it. Find the airport on the [Airports](airports.md) page and click **Flatten**: X-Plane levels the ground under it from its next start. **Undo** puts it back. Custom airport scenery should not be flattened this way: it loses its buildings.
+
+### Can it make buildings and trees too?
+
+Yes. On the **Packages** page's **Build own packages** tab, check **World objects** and build the tiles you fly: buildings, forests, roads, railways, power lines and more are made from OpenStreetMap on your PC. The first build of an area downloads its map and tree heights, so try one or two tiles first. See [Packages › World objects](packages.md#world-objects).
 
 ### Is there a Mac or Linux version?
 

@@ -29,7 +29,7 @@ From top to bottom:
 
 - **Check for updates.** Looks for a new version straight away (see [Troubleshooting › Updates](troubleshooting.md#updates)).
 - **Status card.** Shows whether OrthoStreamXP is stopped, starting, ready (*Photo scenery is ready*) or in use (*Flying with photo scenery*). The **Start** button becomes **Stop** while it runs. The dot at the bottom of the sidebar shows the same state on every page. Above it, the theme button switches the window between the Windows theme, light and dark.
-- **Notices.** Tuning suggestions, updates and problems appear here, each with a button for the next step.
+- **Notices.** Tuning suggestions, updates, [new add-ons and add-on versions](addons.md#new-versions-and-new-add-ons) and problems appear here, each with a button for the next step.
 - **Last flight.** A report on your most recent flight, shown while OrthoStreamXP is stopped (see below).
 - **Session figures** (*This session* while it runs, *Last session* after it stops): *textures given to X-Plane*, how many were *ready before X-Plane asked*, how many are *being built now*, and the download speed with the picture tiles downloaded a second.
 - **X-Plane.** *Not connected* while OrthoStreamXP is stopped. Once it runs: *Waiting for X-Plane* until X-Plane sends the aircraft position, then *Connected* with the aircraft's position and speed. *Paused or in the menu* means X-Plane has stopped sending it for now. There is nothing to set up in X-Plane: OrthoStreamXP finds it on the same PC by itself.
@@ -42,12 +42,12 @@ The sidebar on the left leads to the other pages: **Settings**, **Cache**, **Pac
 
 ### Leaving a package out
 
-![Scenery packages on the Home page, with OrthoStream_SA switched off](images/home-packages.png)
+![Scenery packages on the Home page, with OrthoGlobal_SouthAmerica_XP switched off](images/home-packages.png)
 
 Each package under **Scenery packages** (at the bottom of Home) has a switch. Turn it off to leave that package out of the photo scenery: its row fades, X-Plane does not see it while OrthoStreamXP runs, but it stays in your scenery packages folder and keeps its textures in the cache. Turn it on again to bring it back. This is handy to leave out a region you are not flying today, or to test a flight without one of your packages.
 
 - The switches can be changed only while OrthoStreamXP is stopped, and a change applies from the next start. While it runs, the list shows the packages in use.
-- At least one region must stay on. An overlay package on its own (such as `OrthoStream_Overlays`, with roads, forests and buildings) has no ground to draw on, so OrthoStreamXP does not start with only overlays switched on.
+- At least one region must stay on. An overlay package on its own (such as `OrthoGlobal_Overlays_XP` or `OrthoStream_Overlays`, with roads, forests and buildings) has no ground to draw on, so OrthoStreamXP does not start with only overlays switched on.
 
 To switch any of X-Plane's scenery on or off, or to change its order, use the [X-Plane Custom Scenery](custom-scenery.md) page.
 

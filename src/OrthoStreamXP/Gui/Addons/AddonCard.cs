@@ -24,7 +24,7 @@ internal sealed class AddonCard : ObservableObject
     {
         _owner = owner;
         Addon = addon;
-        Install = new RelayCommand(() => _ = _owner.InstallAsync(this), () => _owner.CanInstall(this));
+        Install = new RelayCommand(() => _owner.InstallOrOffer(this), () => _owner.CanInstall(this));
         Stop = new RelayCommand(_owner.StopInstall, () => Busy);
         AskRemove = new RelayCommand(() => Confirming = true, () => _owner.CanRemove(this));
         CancelRemove = new RelayCommand(() => Confirming = false);
@@ -111,6 +111,9 @@ internal sealed class AddonCard : ObservableObject
     }
 
     public bool IsInstalled => Installed is not null;
+
+    /// <summary>The update waiting for it in any of its places, or null.</summary>
+    public AddonUpdate? Update => AddonUpdates.Of(Addon, Release, Places.Select(p => p.Installed));
 
     public bool UpToDate => Installed?.Version is { } version && Release is { } release && version == release.Version;
 

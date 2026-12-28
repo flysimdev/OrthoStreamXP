@@ -115,7 +115,7 @@ Your scenery packages are not changed: OrthoStreamXP adjusts the terrain files a
 
 The top of the tab shows a photo from your cache twice: **Before** (as downloaded) and **After** (as X-Plane will get it with the settings below). It updates as you change them, and **Another photo** picks a different one. The preview needs a cache folder with at least one flown area in it. It works while the scenery is streaming too. When you scroll down to the settings, the preview stays at the top of the tab, so you can see each change as you make it.
 
-The line under the pictures says where the photo is and which changes the **After** picture shows, for example *Exposure 80 % · Contrast 60 % (always on)*.
+The line under the pictures says where the photo is and which changes the **After** picture shows, for example *Exposure 80 % · Contrast 60 % (always on)*. With the **Satellite** season it also says how green the place was, compared with its greenest month.
 
 The **After** picture always has a little more contrast than **Before**, even with every setting below off: OrthoStreamXP gives all photos a touch of contrast as X-Plane reads them, because aerial photos are often hazy. That contrast has no setting.
 
@@ -153,13 +153,14 @@ X-Plane's own scenery glows at night where there are towns. Photo scenery replac
 
 Turn on **Light the towns at night** to give every photo tile its own lights:
 
-- street lamps along X-Plane's roads: a lamp every 28–45 m depending on the road, mostly warm sodium orange with some white LEDs, a few of them out;
-- a soft glow around the lamps, which stand beside the road so that X-Plane's 3D roads (or an overlay's, like simHeaven's) do not cover their light;
+- street lamps along the roads: a lamp every 28–45 m depending on the road, mostly warm sodium orange with some white LEDs, a few of them out;
+- lamps along railways where they run through a town (stations, yards, crossings), more of them in a city;
+- a soft glow around the lamps that fades out to black, which stand beside the road so that X-Plane's 3D roads (or an overlay's, like simHeaven's) do not cover their light;
 - a faint, even light from the houses along town streets.
 
 How many lamps are lit and how bright the houses are depends on how built up the place is: a town centre is fully lit, a village keeps all its lamps, and in the open country only a few lamps along the roads shine. Between the lights the photo stays dark; X-Plane fades the lights in at dusk by itself.
 
-The roads come from the overlay package built or installed with your packages (**OrthoGlobal_Overlays_XP** or **OrthoStream_Overlays**), or from another overlay package in X-Plane's Custom Scenery. Where no overlay package covers an area, its photo tiles stay dark at night.
+Where you built [world objects](packages.md#world-objects), the lights follow their roads and railways (the **OrthoLife_Roads** package). Elsewhere the roads come from the overlay package built or installed with your packages (**OrthoGlobal_Overlays_XP** or **OrthoStream_Overlays**), or from another overlay package in X-Plane's Custom Scenery. Overlay packages with compressed DSF files work too. Where none of these packages covers an area, its photo tiles stay dark at night.
 
 X-Plane loads the lights with the scenery, by day too, so they are there when night falls during a flight. The lights get the same detail as the photos under them at every distance, up to about 3 m per pixel beside the aircraft. Each tile's lights are made the first time X-Plane loads that tile (in flight, a few minutes before, together with the next area's distant view), and again with more detail as you come closer; only the detail X-Plane reads is kept in the cache with the area's photos, compressed (about 50 KB per tile; a 20-minute flight around Zurich kept 160 MB), so the first flight over a new area uses a little more processor time and later flights none. Your scenery packages are not changed. **Off** is the default; a change applies from the next start.
 

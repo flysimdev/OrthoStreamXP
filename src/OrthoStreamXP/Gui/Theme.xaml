@@ -86,12 +86,12 @@
         </Setter>
     </Style>
 
-    <!-- Sidebar navigation item: icon and label, an accent bar on the selected one -->
+    <!-- Sidebar navigation item: icon and label, an accent bar on the selected one, a dot when something new waits on its page -->
     <Style x:Key="NavItem" TargetType="ListBoxItem">
         <Setter Property="Margin" Value="4,2" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{DynamicResource DefaultControlFocusVisualStyle}" />
-        <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+        <Setter Property="AutomationProperties.Name" Value="{Binding SpokenTitle}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ListBoxItem">
@@ -103,6 +103,9 @@
                                 <TextBlock Style="{StaticResource Icon}" Text="{Binding Glyph}" Width="20" />
                                 <TextBlock Text="{Binding Title}" Margin="12,0,0,0" VerticalAlignment="Center" />
                             </StackPanel>
+                            <Ellipse x:Name="News" Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                     Fill="{DynamicResource AccentFillColorDefaultBrush}"
+                                     Visibility="{Binding HasNews, Converter={StaticResource Visible}}" />
                         </Grid>
                     </Border>
                     <ControlTemplate.Triggers>

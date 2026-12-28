@@ -12,7 +12,27 @@ internal interface IPage
 }
 
 /// <summary>A sidebar entry.</summary>
-internal sealed record NavItem(string Title, string Glyph, IPage Page);
+internal sealed class NavItem(string title, string glyph, IPage page) : ObservableObject
+{
+    private bool _hasNews;
+
+    public string Title { get; } = title;
+    public string Glyph { get; } = glyph;
+    public IPage Page { get; } = page;
+
+    /// <summary>Something new waits on the page: a dot marks the entry.</summary>
+    public bool HasNews
+    {
+        get => _hasNews;
+        set
+        {
+            if (Set(ref _hasNews, value)) Raise(nameof(SpokenTitle));
+        }
+    }
+
+    /// <summary>The title as a screen reader says it, which does not see the dot.</summary>
+    public string SpokenTitle => HasNews ? $"{Title}, something new" : Title;
+}
 
 /// <summary>The window's own choices, kept in %LOCALAPPDATA%\OrthoStreamXP\window.json (not in the mount settings).</summary>
 internal sealed class WindowPreferences
@@ -72,7 +92,7 @@ internal sealed class MainViewModel : ObservableObject
         Packages = new PackagesViewModel(Mount, Preferences, MeshHttp, MeshInstalls, PackagesFolder);
         // The Build tab sets the packages folder through the Settings page, so that page shows it and checks it as its own box does.
         BuildScenery = new BuildSceneryViewModel(Mount, () => SettingsDocument.Load(SettingsDocument.DefaultPath).Get("xplane"), PackagesFolder,
-            folder => Settings.PackagesFolder = folder, new SceneryBuildPreferencesStore(SceneryBuildPreferencesStore.DefaultPath));
+            folder => Settings.PackagesFolder = folder, new SceneryBuildPreferencesStore(SceneryBuildPreferencesStore.DefaultPath), WorldObjectsTools.Default);
         PackagesPage = new PackagesPageViewModel(Packages, BuildScenery);
         Scenery = new SceneryViewModel(Mount, () => SettingsDocument.Load(SettingsDocument.DefaultPath).Get("xplane"));
         Airports = new AirportsViewModel(Mount, () => SettingsDocument.Load(SettingsDocument.DefaultPath).Get("xplane"));
@@ -91,6 +111,13 @@ internal sealed class MainViewModel : ObservableObject
             new NavItem("About", "", About),
         ];
         _selected = Navigation[0];
+        NavItem addons = Navigation.First(n => n.Page == Addons);
+        Addons.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is not (nameof(AddonsViewModel.Updates) or nameof(AddonsViewModel.Added))) return;
+            addons.HasNews = Addons.HasNews;
+            Home.ShowAddonNews();
+        };
         HandleProblem = new RelayCommand<ProblemAction>(Handle);
         Donate = new RelayCommand(() => Shell.Open(AboutViewModel.DonationPage));
         ChangeTheme = new RelayCommand(() => Theme = Theme.Next(WindowsTheme.AppsUseLight));
@@ -111,9 +138,9 @@ internal sealed class MainViewModel : ObservableObject
     public HttpClient MeshHttp { get; } = PackagesViewModel.CreateHttpClient();
     /// <summary>One region install or delete at a time, from the Packages page or the setup.</summary>
     public InstallSlot MeshInstalls { get; } = new();
-    /// <summary>Photo-terrain packages made from X-Plane's own Global Scenery, for the tiles picked on a map: the Packages page's Build tab.</summary>
+    /// <summary>Photo tiles from X-Plane's own Global Scenery and world objects from OpenStreetMap, for the tiles picked on a map: the Packages page's Build tab.</summary>
     public BuildSceneryViewModel BuildScenery { get; }
-    /// <summary>The Packages page: its Download and Build tabs.</summary>
+    /// <summary>The Packages page: its Build and Download tabs.</summary>
     public PackagesPageViewModel PackagesPage { get; }
     /// <summary>X-Plane's scenery_packs.ini, to switch packages on or off.</summary>
     public SceneryViewModel Scenery { get; }

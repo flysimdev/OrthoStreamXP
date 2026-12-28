@@ -1,8 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
 using OrthoStreamXP.Scenery;
-using SharpCompress.Common;
-using SharpCompress.Writers.SevenZip;
 
 namespace OrthoStreamXP.Tests;
 
@@ -25,7 +23,7 @@ public sealed class UpcomingSceneryTests
         // As Laminar ships them and the Build page makes them (OrthoGlobal_*_XP): flights over those found no tile ahead.
         using var tree = new TempTree();
         string path = tree.PathOf("+47+010.dsf");
-        File.WriteAllBytes(path, Packed("+47+010.dsf", Dsf("terrain_Water", "terrain/22992_34800_BI16.ter")));
+        File.WriteAllBytes(path, PackedDsf.Of("+47+010.dsf", Dsf("terrain_Water", "terrain/22992_34800_BI16.ter")));
 
         Assert.Equal(["terrain_Water", "terrain/22992_34800_BI16.ter"], DsfTerrainTable.Read(path));
     }
@@ -36,7 +34,7 @@ public sealed class UpcomingSceneryTests
         using var tree = new TempTree();
         string text = tree.PathOf("+47+011.dsf"), packedText = tree.PathOf("+47+012.dsf");
         File.WriteAllText(text, "not a DSF at all");
-        File.WriteAllBytes(packedText, Packed("+47+012.dsf", Encoding.ASCII.GetBytes("not a DSF either")));
+        File.WriteAllBytes(packedText, PackedDsf.Of("+47+012.dsf", Encoding.ASCII.GetBytes("not a DSF either")));
 
         Assert.Empty(DsfTerrainTable.Read(text));
         Assert.Empty(DsfTerrainTable.Read(packedText));
@@ -50,15 +48,6 @@ public sealed class UpcomingSceneryTests
         File.WriteAllBytes(path, [(byte)'7', (byte)'z', 0xBC, 0xAF, 0x27, 0x1C, 0, 4, 1, 2, 3, 4, 5, 6]);
 
         Assert.Throws<InvalidDataException>(() => DsfTerrainTable.Read(path));
-    }
-
-    /// <summary>A 7-Zip archive of one file, LZMA, as Laminar packs its DSFs.</summary>
-    private static byte[] Packed(string name, byte[] contents)
-    {
-        using var packed = new MemoryStream();
-        using (var writer = new SevenZipWriter(packed, new SevenZipWriterOptions(CompressionType.LZMA) { LeaveStreamOpen = true }))
-            writer.Write(name, new MemoryStream(contents, writable: false), DateTime.Now);
-        return packed.ToArray();
     }
 
     [Fact]

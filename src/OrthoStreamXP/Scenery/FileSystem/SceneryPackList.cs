@@ -63,6 +63,45 @@ internal sealed class SceneryPackList(string customScenery)
         return true;
     });
 
+    /// <summary>
+    /// Adds an enabled entry for <paramref name="path"/> just after the entry at <paramref name="below"/>, so that one keeps priority
+    /// over it; before the first entry when <paramref name="below"/> is not listed. Returns whether the file changed, as
+    /// <see cref="AddAbove"/> does.
+    /// </summary>
+    public bool AddBelow(string path, string below) => Change(lines =>
+    {
+        if (lines.Exists(line => SceneryPackEntry.Parse(line)?.IsAt(path) == true)) return false;
+        int at = lines.FindIndex(line => SceneryPackEntry.Parse(line)?.IsAt(below) == true);
+        if (at >= 0) at++;
+        else at = lines.FindIndex(line => SceneryPackEntry.Parse(line) is not null);
+        lines.Insert(at < 0 ? lines.Count : at, new SceneryPackEntry(path, Enabled: true).ToLine());
+        return true;
+    });
+
+    /// <summary>
+    /// Moves the entries that <paramref name="which"/> picks and that are below the entry at <paramref name="path"/> to just before
+    /// it, in their order and switched on or off as they were. Returns the names of those moved.
+    /// </summary>
+    public IReadOnlyList<string> RaiseAbove(string path, Func<SceneryPackEntry, bool> which)
+    {
+        var raised = new List<string>();
+        Change(lines =>
+        {
+            int at = lines.FindIndex(line => SceneryPackEntry.Parse(line)?.IsAt(path) == true);
+            if (at < 0) return false;
+            for (int i = at + 1; i < lines.Count; i++)
+            {
+                if (SceneryPackEntry.Parse(lines[i]) is not { } entry || !which(entry)) continue;
+                string line = lines[i];
+                lines.RemoveAt(i);
+                lines.Insert(at++, line);
+                raised.Add(entry.Name);
+            }
+            return raised.Count > 0;
+        });
+        return raised;
+    }
+
     /// <summary>Reads the file's lines, lets <paramref name="edit"/> change them in place, and writes them back if it did.</summary>
     private bool Change(Func<List<string>, bool> edit)
     {

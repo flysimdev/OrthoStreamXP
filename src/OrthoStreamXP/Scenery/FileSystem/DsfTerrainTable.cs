@@ -1,7 +1,5 @@
 using System.Buffers.Binary;
 using System.Text;
-using SharpCompress.Archives.SevenZip;
-using SharpCompress.Common;
 
 namespace OrthoStreamXP.Scenery;
 
@@ -21,8 +19,6 @@ internal static class DsfTerrainTable
     /// <summary>A definitions atom larger than this is not a terrain table worth reading (they run to tens of KB).</summary>
     private const int MaxDefinitionsBytes = 16 << 20;
 
-    private static ReadOnlySpan<byte> SevenZipSignature => [(byte)'7', (byte)'z', 0xBC, 0xAF, 0x27, 0x1C];
-
     /// <summary>
     /// The terrain definition names (such as "terrain/22992_34800_BI16.ter"), plain or 7-Zip packed; empty when the
     /// file is no DSF or has no terrain table.
@@ -31,31 +27,10 @@ internal static class DsfTerrainTable
     public static IReadOnlyList<string> Read(string dsfPath)
     {
         using var file = new FileStream(dsfPath, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 4096, FileOptions.RandomAccess);
-        Span<byte> signature = stackalloc byte[SevenZipSignature.Length];
-        bool packed = file.ReadAtLeast(signature, signature.Length, throwOnEndOfStream: false) == signature.Length
-                      && signature.SequenceEqual(SevenZipSignature);
+        Span<byte> start = stackalloc byte[DsfArchive.SignatureBytes];
+        int read = file.ReadAtLeast(start, start.Length, throwOnEndOfStream: false);
         file.Position = 0;
-        return packed ? ReadPacked(file, dsfPath) : Read(file);
-    }
-
-    /// <summary>The terrain table of the DSF a 7-Zip archive holds (its first file).</summary>
-    private static string[] ReadPacked(FileStream file, string dsfPath)
-    {
-        try
-        {
-            using var archive = SevenZipArchive.OpenArchive(file);
-            foreach (var entry in archive.Entries)
-            {
-                if (entry.IsDirectory || entry.Size == 0) continue;
-                using Stream dsf = entry.OpenEntryStream();
-                return Read(dsf);
-            }
-            return [];
-        }
-        catch (Exception ex) when (ex is SharpCompressException or EndOfStreamException or InvalidOperationException or NotSupportedException)
-        {
-            throw new InvalidDataException($"{dsfPath} is a 7-Zip archive that cannot be unpacked: {ex.Message}", ex);
-        }
+        return DsfArchive.IsPacked(start[..read]) ? DsfArchive.Read(file, (dsf, _) => Read(dsf)) ?? [] : Read(file);
     }
 
     /// <summary>The terrain table of a DSF read from its start, front to back (an unpacking stream cannot seek).</summary>

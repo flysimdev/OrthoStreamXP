@@ -58,7 +58,7 @@ internal sealed class SetupViewModel : ObservableObject
         // build that made tiles both make that folder this setup's packages folder.
         Builder = new BuildSceneryViewModel(_main.Mount, () => _xplane, () => BuildFolder, UsePackagesFolder,
             new SceneryBuildPreferencesStore(SceneryBuildPreferencesStore.DefaultPath));
-        Builder.TilesBuilt += (_, folder) => UsePackagesFolder(folder);
+        Builder.Photos.TilesBuilt += (_, folder) => UsePackagesFolder(folder);
 
         XPlaneOptions = [.. SystemCheck.FindXPlaneFolders().Select(f => new FolderOption(f, "X-Plane found here", ChooseXPlane))];
         // Which packages to use is the person's own choice: nothing is searched for, only the folder chosen before is offered.
@@ -136,7 +136,7 @@ internal sealed class SetupViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Photo-scenery packages built from X-Plane's own Global Scenery (the Packages page's Build tab), for someone without
+    /// Photo-scenery packages built from X-Plane's own Global Scenery (the Packages page's Build tab, photo tiles only), for someone without
     /// scenery packages: built into the folder chosen, or a suggested one.
     /// </summary>
     public BuildSceneryViewModel Builder { get; }

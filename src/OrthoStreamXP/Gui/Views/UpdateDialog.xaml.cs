@@ -4,7 +4,7 @@ using System.Windows.Documents;
 
 namespace OrthoStreamXP.Gui;
 
-/// <summary>Asks before installing a downloaded version, with its release notes: true when the person chose to update.</summary>
+/// <summary>Asks before installing a new version of OrthoStreamXP or of an add-on, with its release notes: true when the person chose to update.</summary>
 internal sealed partial class UpdateDialog
 {
     private readonly UpdateOffer _offer;
@@ -13,9 +13,10 @@ internal sealed partial class UpdateDialog
     {
         _offer = offer;
         InitializeComponent();
-        Heading.Text = $"OrthoStreamXP {offer.Version} is ready to install";
-        Intro.Text = (offer.CurrentVersion is null ? "" : $"You have {offer.CurrentVersion}. ")
-                     + "OrthoStreamXP closes, installs the update and starts again. Your settings, cache and flight history stay.";
+        Title = offer.Title;
+        Heading.Text = offer.Heading;
+        Intro.Text = offer.Intro;
+        ConfirmButton.Content = offer.ConfirmLabel;
         ReleasePageLink.ToolTip = offer.ReleasePage;
         if (offer.Notes.Count == 0) NoNotes.Visibility = Visibility.Visible;
         for (int i = 0; i < offer.Notes.Count; i++) Notes.Children.Add(Show(offer.Notes[i], first: i == 0));

@@ -1,9 +1,9 @@
 namespace OrthoStreamXP.Gui;
 
 /// <summary>
-/// The Packages page: its "Build own packages" tab (scenery made from X-Plane's Global Scenery), first and open at the start,
-/// and its Download tab (AutoOrtho's mesh regions). Only the open tab is brought up to date, when the page is shown or the
-/// tab opened.
+/// The Packages page: its "Build own packages" tab (photo tiles from X-Plane's Global Scenery and world objects from OpenStreetMap),
+/// first and open at the start, and its Download tab (AutoOrtho's mesh regions).
+/// Only the open tab is brought up to date, when the page is shown or the tab opened.
 /// </summary>
 internal sealed class PackagesPageViewModel(PackagesViewModel download, BuildSceneryViewModel build) : ObservableObject, IPage
 {

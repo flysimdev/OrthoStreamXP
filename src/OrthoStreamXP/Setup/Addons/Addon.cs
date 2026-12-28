@@ -29,8 +29,8 @@ internal sealed record Addon(string Id, AddonKind Kind, string Name, string Summ
     public string ProjectPage => "https://github.com/" + Repository;
 }
 
-/// <summary>An add-on's newest release: its version (the release's tag) and its zip.</summary>
-internal sealed record AddonRelease(string Version, MeshAsset Zip);
+/// <summary>An add-on's newest release: its version (the release's tag), its zip and its notes (Markdown; empty for none, null when not known).</summary>
+internal sealed record AddonRelease(string Version, MeshAsset Zip, string? Notes = null);
 
 /// <summary>An add-on's folder in X-Plane; <paramref name="Version"/> is null when it was not installed by OrthoStreamXP.</summary>
 internal sealed record InstalledAddon(string? Version);
