@@ -8,7 +8,7 @@ using OrthoStreamXP.Setup;
 
 namespace OrthoStreamXP.Tests;
 
-public sealed class MeshPackagesTests : IDisposable
+public sealed partial class MeshPackagesTests : IDisposable
 {
     private const string Host = "https://example.test/";
     private readonly TempTree _tree = new();
@@ -230,10 +230,74 @@ public sealed class MeshPackagesTests : IDisposable
         Assert.False(File.Exists(Path.Join(Packages, "evil.txt")));
     }
 
+    [Fact]
+    public void Backslash_archive_entries_are_written_with_portable_manifest_paths()
+    {
+        using var zip = new MemoryStream(Zip((@"Scenery\Earth nav data\+40+000\+45+005.dsf", "tile")));
+        var files = ZipUnpacker.Unpack(zip, _tree.PathOf("stage"), CancellationToken.None);
+
+        Assert.Equal(["Earth nav data/+40+000/+45+005.dsf"], files);
+        Assert.Equal("tile", File.ReadAllText(_tree.PathOf("stage/Earth nav data/+40+000/+45+005.dsf")));
+    }
+
+    [Fact]
+    public void The_overlay_manifest_accepts_backslashes_and_writes_portable_paths_on_update()
+    {
+        var overlays = new OverlayPackage(Packages);
+        _tree.WriteText("Base Packages/OrthoStream_Overlays/.orthostreamxp-overlays.json",
+            """{"eur":["Earth nav data\\europe.dsf"],"na":["Earth nav data\\america.dsf"]}""");
+        _tree.WriteText("Base Packages/OrthoStream_Overlays/Earth nav data/europe.dsf", "old");
+        _tree.WriteText("Base Packages/OrthoStream_Overlays/Earth nav data/america.dsf", "keep");
+        _tree.WriteText("stage/Earth nav data/europe.dsf", "new");
+        _tree.WriteText("stage/Earth nav data/extra.dsf", "extra");
+
+        var placed = overlays.Append("eur", _tree.PathOf("stage"), ["Earth nav data/europe.dsf", "Earth nav data/extra.dsf"],
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { @"Earth nav data\europe.dsf" });
+
+        Assert.Equal(2, placed.Count);
+        Assert.Equal("new", File.ReadAllText(Path.Join(overlays.Folder, "Earth nav data", "europe.dsf")));
+        string record = File.ReadAllText(Path.Join(overlays.Folder, OverlayPackage.RecordName));
+        Assert.Contains("Earth nav data/europe.dsf", record, StringComparison.Ordinal);
+        overlays.Remove("eur");
+        Assert.False(File.Exists(Path.Join(overlays.Folder, "Earth nav data", "europe.dsf")));
+        Assert.Equal("keep", File.ReadAllText(Path.Join(overlays.Folder, "Earth nav data", "america.dsf")));
+    }
+
+    [Fact]
+    public void Overlay_cleanup_refuses_a_path_to_a_case_different_sibling()
+    {
+        var overlays = new OverlayPackage(Packages);
+        _tree.WriteText("Base Packages/OrthoStream_Overlays/.orthostreamxp-overlays.json",
+            """{"eur":["../ORTHOSTREAM_OVERLAYS/keep.dsf"]}""");
+        string untouched = _tree.WriteText("Base Packages/ORTHOSTREAM_OVERLAYS/keep.dsf", "keep");
+
+        Assert.Throws<InvalidDataException>(() => overlays.Remove("eur"));
+
+        Assert.Equal("keep", File.ReadAllText(untouched));
+    }
+
+    [Fact]
+    public void An_archive_cannot_write_through_a_link_in_the_extraction_folder()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Creating symlinks on Windows requires Developer Mode or elevated privileges");
+        Directory.CreateDirectory(_tree.PathOf("stage"));
+        string target = _tree.WriteText("outside/tile.dsf", "untouched");
+        Directory.CreateSymbolicLink(_tree.PathOf("stage/Earth nav data"), _tree.PathOf("outside"));
+        using var zip = new MemoryStream(Zip(("Package/Earth nav data/tile.dsf", "new")));
+
+        Assert.Throws<InvalidDataException>(() => ZipUnpacker.Unpack(zip, _tree.PathOf("stage"), CancellationToken.None));
+
+        Assert.Equal("untouched", File.ReadAllText(target));
+    }
+
     [Theory]
     [InlineData("..\\..\\escaped.zip", Host + "z.zip")]
     [InlineData("z_eur_00.zip", "http://example.test/z_eur_00.zip")]
     [InlineData("..", Host + "z.zip")]
+    [InlineData("C:scenery.zip", Host + "z.zip")]
+    [InlineData("folder\\scenery.zip", Host + "z.zip")]
+    [InlineData("NUL.zip", Host + "z.zip")]
+    [InlineData("scenery.zip ", Host + "z.zip")]
     public async Task A_file_list_entry_that_could_write_elsewhere_or_download_insecurely_is_refused(string name, string url)
     {
         // As a tampered copy of the kept list could describe it: it never goes through GitHub's parser.
@@ -305,38 +369,6 @@ public sealed class MeshPackagesTests : IDisposable
 
         Assert.False(Directory.Exists(Path.Join(Packages, "OrthoStream_Overlays")));
         Assert.Empty(Installer().Installed());
-    }
-
-    [Fact]
-    public async Task While_the_setup_installs_a_region_the_Packages_page_starts_no_other()
-    {
-        MeshRegion eur = Region("eur", "1", [Zip(("z_eur_00/Earth nav data/+40+000/+45+005.dsf", "A"))]);
-        MeshRegion afr = Region("afr", "1", [Zip(("z_afr_00/Earth nav data/+30+000/+31+001.dsf", "B"))]);
-        var asked = new TaskCompletionSource();
-        _server.OnRequest = async (url, cancel) =>
-        {
-            if (!url.Contains("z_eur_00", StringComparison.Ordinal)) return;
-            asked.TrySetResult();
-            await Task.Delay(Timeout.Infinite, cancel); // held until the install is stopped
-        };
-        var mount = new OrthoStreamXP.Gui.MountController();
-        var preferences = new OrthoStreamXP.Gui.WindowPreferences();
-        var slot = new OrthoStreamXP.Gui.InstallSlot();
-        var setup = new OrthoStreamXP.Gui.PackagesViewModel(mount, preferences, _http, slot, () => Packages);
-        var page = new OrthoStreamXP.Gui.PackagesViewModel(mount, preferences, _http, slot, () => Packages);
-        var setupRow = new OrthoStreamXP.Gui.RegionRow(setup, eur);
-        var pageRow = new OrthoStreamXP.Gui.RegionRow(page, afr);
-
-        Task installing = setup.InstallAsync(setupRow);
-        await asked.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
-
-        Assert.False(page.CanInstall(pageRow));
-        await page.InstallAsync(pageRow); // refused: returns at once, nothing asked
-        Assert.DoesNotContain(_server.Requests, r => r.Url.Contains("z_afr_00", StringComparison.Ordinal));
-
-        setup.StopInstall();
-        await installing.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
-        Assert.True(page.CanInstall(pageRow)); // the slot is free again
     }
 
     [Fact]
@@ -542,8 +574,10 @@ public sealed class MeshPackagesTests : IDisposable
         Assert.Empty(_server.Requests);
     }
 
-    [Fact]
-    public async Task At_the_start_the_tiles_are_added_to_regions_installed_without_them()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task At_the_start_the_tiles_are_added_to_regions_installed_without_them(bool cancelDownload)
     {
         await Installer().InstallAsync(Region("na", "1", [Zip(("z_na_00/Earth nav data/+40-130/+43-124.dsf", "AO dsf"))]),
             true, NoProgress, CancellationToken.None);
@@ -552,11 +586,28 @@ public sealed class MeshPackagesTests : IDisposable
             { "schema": 1, "regions": { "na": { "version": 3, "tiles": ["+44-124"],
               "mesh": { "name": "z_na_supplement.zip", "url": "{{Host}}z_na_supplement.zip", "size": {{_server.Files[Host + "z_na_supplement.zip"].Length}} } } } }
             """);
-        var slot = new OrthoStreamXP.Gui.InstallSlot();
+        var busy = new List<bool>();
+        OrthoStreamXP.Gui.InstallSlot slot = null!;
+        slot = new OrthoStreamXP.Gui.InstallSlot(() => busy.Add(slot.Busy));
         var catalog = new SupplementCatalog(_http, _tree.PathOf("mesh-supplements.json"));
         var updater = new OrthoStreamXP.Gui.SupplementUpdater(_http, catalog, slot, () => Packages);
+        using var stop = new CancellationTokenSource();
+        if (cancelDownload)
+        {
+            _server.OnRequest = (url, token) =>
+            {
+                if (!url.EndsWith("z_na_supplement.zip", StringComparison.Ordinal)) return Task.CompletedTask;
+                stop.Cancel();
+                return Task.FromCanceled(token);
+            };
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => updater.RunAsync(NoProgress, stop.Token));
+            Assert.Equal([true, false], busy);
+            Assert.Null(Installer().Installed()["na"].Supplement);
+            return;
+        }
 
-        Assert.Equal(["North America"], await updater.RunAsync(NoProgress, CancellationToken.None));
+        Assert.Equal(["North America"], await updater.RunAsync(NoProgress, stop.Token));
+        Assert.Equal([true, false], busy);
 
         Assert.Equal("our dsf", File.ReadAllText(Path.Join(Packages, "OrthoStream_NA", "Earth nav data", "+40-130", "+44-124.dsf")));
         Assert.Equal(3, Installer().Installed()["na"].Supplement);
@@ -577,28 +628,6 @@ public sealed class MeshPackagesTests : IDisposable
         Assert.Empty(await updater.RunAsync(NoProgress, CancellationToken.None)); // the list is not on the server
 
         Assert.Null(Installer().Installed()["na"].Supplement);
-    }
-
-    [Fact]
-    public void A_region_installed_without_its_supplement_offers_an_update_of_the_tiles_alone()
-    {
-        var page = new OrthoStreamXP.Gui.PackagesViewModel(new OrthoStreamXP.Gui.MountController(), new OrthoStreamXP.Gui.WindowPreferences(),
-            _http, new OrthoStreamXP.Gui.InstallSlot(), () => Packages);
-        MeshRegion na = Region("na", "1", [Zip(("z_na_00/Earth nav data/+40-130/+43-124.dsf", "AO dsf"))]) with
-        {
-            Supplement = Supplement("na", 2, Zip(("z_na_supplement/Earth nav data/+40-130/+44-124.dsf", "our dsf"))),
-        };
-        var row = new OrthoStreamXP.Gui.RegionRow(page, na) { Installed = new InstalledRegion("na", "1", true, DateTime.UtcNow, Supplement: 1) };
-
-        Assert.False(row.UpToDate);
-        Assert.True(row.OnlyTilesLacking);
-        Assert.Equal("Update", row.InstallLabel);
-        Assert.Contains("tiles AutoOrtho lacks", row.Status, StringComparison.Ordinal);
-
-        row.Installed = row.Installed with { Supplement = 2 };
-
-        Assert.True(row.UpToDate);
-        Assert.False(row.OnlyTilesLacking);
     }
 
     // ---------------------------------------------------------------- helpers

@@ -20,11 +20,11 @@ internal sealed class RegionRow : ObservableObject
     {
         _owner = owner;
         Region = region;
-        Install = new RelayCommand(() => _ = _owner.InstallAsync(this), () => _owner.CanInstall(this));
+        Install = new AsyncRelayCommand(_ => _owner.InstallAsync(this), () => _owner.CanInstall(this));
         Stop = new RelayCommand(_owner.StopInstall, () => Busy);
         AskDelete = new RelayCommand(() => Confirming = true, () => _owner.CanDelete(this));
         CancelDelete = new RelayCommand(() => Confirming = false);
-        Delete = new RelayCommand(() => _ = _owner.DeleteAsync(this), () => _owner.CanDelete(this));
+        Delete = new AsyncRelayCommand(_ => _owner.DeleteAsync(this), () => _owner.CanDelete(this));
     }
 
     public MeshRegion Region { get; }

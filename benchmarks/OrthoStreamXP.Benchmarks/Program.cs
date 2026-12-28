@@ -157,7 +157,8 @@ static byte[] EncodeJpeg(byte[] rgb)
 {
     var info = new SKImageInfo(Tiles.TilePx, Tiles.TilePx, SKColorType.Rgba8888, SKAlphaType.Opaque);
     using var bitmap = new SKBitmap(info);
-    Span<byte> rgba = bitmap.GetPixelSpan();
+    Span<byte> rgba = System.Runtime.InteropServices.MemoryMarshal.CreateSpan(
+        ref System.Runtime.InteropServices.MemoryMarshal.GetReference(bitmap.GetPixelSpan()), bitmap.ByteCount);
     for (int i = 0, o = 0; i < rgb.Length; i += 3, o += 4)
     {
         rgba[o] = rgb[i];

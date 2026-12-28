@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Microsoft.Win32;
 using OrthoStreamXP.Scenery;
 
 namespace OrthoStreamXP.Tuning;
@@ -29,7 +28,7 @@ internal sealed record GraphicsMemory(DateTime MeasuredUtc, int FlownSize, IRead
     /// <summary>X-Plane keeps a texture while its scenery is loaded: what it wanted in the last 20 minutes counts.</summary>
     public static readonly TimeSpan HeldFor = TimeSpan.FromMinutes(20);
 
-    /// <summary>What X-Plane itself takes of a graphics card beside the photo textures, about: the warning's margin.</summary>
+    /// <summary>What X-Plane itself takes of the graphics budget beside the photo textures, about: the warning's margin.</summary>
     public const long XPlaneOwnBytes = 5L << 30;
 
     public static readonly int[] Sizes = [1024, 2048, 4096, 8192];
@@ -130,46 +129,8 @@ internal sealed record GraphicsMemory(DateTime MeasuredUtc, int FlownSize, IRead
         }
     }
 
-    /// <summary>
-    /// The graphics card's own memory, from what its driver tells Windows (the largest card's: an integrated one beside
-    /// it has little); null when Windows does not say.
-    /// </summary>
-    public static long? CardBytes()
-    {
-        try
-        {
-            using RegistryKey? cards = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}");
-            if (cards is null) return null;
-            long best = 0;
-            foreach (string name in cards.GetSubKeyNames())
-            {
-                object? value;
-                try
-                {
-                    using RegistryKey? card = cards.OpenSubKey(name);
-                    value = card?.GetValue("HardwareInformation.qwMemorySize") ?? card?.GetValue("HardwareInformation.MemorySize");
-                }
-                catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException)
-                {
-                    continue; // a key Windows keeps to itself ("Properties"): not a card
-                }
-                long bytes = value switch
-                {
-                    long l => l,
-                    int i => (uint)i,
-                    byte[] { Length: >= 8 } b => BitConverter.ToInt64(b),
-                    byte[] { Length: >= 4 } b => BitConverter.ToUInt32(b),
-                    _ => 0,
-                };
-                best = Math.Max(best, bytes);
-            }
-            return best > 0 ? best : null;
-        }
-        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
-        {
-            return null;
-        }
-    }
+    /// <summary>The system's graphics memory budget, when reported by the graphics API.</summary>
+    public static long? CardBytes() => Platform.Current.Metrics.GraphicsBudget();
 }
 
 /// <summary>

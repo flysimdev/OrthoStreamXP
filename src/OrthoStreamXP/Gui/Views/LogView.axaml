@@ -1,0 +1,71 @@
+<UserControl x:Class="OrthoStreamXP.Gui.LogView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:gui="using:OrthoStreamXP.Gui"
+             x:ClassModifier="internal" x:DataType="gui:LogViewModel">
+    <UserControl.Styles>
+        <Style Selector="ListBox.LogLines ListBoxItem">
+            <Setter Property="Padding" Value="12,1" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+        </Style>
+        <Style Selector="TextBlock.LogLevel">
+            <Setter Property="Text" Value="{x:Static gui:Icons.CheckMark}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+        </Style>
+        <Style Selector="TextBlock.LogLevel.warning">
+            <Setter Property="Text" Value="{x:Static gui:Icons.Warning}" />
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+        </Style>
+        <Style Selector="TextBlock.LogLevel.error">
+            <Setter Property="Text" Value="{x:Static gui:Icons.ErrorBadge}" />
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        </Style>
+    </UserControl.Styles>
+    <Grid Margin="36,28,36,24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <StackPanel>
+            <TextBlock Text="Log" Classes="PageTitle" />
+            <TextBlock Classes="Secondary" Text="The main steps and any problems. The full, detailed log is in the log folder." />
+        </StackPanel>
+
+        <!-- Search and tools -->
+        <WrapPanel Grid.Row="1" Margin="0,12,0,4">
+            <Grid Width="300" Margin="0,0,16,8">
+                <TextBox x:Name="SearchBox" Text="{Binding Search, Mode=TwoWay, Delay=250}" Padding="34,6,10,6" Watermark="Search the log"
+                         AutomationProperties.Name="Search the log" />
+                <TextBlock Classes="Icon" Text="{x:Static gui:Icons.Search}" FontSize="14" HorizontalAlignment="Left" Margin="12,0,0,0" IsHitTestVisible="False"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+            </Grid>
+            <Button Content="Open log folder" Command="{Binding OpenFolder}" VerticalAlignment="Center" Margin="0,0,0,8"
+                    ToolTip.Tip="The full, detailed log is there" />
+        </WrapPanel>
+
+        <Border Grid.Row="2" Classes="Card" Padding="0">
+            <Grid>
+                <ListBox x:Name="Lines" Classes="LogLines" ItemsSource="{Binding View}" Background="Transparent" BorderThickness="0"
+                         FontFamily="{StaticResource MonoFont}" FontSize="12" SelectionMode="Multiple"
+                         ScrollViewer.HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="Log lines">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="gui:LogLine">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding Time}" Width="64" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                <TextBlock Classes="Icon LogLevel" Width="28" FontSize="13" HorizontalAlignment="Left" TextAlignment="Left"
+                                           Classes.warning="{Binding Level, Converter={StaticResource Is}, ConverterParameter=WARNING}"
+                                           Classes.error="{Binding Level, Converter={StaticResource Is}, ConverterParameter=ERROR}" />
+                                <TextBlock Text="{Binding Text}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Classes="Secondary" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Text="Nothing yet. The main steps appear here once you start OrthoStreamXP on the Home page."
+                           IsVisible="{Binding Lines.Count, Converter={StaticResource Visible}, ConverterParameter=Invert}" />
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

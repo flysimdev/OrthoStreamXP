@@ -9,7 +9,7 @@ The cache holds the pictures OrthoStreamXP downloads and the textures it builds.
 ## Folder and limit
 
 - The top card shows the cache folder, how much it uses and the free space on that drive.
-  - **Open folder** opens the cache folder in Explorer.
+  - **Open folder** opens the cache folder in Explorer or Finder.
   - **Change folder** chooses another cache folder.
   - The round arrow refreshes the figures.
 - **Cache limit** caps the space the textures may take: *No limit*, 25 GB, 50 GB, 100 GB, 200 GB, 500 GB or 1 TB. When the cache grows past the limit, OrthoStreamXP deletes the areas you flew longest ago first.
@@ -19,6 +19,8 @@ The cache holds the pictures OrthoStreamXP downloads and the textures it builds.
 The map shows each 1° × 1° area you have flown, pictured from its own textures. Faded squares were not flown for a month; the cache limit removes those first.
 
 The map uses the full width of the window. Scroll to zoom in and out around the pointer, and drag to move the map. The buttons at its side zoom in, zoom out and **Show all areas**. Latitude and longitude lines, labelled along the top and left edges, help you find a place; they come closer together as you zoom in.
+
+The folder you choose here stores the imagery and textures. Settings, flight history and updater downloads live separately.
 
 To free space by hand:
 
@@ -40,6 +42,6 @@ Each quality preset keeps its textures in its own folder, so switching presets n
 - **Logs:** the log files of earlier runs.
 - A folder left by an older version of OrthoStreamXP, from before each preset had its own folder, is listed too. OrthoStreamXP no longer uses it, so you can delete it.
 
-Each row has a folder button that opens it in Explorer and a bin button that deletes it after you confirm.
+Each row has a folder button that opens it in Explorer or Finder and a bin button that deletes it after you confirm.
 
 Next: [Packages](packages.md)

@@ -1,0 +1,96 @@
+<UserControl x:Class="OrthoStreamXP.Gui.RegionListView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:gui="using:OrthoStreamXP.Gui"
+             x:ClassModifier="internal" x:DataType="gui:PackagesViewModel">
+    <StackPanel>
+        <Border Classes="Card RowCard">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                    <TextBlock Text="Roads, forests and buildings" />
+                    <TextBlock Classes="Caption" Margin="0,2,0,0"
+                               Text="Downloaded with each region (X-Plane's own, cut for its squares). Without them the region shows no roads, forests or buildings; turn this off if another package of yours already brings them." />
+                </StackPanel>
+                <CheckBox Grid.Column="1" Classes="Switch" IsChecked="{Binding DownloadOverlays, Mode=TwoWay}"
+                          AutomationProperties.Name="Download roads, forests and buildings with each region" />
+            </Grid>
+        </Border>
+
+        <TextBlock Text="{Binding RunningNote}" Classes="Caption" Margin="2,8,0,0"
+                   IsVisible="{Binding RunningNote, Converter={StaticResource Visible}}" />
+        <TextBlock Text="{Binding Message}" Margin="2,8,0,0" TextWrapping="Wrap"
+                   Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                   IsVisible="{Binding HasMessage}" />
+        <ProgressBar IsIndeterminate="True" Margin="0,12,0,0" IsVisible="{Binding Loading}" />
+
+        <ItemsControl ItemsSource="{Binding Rows}" Focusable="False" Margin="0,8,0,0">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="gui:RegionRow">
+                    <Border Classes="Card RowCard">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                        <Border Classes="Badge" IsVisible="{Binding UpToDate}">
+                                            <TextBlock Text="Installed" />
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding Status}" Classes="Caption" Margin="0,2,0,0" />
+                                    <TextBlock Text="{Binding Details}" Classes="Caption" Margin="0,2,0,0" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Content="{Binding InstallLabel}" Command="{Binding Install}" Classes="accent"
+                                            IsVisible="{Binding ShowInstall}" />
+                                    <Button Content="Stop" Command="{Binding Stop}"
+                                            IsVisible="{Binding Busy}" />
+                                    <Button Command="{Binding AskDelete}" Margin="8,0,0,0" ToolTip.Tip="Delete" AutomationProperties.Name="Delete"
+                                            IsVisible="{Binding IsInstalled}">
+                                        <TextBlock Classes="Icon" Text="{x:Static gui:Icons.Delete}" FontSize="14" />
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                            <ProgressBar Margin="0,10,0,0" Height="4" Maximum="100" Value="{Binding Percent, Mode=OneWay}"
+                                         IsVisible="{Binding Busy}" />
+                            <TextBlock Text="{Binding Error}" Margin="0,8,0,0" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                                       IsVisible="{Binding HasError}" />
+                            <!-- Asked in place, not in a pop-up -->
+                            <Border Margin="0,12,0,0" Padding="12,10" CornerRadius="6" Background="{DynamicResource InfoBarWarningSeverityBackgroundBrush}"
+                                    IsVisible="{Binding Confirming}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding DeleteQuestion}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="16,0,0,0">
+                                        <Button Content="Delete" Command="{Binding Delete}" Classes="accent" />
+                                        <Button Content="Cancel" Command="{Binding CancelDelete}" Margin="8,0,0,0" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0" IsVisible="{Binding Deleting}">
+                                <ProgressBar IsIndeterminate="True" Width="120" VerticalAlignment="Center" />
+                                <TextBlock Text="Deleting…" Margin="10,0,0,0" Classes="Caption" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <WrapPanel Margin="2,8,0,0">
+            <TextBlock Classes="Caption" Text="The meshes are downloaded from a public collection on GitHub." />
+            <Button Classes="LinkButton" Command="{Binding OpenProject}" Content="Source" FontSize="12" Margin="6,0,0,0" />
+        </WrapPanel>
+    </StackPanel>
+</UserControl>

@@ -1,0 +1,88 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:gui="using:OrthoStreamXP.Gui"
+        x:Class="OrthoStreamXP.Gui.MainWindow" x:ClassModifier="internal" x:DataType="gui:MainViewModel"
+        Title="OrthoStreamXP" Icon="avares://orthostreamxp/orthostreamxp.ico"
+        Width="1080" Height="740" MinWidth="820" MinHeight="560" WindowStartupLocation="CenterScreen"
+        TransparencyLevelHint="Mica, AcrylicBlur, Blur"
+        TransparencyBackgroundFallback="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+        Background="Transparent">
+    <Window.DataTemplates>
+        <DataTemplate DataType="gui:HomeViewModel"><gui:HomeView /></DataTemplate>
+        <DataTemplate DataType="gui:SettingsViewModel"><gui:SettingsView /></DataTemplate>
+        <DataTemplate DataType="gui:CacheViewModel"><gui:CacheView /></DataTemplate>
+        <DataTemplate DataType="gui:PackagesPageViewModel"><gui:PackagesView /></DataTemplate>
+        <DataTemplate DataType="gui:SceneryViewModel"><gui:SceneryView /></DataTemplate>
+        <DataTemplate DataType="gui:AirportsViewModel"><gui:AirportsView /></DataTemplate>
+        <DataTemplate DataType="gui:AddonsViewModel"><gui:AddonsView /></DataTemplate>
+        <DataTemplate DataType="gui:LogViewModel"><gui:LogView /></DataTemplate>
+        <DataTemplate DataType="gui:AboutViewModel"><gui:AboutView /></DataTemplate>
+        <DataTemplate DataType="gui:SetupViewModel"><gui:SetupView /></DataTemplate>
+    </Window.DataTemplates>
+    <Window.Styles>
+        <Style Selector="Ellipse.MountState">
+            <Setter Property="Fill" Value="{DynamicResource ControlStrongFillColorDefaultBrush}" />
+        </Style>
+        <Style Selector="Ellipse.MountState.running">
+            <Setter Property="Fill" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+        </Style>
+        <Style Selector="Ellipse.MountState.transitioning">
+            <Setter Property="Fill" Value="{DynamicResource SystemFillColorCautionBrush}" />
+        </Style>
+    </Window.Styles>
+    <Grid>
+        <Border Name="BackdropScrim" IsHitTestVisible="False"
+                Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" Opacity="0" />
+        <Grid Name="Pages" ColumnDefinitions="248,*" IsVisible="{Binding !InSetup}">
+            <DockPanel Margin="8,12,4,12">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="14,4,0,20" Spacing="10">
+                    <Image Source="avares://orthostreamxp/orthostreamxp.png" Width="28" Height="28" />
+                    <TextBlock Text="OrthoStreamXP" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </StackPanel>
+                <Border DockPanel.Dock="Bottom" Margin="8,0" Padding="12,10" CornerRadius="6"
+                        Background="{DynamicResource SubtleFillColorSecondaryBrush}">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Ellipse Classes="MountState" Width="10" Height="10"
+                                 Classes.running="{Binding Mount.IsRunning}" Classes.transitioning="{Binding Mount.IsTransitioning}" />
+                        <TextBlock Text="{Binding SidebarStatus}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+                <Button DockPanel.Dock="Bottom" Classes="SidebarLink" Margin="4,0,4,8" HorizontalAlignment="Stretch"
+                        Command="{Binding Donate}" AutomationProperties.Name="Support OrthoStreamXP (opens PayPal)"
+                        ToolTip.Tip="Support the development of OrthoStreamXP via PayPal.">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <TextBlock Classes="Icon" Text="{x:Static gui:Icons.Heart}" Width="20" Foreground="#E0245E" />
+                        <TextBlock Text="Support the project" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button DockPanel.Dock="Bottom" Classes="SidebarLink" Margin="4,0,4,0" HorizontalAlignment="Stretch"
+                        Command="{Binding ChangeTheme}" AutomationProperties.Name="{Binding Theme.Label}"
+                        ToolTip.Tip="Switch the window's colours between system, light and dark.">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <TextBlock Classes="Icon" Text="{Binding Theme.Glyph}" Width="20" />
+                        <TextBlock Text="{Binding Theme.Label}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <ListBox Name="NavigationList" Classes="Sidebar" ItemsSource="{Binding Navigation}" SelectedItem="{Binding SelectedNav, Mode=TwoWay}"
+                         Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         AutomationProperties.Name="Pages">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="gui:NavItem">
+                            <Grid ColumnDefinitions="20,*,Auto">
+                                <TextBlock Classes="Icon" Text="{Binding Glyph}" Width="20" />
+                                <TextBlock Grid.Column="1" Text="{Binding Title}" Margin="12,0,0,0" VerticalAlignment="Center" />
+                                <Ellipse Grid.Column="2" Name="News" IsVisible="{Binding HasNews}" Width="8" Height="8"
+                                         Margin="8,0,0,0" VerticalAlignment="Center" Fill="{DynamicResource AccentFillColorDefaultBrush}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+            <Border Grid.Column="1" CornerRadius="8,0,0,0" BorderThickness="1,1,0,0"
+                    Background="{DynamicResource LayerFillColorDefaultBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                <ContentControl Content="{Binding CurrentPage}" Focusable="False" />
+            </Border>
+        </Grid>
+        <ContentControl Name="SetupOverlay" Content="{Binding Setup}" IsVisible="{Binding InSetup}" Focusable="False" />
+    </Grid>
+</Window>

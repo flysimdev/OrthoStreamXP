@@ -1,5 +1,7 @@
+using System.Runtime.InteropServices;
 using Velopack;
 using Velopack.Sources;
+using Velopack.Locators;
 
 namespace OrthoStreamXP.Setup;
 
@@ -26,7 +28,15 @@ internal sealed class AppUpdates
         try
         {
             var manager = new UpdateManager(new GithubSource(Repository, accessToken: null, prerelease: true));
-            _manager = manager.IsInstalled ? manager : null;
+            if (!manager.IsInstalled) return;
+            string? channel = VelopackLocator.Current.Channel;
+            if (!FeedMatches(OperatingSystem.IsMacOS(), RuntimeInformation.ProcessArchitecture,
+                manager.AppId, channel))
+            {
+                Log.Warning($"Updates disabled: unexpected package ID '{manager.AppId}' or channel '{channel}' for {RuntimeInformation.ProcessArchitecture}");
+                return;
+            }
+            _manager = manager;
         }
         catch (Exception ex)
         {
@@ -68,6 +78,11 @@ internal sealed class AppUpdates
                 Log.Info($"OrthoStreamXP {CurrentVersion} is the newest version");
                 return UpdateCheck.UpToDate;
             }
+            if (update.TargetFullRelease.PackageId != _manager.AppId)
+            {
+                Log.Warning($"Updates disabled for this offer: unexpected package ID '{update.TargetFullRelease.PackageId}'");
+                return UpdateCheck.Failed;
+            }
             Log.Info($"OrthoStreamXP {update.TargetFullRelease.Version} is available (this is {CurrentVersion}); downloading it");
             await _manager.DownloadUpdatesAsync(update).ConfigureAwait(true);
             string? notes = update.TargetFullRelease.NotesMarkdown;
@@ -97,12 +112,24 @@ internal sealed class AppUpdates
         return http;
     }
 
-    /// <summary>Installs the downloaded version and starts OrthoStreamXP again (this process ends).</summary>
-    public void ApplyAndRestart()
+    internal static bool FeedMatches(bool macOs, Architecture architecture, string? id, string? channel)
     {
-        if (_manager is null || Ready is null) return;
-        Log.Step($"Installing OrthoStreamXP {ReadyVersion} and restarting");
-        Log.Flush(TimeSpan.FromSeconds(1));
-        _manager.ApplyUpdatesAndRestart(Ready);
+        if (!macOs) return architecture == Architecture.X64 && id == Installation.PackId && channel is null or "win";
+        string? expected = architecture switch
+        {
+            Architecture.Arm64 => "osx-arm64",
+            Architecture.X64 => "osx-x64",
+            _ => null,
+        };
+        return expected is not null && channel == expected && id == $"OrthoStreamXP.App.{expected}";
     }
+
+    public Action PrepareRestart(UpdateInfo target) => () =>
+    {
+        if (_manager is null || !ReferenceEquals(Ready, target))
+            throw new InvalidOperationException("The approved update is no longer available.");
+        Log.Step($"Installing OrthoStreamXP {target.TargetFullRelease.Version} and restarting");
+        if (!Log.Flush(TimeSpan.FromSeconds(1))) throw new IOException("The application log could not be flushed.");
+        _manager.WaitExitThenApplyUpdates(target.TargetFullRelease, silent: false, restart: true);
+    };
 }

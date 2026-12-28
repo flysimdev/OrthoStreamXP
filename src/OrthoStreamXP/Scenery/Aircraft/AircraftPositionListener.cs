@@ -88,16 +88,17 @@ internal sealed class AircraftPositionListener(IReadOnlyList<PrefetchTarget> tar
 
     private void Subscribe(int timesPerSecond)
     {
+        if (_socket is not { } socket) return;
         try
         {
-            _socket!.SendTo(XPlaneUdp.SubscribeRequest(XPlaneUdp.LatitudeDataref, XPlaneUdp.LatitudeIndex, timesPerSecond), options.XPlane);
-            _socket.SendTo(XPlaneUdp.SubscribeRequest(XPlaneUdp.LongitudeDataref, XPlaneUdp.LongitudeIndex, timesPerSecond), options.XPlane);
+            socket.SendTo(XPlaneUdp.SubscribeRequest(XPlaneUdp.LatitudeDataref, XPlaneUdp.LatitudeIndex, timesPerSecond), options.XPlane);
+            socket.SendTo(XPlaneUdp.SubscribeRequest(XPlaneUdp.LongitudeDataref, XPlaneUdp.LongitudeIndex, timesPerSecond), options.XPlane);
             if (onCamera is null && onScreen is null && onDate is null) return;
             foreach (var (dataref, index) in XPlaneUdp.CameraDatarefs)
             {
                 // The screen and field of view change rarely: once a second is plenty.
                 int rate = timesPerSecond == 0 ? 0 : index >= XPlaneUdp.FieldOfViewIndex ? 1 : timesPerSecond;
-                _socket.SendTo(XPlaneUdp.SubscribeRequest(dataref, index, rate), options.XPlane);
+                socket.SendTo(XPlaneUdp.SubscribeRequest(dataref, index, rate), options.XPlane);
             }
         }
         catch (Exception ex) when (ex is SocketException or ObjectDisposedException)
@@ -145,7 +146,7 @@ internal sealed class AircraftPositionListener(IReadOnlyList<PrefetchTarget> tar
             int received;
             try
             {
-                received = await _socket!.ReceiveAsync(buffer, SocketFlags.None, _stop.Token);
+                received = await _socket!.ReceiveAsync(buffer, SocketFlags.None, _stop.Token).ConfigureAwait(false);
             }
             catch (SocketException ex) when (ex.SocketErrorCode == SocketError.ConnectionReset)
             {

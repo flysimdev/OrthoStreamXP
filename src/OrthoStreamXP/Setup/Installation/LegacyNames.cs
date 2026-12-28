@@ -27,7 +27,7 @@ internal static class LegacyNames
     public static void MoveSettings(string fromFolder, string settingsPath)
     {
         string to = Path.GetDirectoryName(Path.GetFullPath(settingsPath))!;
-        if (string.Equals(Path.GetFullPath(fromFolder).TrimEnd('\\'), to.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+        if (Platform.Current.Storage.SamePath(fromFolder, to))
         {
             foreach (string extension in SettingsCompanions)
                 MoveFile(Path.Join(to, OldPrefix + extension), Path.Join(to, NewPrefix + extension));
@@ -47,7 +47,8 @@ internal static class LegacyNames
         if (string.IsNullOrWhiteSpace(cache) || !Directory.Exists(cache)) return;
         foreach (string name in CacheFolders)
             MoveFolder(Path.Join(cache, $".{OldPrefix}-{name}"), Path.Join(cache, $".{NewPrefix}-{name}"));
-        foreach (string setupFolder in Directory.EnumerateDirectories(cache, "level*").ToArray())
+        foreach (string setupFolder in Directory.EnumerateDirectories(cache, "level*", new EnumerationOptions
+                     { MatchCasing = MatchCasing.CaseInsensitive, AttributesToSkip = 0, IgnoreInaccessible = false }).ToArray())
         {
             string name = Path.GetFileName(setupFolder);
             if (CacheInventory.ParseSetupName(name) is { } setup && QualityPreset.ForLevel(setup.Level) is { } preset)

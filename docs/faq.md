@@ -52,7 +52,7 @@ Yes, for X-Plane's own airports. The ground comes from your scenery packages, an
 
 ### Is there a Mac or Linux version?
 
-No, OrthoStreamXP runs on Windows 10 and 11 only. There are no plans for a Mac version at the moment; that may change if enough people ask for it.
+OrthoStreamXP runs on Windows 10 and 11 (x64) and macOS 14 or later (Apple Silicon and Intel). Linux has no supported desktop build. Choose the matching download in [Installation](installation.md).
 
 ## Setup
 
@@ -71,27 +71,29 @@ D:\OrthoPackages\          <- choose this one
         ...
 ```
 
+On macOS the parent could be `/Users/name/OrthoPackages` or `/Volumes/Scenery/OrthoPackages`, with the same package folders below it.
+
 Do not choose a package itself (`Europe`) or a folder further down (`Earth nav data`). Below the folder, OrthoStreamXP lists the packages it found; if it finds none, the hint turns red.
 
-For XPME, this is usually XPME's top folder. For AutoOrtho, it is usually the `scenery` folder in AutoOrtho's folder (for example `z_autoortho\scenery`), after you move it out of `Custom Scenery` (see the next question). Check where the `Earth nav data` folders are: the folder you choose is the one two levels above them.
+For XPME, this is usually XPME's top folder. For AutoOrtho, it is usually the `scenery` folder in AutoOrtho's folder (for example `z_autoortho/scenery`), after you move it out of `Custom Scenery` (see the next question). Check where the `Earth nav data` folders are: the folder you choose is the one two levels above them.
 
 Have packages from more than one tool? Keep each tool's packages, and the regions downloaded in OrthoStreamXP, in a folder of their own, and choose the one you fly with. See [Packages › One folder per source](packages.md#one-folder-per-source).
 
 ### Can my packages stay in X-Plane's Custom Scenery folder?
 
-No. Move them anywhere else on your PC, for example `D:\OrthoPackages`. OrthoStreamXP shows them in `Custom Scenery` itself while it runs; if they were already there, X-Plane would see each package twice and OrthoStreamXP refuses to start.
+Move them to a folder outside Custom Scenery, for example `D:\OrthoPackages` on Windows or `/Users/name/OrthoPackages` on macOS. OrthoStreamXP shows them in `Custom Scenery` itself while it runs; if they were already there, X-Plane would see each package twice and OrthoStreamXP refuses to start.
 
 ### I used AutoOrtho before: how do I switch?
 
 1. Close AutoOrtho.
-2. Move your AutoOrtho scenery packages out of `X-Plane 12\Custom Scenery` to any folder on your PC.
-3. Open `X-Plane 12\Custom Scenery\scenery_packs.ini` and remove the lines for the AutoOrtho packages. If you would rather not edit the file, switch them off on OrthoStreamXP's [X-Plane Custom Scenery](custom-scenery.md) page instead.
+2. Move your AutoOrtho scenery packages out of `X-Plane 12/Custom Scenery` to a writable scenery folder on your computer.
+3. Open `X-Plane 12/Custom Scenery/scenery_packs.ini` and remove the lines for the AutoOrtho packages. If you would rather not edit the file, switch them off on OrthoStreamXP's [X-Plane Custom Scenery](custom-scenery.md) page instead.
 4. Open OrthoStreamXP **without** starting the scenery. In **Settings › Folders**, set the **Scenery packages folder** to the new place.
 5. Click **Start and fly** (or **Start**, then start X-Plane).
 
 ### What happens when I click Start?
 
-1. Your packages appear in `X-Plane 12\Custom Scenery`, with the photos added. The packages on disk stay unchanged.
+1. Your packages appear in `X-Plane 12/Custom Scenery`, with the photos added. The packages on disk stay unchanged.
 2. OrthoStreamXP adds them to the end of `scenery_packs.ini`, so airports and overlays stay above them. The previous file is kept as `scenery_packs.ini.bak`.
 
 When you stop OrthoStreamXP, the packages disappear from `Custom Scenery` again, and the lines it added to `scenery_packs.ini` at the start are taken out.
@@ -110,4 +112,4 @@ See also [Troubleshooting](troubleshooting.md).
 
 ### OrthoStreamXP says it cannot start.
 
-Check the notice on Home: it names the problem and usually has a button for the fix. The most common causes are a wrong scenery packages folder (see above), WinFsp installed without restarting Windows, and a folder in `Custom Scenery` with the same name as one of your packages. See [Troubleshooting › Common problems](troubleshooting.md#common-problems).
+Check the notice on Home: it names the problem and usually has a button for the fix. The most common causes are a wrong scenery packages folder (see above), a driver that needs installation or approval, and a folder in `Custom Scenery` with the same name as one of your packages. On Windows, restart after installing WinFsp. On macOS, check FUSE-T or macFUSE in **About**. See [Troubleshooting › Common problems](troubleshooting.md#common-problems).

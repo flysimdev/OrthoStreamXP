@@ -29,7 +29,7 @@ internal sealed class FolderOption(string path, string description, Action<Folde
 }
 
 /// <summary>
-/// The first-run setup: checks WinFsp, finds X-Plane, asks for the folder of the person's own scenery packages,
+/// The first-run setup: checks the filesystem driver, finds X-Plane, asks for the folder of the person's own scenery packages,
 /// and lets them pick a cache folder and a quality; then writes orthostreamxp.ini.
 /// </summary>
 internal sealed class SetupViewModel : ObservableObject
@@ -38,7 +38,7 @@ internal sealed class SetupViewModel : ObservableObject
 
     private readonly MainViewModel _main;
     private int _step;
-    private bool _winFsp;
+    private DesktopDriver _driver;
     private string? _xplane, _packages;
     private string _cache;
     /// <summary>The cache folder came from the settings or the person: it no longer follows the packages folder.</summary>
@@ -49,15 +49,16 @@ internal sealed class SetupViewModel : ObservableObject
     /// <summary>Downloads at once the connection test suggested in this setup, saved when it finishes.</summary>
     private int? _testedWorkers;
 
-    public SetupViewModel(MainViewModel main)
+    public SetupViewModel(MainViewModel main, Func<DesktopDriver>? probeDriver = null)
     {
         _main = main;
-        SettingsDocument existing = SettingsDocument.Load(SettingsDocument.DefaultPath);
-        _winFsp = SystemCheck.WinFspInstalled();
+        SettingsDocument existing = SettingsDocument.Load(_main.SettingsPath);
+        probeDriver ??= () => DesktopDriver.Probe();
+        _driver = probeDriver();
         // Before the folders are chosen below: each choice tells it where packages would be built. "Stream from here" and a
         // build that made tiles both make that folder this setup's packages folder.
         Builder = new BuildSceneryViewModel(_main.Mount, () => _xplane, () => BuildFolder, UsePackagesFolder,
-            new SceneryBuildPreferencesStore(SceneryBuildPreferencesStore.DefaultPath));
+            new SceneryBuildPreferencesStore(Path.Join(_main.ProfileRoot, "scenery-build.json")), _main.FolderPicker, () => ReferenceEquals(_main.Setup, this));
         Builder.TilesBuilt += (_, folder) => UsePackagesFolder(folder);
 
         XPlaneOptions = [.. SystemCheck.FindXPlaneFolders().Select(f => new FolderOption(f, "X-Plane found here", ChooseXPlane))];
@@ -98,39 +99,36 @@ internal sealed class SetupViewModel : ObservableObject
                 ChooseRecommended();
             });
 
-        Back = new RelayCommand(() => Step--, () => Step > 0);
+        Back = new RelayCommand(() => Step--, () => Step > 0 && Builder.IsIdle);
         Next = new RelayCommand(() => Step++, () => Step < StepTitles.Length - 1 && CanLeave(Step));
-        Finish = new RelayCommand(() => _ = FinishAsync(), () => Step == StepTitles.Length - 1);
-        Cancel = new RelayCommand(() =>
+        Finish = new AsyncRelayCommand(_ => FinishAsync(), () => Step == StepTitles.Length - 1 && Builder.IsIdle);
+        Cancel = new AsyncRelayCommand(async _ =>
         {
-            // A build started here does not go on unseen once the setup is closed.
-            if (Builder.Stop.CanExecute(null)) Builder.Stop.Execute(null);
-            _main.CloseSetup();
-        });
-        CheckWinFsp = new RelayCommand(() =>
+            await Builder.StopAndJoinAsync().ConfigureAwait(true);
+            if (ReferenceEquals(_main.Setup, this)) _main.CloseSetup();
+        }, lifetime: main.Lifetime);
+        CheckDriver = new RelayCommand(() =>
         {
-            _winFsp = SystemCheck.WinFspInstalled();
-            Raise(nameof(WinFspOk));
-            Raise(nameof(WinFspText));
+            _driver = probeDriver();
+            Raise(nameof(DriverOk));
+            Raise(nameof(DriverText));
+            Raise(nameof(DriverName));
+            Raise(nameof(GetDriverText));
+            RelayCommand.Refresh();
         });
-        GetWinFsp = new RelayCommand(() => Shell.Open(SystemCheck.WinFspDownload));
-        BrowseXPlane = new RelayCommand(() =>
-        {
-            if (Shell.PickFolder("Choose the folder X-Plane is installed in", _xplane) is { } folder)
-                Select(XPlaneOptions, folder, ChooseXPlane, SystemCheck.IsXPlaneFolder(folder) ? "Chosen by you" : "Not an X-Plane folder");
-        });
-        BrowsePackages = new RelayCommand(() =>
-        {
-            if (Shell.PickFolder("Choose the folder that holds your scenery packages", _packages) is { } folder)
-                Select(PackageOptions, folder, ChoosePackages, null);
-        });
-        BrowseCache = new RelayCommand(() =>
-        {
-            if (Shell.PickFolder("Choose a folder for the cache", CacheFolder) is { } folder) CacheFolder = folder;
-        });
+        GetDriver = new RelayCommand(() => Shell.Open(_driver.DownloadUri.AbsoluteUri));
+        bool CanBrowse() => ReferenceEquals(_main.Setup, this) && _main.Mount.IsStopped && Builder.IsIdle;
+        BrowseXPlane = FolderPicker.Command(main.FolderPicker, "Choose the folder X-Plane is installed in",
+            () => _xplane, folder => Select(XPlaneOptions, folder, ChooseXPlane,
+                SystemCheck.IsXPlaneFolder(folder) ? "Chosen by you" : "Not an X-Plane folder"), CanBrowse, () => Step, main.Lifetime);
+        BrowsePackages = FolderPicker.Command(main.FolderPicker, "Choose the folder that holds your scenery packages",
+            () => _packages, folder => Select(PackageOptions, folder, ChoosePackages, null), CanBrowse, () => (Step, _xplane), main.Lifetime);
+        BrowseCache = FolderPicker.Command(main.FolderPicker, "Choose a folder for the cache",
+            () => CacheFolder, folder => CacheFolder = folder, CanBrowse, () => (Step, _packages), main.Lifetime);
         ShowBuilder = new RelayCommand(() =>
         {
             BuilderShown = true;
+            RelayCommand.Refresh();
             Builder.OnShown();
         }, () => !BuilderShown);
     }
@@ -172,8 +170,8 @@ internal sealed class SetupViewModel : ObservableObject
     public ICommand Next { get; }
     public ICommand Finish { get; }
     public ICommand Cancel { get; }
-    public ICommand CheckWinFsp { get; }
-    public ICommand GetWinFsp { get; }
+    public ICommand CheckDriver { get; }
+    public ICommand GetDriver { get; }
     public ICommand BrowseXPlane { get; }
     public ICommand BrowsePackages { get; }
     public ICommand BrowseCache { get; }
@@ -198,17 +196,34 @@ internal sealed class SetupViewModel : ObservableObject
     /// <summary>The step indicator: each step's number, title and whether it is done, current or still to come.</summary>
     public IReadOnlyList<SetupStep> Steps => [.. StepTitles.Select((title, i) => new SetupStep(i + 1, title, i < Step, i == Step))];
 
-    public bool WinFspOk => _winFsp;
-
-    public string WinFspText => _winFsp
-        ? "WinFsp is installed."
-        : "WinFsp is not installed yet. It is a free driver OrthoStreamXP uses to show the scenery to X-Plane. Install it, then press Check again. Restart your computer before the first flight: WinFsp works only after a restart.";
+    public bool DriverOk => _driver.Available;
+    public string DriverName => _driver.DisplayName;
+    public string GetDriverText => _driver.DownloadLabel;
+    public string DriverText => _driver.Remediation;
 
     public bool XPlaneOk => SystemCheck.IsXPlaneFolder(_xplane);
 
-    public string XPlaneHint => XPlaneOptions.Count == 0 && _xplane is null
-        ? "X-Plane was not found automatically. Choose the folder it is installed in (the one with X-Plane.exe)."
-        : XPlaneOk ? "OrthoStreamXP shows your scenery packages in this X-Plane's Custom Scenery folder." : "That folder has no Custom Scenery folder: choose the folder X-Plane is installed in.";
+    public string XPlaneHint
+    {
+        get
+        {
+            string program = OperatingSystem.IsMacOS() ? "X-Plane.app" : "X-Plane.exe";
+            if (XPlaneOk) return "OrthoStreamXP shows your scenery packages in this X-Plane's Custom Scenery folder.";
+            string choose = $"Choose the installation folder containing {program} and Custom Scenery.";
+            return XPlaneOptions.Count == 0 && _xplane is null
+                ? $"X-Plane was not found automatically. {choose}"
+                : $"That folder is missing {program} or Custom Scenery. {choose}";
+        }
+    }
+
+    public static string PackageFolderExample
+    {
+        get
+        {
+            string example = OperatingSystem.IsMacOS() ? "/Users/alex/OrthoPackages" : @"D:\OrthoPackages";
+            return $"Choose the folder that holds your packages, such as {example}, with the packages Europe and Asia in it. Have none yet? Build your own below.";
+        }
+    }
 
     public bool PackagesOk => XPlaneOk && !SystemCheck.IsInCustomScenery(_packages, _xplane) && SystemCheck.PackagesIn(_packages).Count > 0;
 
@@ -291,13 +306,15 @@ internal sealed class SetupViewModel : ObservableObject
         {
             if (!CacheOk)
                 return CacheWrong
-                    ? "Type a full path, such as D:\\OrthoStreamXP\\Cache, or press Browse."
+                    ? $"Type a full path, such as {CacheExample}, or press Browse."
                     : "Choose a folder on a drive with plenty of free space.";
             return SystemCheck.FreeBytes(CacheFolder) is { } free
                 ? $"{CacheInventory.FormatBytes(free)} free on this drive. Each new area you fly takes up to about 8 GB; a fast SSD is best."
                 : "Choose a folder on a drive with plenty of free space.";
         }
     }
+
+    private static string CacheExample => OperatingSystem.IsMacOS() ? "/Users/alex/OrthoStreamXP/Cache" : @"D:\OrthoStreamXP\Cache";
 
     public bool StartNow
     {
@@ -315,14 +332,14 @@ internal sealed class SetupViewModel : ObservableObject
         private set => Set(ref _error, value);
     }
 
-    private bool CanLeave(int step) => step switch
+    private bool CanLeave(int step) => Builder.IsIdle && (step switch
     {
-        0 => WinFspOk,
+        0 => DriverOk,
         1 => XPlaneOk,
         2 => PackagesOk,
         3 => CacheOk,
         _ => true,
-    };
+    });
 
     private void ChooseXPlane(FolderOption option)
     {
@@ -374,7 +391,7 @@ internal sealed class SetupViewModel : ObservableObject
     {
         try
         {
-            string path = SettingsDocument.DefaultPath;
+            string path = _main.SettingsPath;
             SettingsDocument settings;
             if (File.Exists(path))
             {

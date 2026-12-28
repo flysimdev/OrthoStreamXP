@@ -1,0 +1,10 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:fluent="using:FluentAvalonia.Styling"
+             x:Class="OrthoStreamXP.Gui.App"
+             x:ClassModifier="internal" Name="OrthoStreamXP">
+    <Application.Styles>
+        <fluent:FluentAvaloniaTheme PreferUserAccentColor="True" />
+        <StyleInclude Source="avares://orthostreamxp/Gui/Theme.axaml" />
+    </Application.Styles>
+</Application>

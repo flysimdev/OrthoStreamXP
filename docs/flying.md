@@ -15,7 +15,12 @@ The Home page has two ways to start:
 
 Turn on **Start when OrthoStreamXP opens** if you want the scenery to start every time you open the app.
 
-When **Start and fly** starts X-Plane, OrthoStreamXP waits until X-Plane's window is in front, then moves out of its way to the notification area next to the clock. Click its icon to open the window again, or right-click it for **Open OrthoStreamXP** and **Exit**. When X-Plane quits, the window comes back on the Home page, ready to stop the scenery and show your flight report. If you start X-Plane yourself, the window stays where it is.
+When **Start and fly** brings X-Plane to the front, OrthoStreamXP hides its window. You can reopen it while flying.
+
+- **Windows.** Click its icon in the notification area next to the clock. Right-click the icon for **Open OrthoStreamXP** and **Exit**.
+- **macOS.** Open its menu-bar icon and choose **Open OrthoStreamXP** or **Exit**. The Dock icon also reopens the window.
+
+When X-Plane quits, the hidden window returns on Home, ready to stop the scenery and show your flight report. Starting X-Plane yourself leaves the OrthoStreamXP window where it is.
 
 If X-Plane was already running when you started OrthoStreamXP, Home shows **Restart X-Plane**. Quit X-Plane and start it again to see the photos.
 
@@ -28,11 +33,11 @@ Before your first start, Home shows **How it works**: start OrthoStreamXP, start
 From top to bottom:
 
 - **Check for updates.** Looks for a new version straight away (see [Troubleshooting › Updates](troubleshooting.md#updates)).
-- **Status card.** Shows whether OrthoStreamXP is stopped, starting, ready (*Photo scenery is ready*) or in use (*Flying with photo scenery*). The **Start** button becomes **Stop** while it runs. The dot at the bottom of the sidebar shows the same state on every page. Above it, the theme button switches the window between the Windows theme, light and dark.
+- **Status card.** Shows whether OrthoStreamXP is stopped, starting, ready (*Photo scenery is ready*) or in use (*Flying with photo scenery*). The **Start** button becomes **Stop** while it runs. The dot at the bottom of the sidebar shows the same state on every page. Above it, the theme button switches the window between **System**, **Light** and **Dark**.
 - **Notices.** Tuning suggestions, updates, [new add-ons and add-on versions](addons.md#new-versions-and-new-add-ons) and problems appear here, each with a button for the next step.
 - **Last flight.** A report on your most recent flight, shown while OrthoStreamXP is stopped (see below).
 - **Session figures** (*This session* while it runs, *Last session* after it stops): *textures given to X-Plane*, how many were *ready before X-Plane asked*, how many are *being built now*, and the download speed with the picture tiles downloaded a second.
-- **X-Plane.** *Not connected* while OrthoStreamXP is stopped. Once it runs: *Waiting for X-Plane* until X-Plane sends the aircraft position, then *Connected* with the aircraft's position and speed. *Paused or in the menu* means X-Plane has stopped sending it for now. There is nothing to set up in X-Plane: OrthoStreamXP finds it on the same PC by itself.
+- **X-Plane.** *Not connected* while OrthoStreamXP is stopped. Once it runs: *Waiting for X-Plane* until X-Plane sends the aircraft position, then *Connected* with the aircraft's position and speed. *Paused or in the menu* means X-Plane has stopped sending it for now. There is nothing to set up in X-Plane: OrthoStreamXP finds it on the same computer.
 - **Quality.** Your current preset, with its base for Dynamic and its resolution when it is not Full (for example *Dynamic from Ultra* or *Ultra, Medium resolution*), and a **Change quality** link.
 - **Scenery packages.** The packages shown in X-Plane while OrthoStreamXP runs, each with a switch (see below).
 

@@ -1,59 +1,59 @@
-using System.Runtime.InteropServices;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace OrthoStreamXP.Gui;
 
-/// <summary>Runs the window: one at a time, on its own UI thread, without a console of its own.</summary>
-internal static partial class GuiHost
+/// <summary>Owns the desktop loop and joins the instance watcher before the election handle is released.</summary>
+internal sealed class GuiHost : IDisposable
 {
-    private const string InstanceName = @"Local\OrthoStreamXP.Window";
-    private const string ActivateName = @"Local\OrthoStreamXP.Window.Activate";
+    internal const string InterFamily = "avares://Avalonia.Fonts.Inter/Assets#Inter";
 
-    public static int Run()
+    private readonly CancellationTokenSource _shutdown = new();
+    private Task? _watcher;
+    public Exception? FatalError { get; }
+    public ActivationRequests Activations { get; } = new(action => Dispatcher.UIThread.Post(action, DispatcherPriority.Background));
+    public Func<Task>? StopAfterLoop { get; set; }
+
+    private GuiHost(IInstance? instance, Exception? fatalError)
     {
-        DetachOwnConsole();
-        using var instance = new Mutex(initiallyOwned: true, InstanceName, out bool first);
-        if (!first)
+        FatalError = fatalError;
+        if (instance is not null && fatalError is null)
+            _watcher = instance.WatchAsync(Activations.Request, _shutdown.Token);
+    }
+
+    public static int Run(string[] args, IInstance? instance, Exception? fatalError)
+    {
+        using var host = new GuiHost(instance, fatalError);
+        try
         {
-            // Already open: bring that window to the front instead of opening a second one.
-            if (EventWaitHandle.TryOpenExisting(ActivateName, out EventWaitHandle? activate))
-                using (activate) activate.Set();
-            return 0;
+            return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont()
+                .With(new FontManagerOptions { DefaultFamilyName = InterFamily })
+                .AfterSetup(builder => ((App)builder.Instance!).Host = host)
+                .StartWithClassicDesktopLifetime(args, ShutdownMode.OnExplicitShutdown);
         }
-
-        using var activateRequests = new EventWaitHandle(false, EventResetMode.AutoReset, ActivateName);
-        int exitCode = 0;
-        var ui = new Thread(() =>
+        finally
         {
-            var app = new App();
-            app.InitializeComponent();
-            app.WatchActivation(activateRequests);
-            exitCode = app.Run();
-        });
-        ui.SetApartmentState(ApartmentState.STA);
-        ui.Start();
-        ui.Join();
-        Log.Close();
-        return exitCode;
+            host.StopAfterLoop?.Invoke().GetAwaiter().GetResult();
+        }
     }
 
-    /// <summary>
-    /// Windows before 11 24H2 ignore the manifest's "no console" setting and open a console window for a
-    /// double-click; let go of it so it closes. A console the program was started from stays.
-    /// </summary>
-    private static void DetachOwnConsole()
+    public async Task StopWatcherAsync(bool requireSuccess = false)
     {
-        if (GetConsoleWindow() == 0) return;
-        uint[] processes = new uint[2];
-        if (GetConsoleProcessList(processes, (uint)processes.Length) == 1) FreeConsole();
+        Activations.Stop();
+        await _shutdown.CancelAsync().ConfigureAwait(false);
+        if (_watcher is not { } watcher) return;
+        try { await watcher.ConfigureAwait(false); }
+        catch (OperationCanceledException) when (_shutdown.IsCancellationRequested) { }
+        catch (Exception ex) when (!requireSuccess) { Log.Error("The instance activation listener failed", ex); }
     }
 
-    [LibraryImport("kernel32.dll")]
-    private static partial nint GetConsoleWindow();
-
-    [LibraryImport("kernel32.dll")]
-    private static partial uint GetConsoleProcessList([Out] uint[] processList, uint processCount);
-
-    [LibraryImport("kernel32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool FreeConsole();
+    public void Dispose()
+    {
+        StopWatcherAsync().GetAwaiter().GetResult();
+        Log.Sink = null;
+        Log.StepSink = null;
+        _shutdown.Dispose();
+    }
 }

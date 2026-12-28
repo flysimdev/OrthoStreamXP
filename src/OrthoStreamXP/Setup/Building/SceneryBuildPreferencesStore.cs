@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace OrthoStreamXP.Setup;
 
-/// <summary>Keeps the Build Scenery page's choices in <c>%LOCALAPPDATA%\OrthoStreamXP\scenery-build.json</c>.</summary>
+/// <summary>Keeps the Build Scenery page's choices in <c>scenery-build.json</c> in the application data folder.</summary>
 internal sealed class SceneryBuildPreferencesStore(string path)
 {
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };

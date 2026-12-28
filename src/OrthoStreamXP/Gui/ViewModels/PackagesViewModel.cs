@@ -19,6 +19,7 @@ internal sealed class PackagesViewModel : ObservableObject, IPage
     private readonly Action<string>? _installed;
     private readonly InstallSlot _slot;
     private CancellationTokenSource? _install;
+    private readonly CancellationToken _lifetime;
     private bool _loading;
     private string? _message;
 
@@ -26,16 +27,17 @@ internal sealed class PackagesViewModel : ObservableObject, IPage
     /// <param name="installed">Called with the folder once a region is installed.</param>
     /// <param name="slot">Shared with the window's other list of regions: one install or delete at a time.</param>
     public PackagesViewModel(MountController mount, WindowPreferences preferences, HttpClient http, InstallSlot slot, Func<string?> folder,
-        Action<string>? installed = null)
+        Action<string>? installed = null, CancellationToken lifetime = default)
     {
+        _lifetime = lifetime;
         _mount = mount;
         _preferences = preferences;
         _http = http;
         _folder = folder;
         _installed = installed;
         _slot = slot;
-        Refresh = new RelayCommand(() => _ = LoadAsync(refresh: true), () => !Loading);
-        OpenFolder = new RelayCommand(() => Shell.Open(Folder!), () => Folder is { } f && Directory.Exists(f));
+        Refresh = new AsyncRelayCommand(_ => LoadAsync(refresh: true), () => !Loading);
+        OpenFolder = new DirectoryCommand(() => Folder);
         OpenProject = new RelayCommand(() => Shell.Open(MeshCatalog.ProjectPage));
         _mount.PropertyChanged += (_, e) =>
         {
@@ -103,7 +105,7 @@ internal sealed class PackagesViewModel : ObservableObject, IPage
     public void OnShown()
     {
         Raise(nameof(FolderText));
-        _ = LoadAsync(refresh: false);
+        UiWork.Observe(() => LoadAsync(refresh: false));
     }
 
     /// <summary>The list from GitHub (or the one kept), and what is installed; rows of a running install are kept.</summary>
@@ -114,9 +116,9 @@ internal sealed class PackagesViewModel : ObservableObject, IPage
         try
         {
             var catalog = new MeshCatalog(_http, Path.Join(AppPaths.Root, "mesh-regions.json"));
-            IReadOnlyList<MeshRegion> regions = await catalog.LoadAsync(refresh, CancellationToken.None).ConfigureAwait(true);
+            IReadOnlyList<MeshRegion> regions = await catalog.LoadAsync(refresh, _lifetime).ConfigureAwait(true);
             IReadOnlyDictionary<string, RegionSupplement> supplements =
-                await Supplements(_http).LoadAsync(refresh, CancellationToken.None).ConfigureAwait(true);
+                await Supplements(_http).LoadAsync(refresh, _lifetime).ConfigureAwait(true);
             regions = SupplementCatalog.Attach(regions, supplements);
             if (_install is null)
             {
@@ -126,6 +128,7 @@ internal sealed class PackagesViewModel : ObservableObject, IPage
             Message = regions.Count == 0 ? "GitHub lists no mesh regions at the moment." : null;
             UpdateInstalled();
         }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
         catch (IOException ex)
         {
             Message = $"{ex.Message} Check the internet connection, then press Refresh.";
@@ -150,7 +153,7 @@ internal sealed class PackagesViewModel : ObservableObject, IPage
     public async Task InstallAsync(RegionRow row)
     {
         if (!CanInstall(row) || Folder is not { } folder || !_slot.TryTake()) return;
-        using var cancel = new CancellationTokenSource();
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(_lifetime);
         _install = cancel;
         row.Error = null;
         row.Busy = true;

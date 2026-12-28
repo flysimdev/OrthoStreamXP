@@ -13,7 +13,7 @@ internal sealed class OverlayPackage(string packagesFolder)
 
     public string Folder { get; } = Path.Join(packagesFolder, MeshRegion.OverlaysPackageName);
 
-    private string RecordFile => Path.Join(Folder, RecordName);
+    private string RecordFile => ZipUnpacker.PathInside(Folder, RecordName);
 
     /// <summary>The regions whose overlays are in the package.</summary>
     public IReadOnlyCollection<string> Regions => Load().Keys;
@@ -27,12 +27,11 @@ internal sealed class OverlayPackage(string packagesFolder)
             foreach (string file in owned)
                 owner[file] = region;
         var placed = new List<string>();
-        foreach (string file in files)
+        foreach (var (file, source, target) in MergePaths(staging, files))
         {
-            string target = Path.Join(Folder, file);
             if (owner.TryGetValue(file, out string? other) ? other != regionId : File.Exists(target)) continue;
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Move(Path.Join(staging, file), target, overwrite: true);
+            File.Move(source, target, overwrite: true);
             placed.Add(file);
         }
         record[regionId] = placed;
@@ -49,17 +48,22 @@ internal sealed class OverlayPackage(string packagesFolder)
     public IReadOnlyList<string> Append(string regionId, string staging, IReadOnlyList<string> files, IReadOnlySet<string> replaceable)
     {
         Dictionary<string, List<string>> record = Load();
-        var owner = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var owner = new Dictionary<string, (string Region, string File)>(StringComparer.OrdinalIgnoreCase);
         foreach (var (region, owned) in record)
             foreach (string file in owned)
-                owner[file] = region;
+                owner[file] = (region, file);
+        var replace = replaceable.Select(PortableName.NormalizeRelative).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var placed = new List<string>();
-        foreach (string file in files)
+        foreach (var (file, source, target) in MergePaths(staging, files))
         {
-            if (owner.TryGetValue(file, out string? other) && !(other == regionId && replaceable.Contains(file))) continue;
-            string target = Path.Join(Folder, file);
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Move(Path.Join(staging, file), target, overwrite: true);
+            string destination = target;
+            if (owner.TryGetValue(file, out var existing))
+            {
+                if (existing.Region != regionId || !replace.Contains(file)) continue;
+                destination = ZipUnpacker.PathInside(Folder, existing.File);
+            }
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            File.Move(source, destination, overwrite: true);
             placed.Add(file);
         }
         List<string> added = [.. placed.Where(f => !owner.ContainsKey(f))];
@@ -74,11 +78,9 @@ internal sealed class OverlayPackage(string packagesFolder)
     {
         Dictionary<string, List<string>> record = Load();
         if (!record.Remove(regionId, out List<string>? owned)) return;
-        foreach (string file in owned)
-        {
-            string path = Path.Join(Folder, file);
+        string[] paths = [.. owned.Select(file => ZipUnpacker.PathInside(Folder, file))];
+        foreach (string path in paths)
             if (File.Exists(path)) File.Delete(path);
-        }
         if (record.Count == 0)
         {
             Directory.Delete(Folder, recursive: true);
@@ -92,15 +94,26 @@ internal sealed class OverlayPackage(string packagesFolder)
     {
         try
         {
-            return File.Exists(RecordFile)
-                ? JsonSerializer.Deserialize<Dictionary<string, List<string>>>(File.ReadAllText(RecordFile)) ?? []
+            string file = RecordFile;
+            var record = File.Exists(file)
+                ? JsonSerializer.Deserialize<Dictionary<string, List<string>>>(File.ReadAllText(file)) ?? []
                 : [];
+            foreach (string region in record.Keys.ToArray())
+            {
+                if (record[region] is not { } files) throw new InvalidDataException($"Missing overlays for {region}");
+                record[region] = [.. files.Select(PortableName.NormalizeRelative).Distinct(StringComparer.OrdinalIgnoreCase)];
+            }
+            return record;
         }
         catch (JsonException ex)
         {
             throw new IOException($"The record of {MeshRegion.OverlaysPackageName} could not be read: {ex.Message}", ex);
         }
     }
+
+    private (string File, string Source, string Target)[] MergePaths(string staging, IReadOnlyList<string> files) =>
+        [.. files.Select(PortableName.NormalizeRelative).Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(file => (file, ZipUnpacker.PathInside(staging, file), ZipUnpacker.PathInside(Folder, file)))];
 
     private void Save(Dictionary<string, List<string>> record)
     {
@@ -112,6 +125,7 @@ internal sealed class OverlayPackage(string packagesFolder)
     {
         foreach (string sub in Directory.EnumerateDirectories(folder))
         {
+            if ((File.GetAttributes(sub) & FileAttributes.ReparsePoint) != 0) continue;
             RemoveEmptyFolders(sub);
             if (!Directory.EnumerateFileSystemEntries(sub).Any()) Directory.Delete(sub);
         }

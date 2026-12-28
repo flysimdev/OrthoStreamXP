@@ -10,20 +10,22 @@ namespace OrthoStreamXP.Gui;
 internal sealed class SettingsViewModel : ObservableObject, IPage
 {
     private readonly MainViewModel _main;
-    private SettingsDocument _document = SettingsDocument.Load(SettingsDocument.DefaultPath);
+    private SettingsDocument _document;
+    private long _editRevision;
     private DateTime _loadedWrite;
     private bool _loading;
     private string _xplane = "", _packages = "", _cache = "";
     private string? _saveError;
     private string _toastText = "";
     private bool _showToast;
-    private readonly System.Windows.Threading.DispatcherTimer _toastTimer = new();
+    private readonly Avalonia.Threading.DispatcherTimer _toastTimer = new();
     private string? _customLevelNote;
     private bool _confirmingReset;
 
     public SettingsViewModel(MainViewModel main)
     {
         _main = main;
+        _document = SettingsDocument.Load(main.SettingsPath);
         Presets = [.. QualityPreset.Choices.Select(p => new PresetOption(p, ChoosePreset, SaveResolution, ChooseDynamicBase))];
         Providers =
         [
@@ -32,18 +34,12 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
             new Choice("Bing only", "bing"),
             new Choice("Geoportal in Poland (national orthophoto), Bing and Esri elsewhere", "geoportal,bing,esri"),
         ];
-        BrowseXPlane = new RelayCommand(() =>
-        {
-            if (Shell.PickFolder("Choose the X-Plane folder", XPlaneFolder) is { } folder) XPlaneFolder = folder;
-        });
-        BrowsePackages = new RelayCommand(() =>
-        {
-            if (Shell.PickFolder("Choose the folder that holds your scenery packages", PackagesFolder) is { } folder) PackagesFolder = folder;
-        });
-        BrowseCache = new RelayCommand(() =>
-        {
-            if (Shell.PickFolder("Choose the cache folder", CacheFolder) is { } folder) CacheFolder = folder;
-        });
+        BrowseXPlane = FolderPicker.Command(main.FolderPicker, "Choose the X-Plane folder",
+            () => XPlaneFolder, folder => XPlaneFolder = folder, () => CanEdit, () => (_document, _editRevision), main.Lifetime);
+        BrowsePackages = FolderPicker.Command(main.FolderPicker, "Choose the folder that holds your scenery packages",
+            () => PackagesFolder, folder => PackagesFolder = folder, () => CanEdit, () => (_document, _editRevision, XPlaneFolder), main.Lifetime);
+        BrowseCache = FolderPicker.Command(main.FolderPicker, "Choose the cache folder",
+            () => CacheFolder, folder => CacheFolder = folder, () => CanEdit, () => (_document, _editRevision, PackagesFolder), main.Lifetime);
         OpenFile = new RelayCommand(() => Shell.Reveal(_document.Path));
         RunSetup = new RelayCommand(_main.RunSetup, () => CanEdit);
         _toastTimer.Tick += (_, _) =>
@@ -54,7 +50,7 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
         AskReset = new RelayCommand(() => ConfirmingReset = true, () => CanReset);
         CancelReset = new RelayCommand(() => ConfirmingReset = false);
         Reset = new RelayCommand(ResetToDefaults);
-        StopStreaming = new RelayCommand(() => _ = _main.Mount.StopAsync(), () => _main.Mount.IsRunning);
+        StopStreaming = new AsyncRelayCommand(_ => _main.Mount.StopAsync(), () => _main.Mount.IsRunning);
 
         Other =
         [
@@ -82,8 +78,14 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
             RefreshStatus();
             ConnectionTest.Refresh();
         };
-        ColourPreview = new ColourPreviewViewModel(() => _document.Get("cache"), () => ColourSettings);
+        ColourPreview = new ColourPreviewViewModel(() => _document.Get("cache"), () => ColourSettings, main.HistoryPath);
         Reload();
+    }
+
+    public void StopBackgroundWork()
+    {
+        _toastTimer.Stop();
+        ColourPreview.StopBackgroundWork();
     }
 
     /// <summary>The connection test beside "Downloads at once".</summary>
@@ -459,7 +461,7 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
     /// <summary>Reads the settings file again and shows its values.</summary>
     public void Reload()
     {
-        _document = SettingsDocument.Load(SettingsDocument.DefaultPath);
+        _document = SettingsDocument.Load(_main.SettingsPath);
         PresetMemory.Load(_document.Get("cache"));
         foreach (PresetOption option in Presets) option.RefreshMemory();
         _loadedWrite = File.Exists(_document.Path) ? File.GetLastWriteTimeUtc(_document.Path) : default;
@@ -541,6 +543,7 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
 
     private void Save(string key, string? value)
     {
+        ++_editRevision;
         _document.Set(key, value);
         SaveDocument();
     }
@@ -563,7 +566,7 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
 
     private SettingField Field(string key, string label, string help, FieldKind kind, double min = 0, double max = 0, bool decimals = false,
         IReadOnlyList<Choice>? choices = null, string on = "true", string off = "false", string? placeholder = null) =>
-        new(key, label, help, kind, Save, min, max, decimals, choices, on, off, placeholder);
+        new(key, label, help, kind, Save, _main.FolderPicker, () => CanEdit, min, max, decimals, choices, on, off, placeholder);
 
     /// <summary>What the program uses when the file does not set a value.</summary>
     private static string Default(string key) => key switch

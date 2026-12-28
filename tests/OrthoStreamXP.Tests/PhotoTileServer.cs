@@ -35,7 +35,8 @@ internal sealed class PhotoTileServer(Func<int, int, int, bool>? missing = null,
         byte[] rgb = Images.SyntheticTile(x, y, zoom);
         if (big) rgb = Images.ResizeBicubic(rgb, Tiles.TilePx, Tiles.TilePx, size, size, 1);
         using var bitmap = new SKBitmap(new SKImageInfo(size, size, SKColorType.Rgba8888, SKAlphaType.Opaque));
-        Span<byte> pixels = bitmap.GetPixelSpan();
+        Span<byte> pixels = System.Runtime.InteropServices.MemoryMarshal.CreateSpan(
+            ref System.Runtime.InteropServices.MemoryMarshal.GetReference(bitmap.GetPixelSpan()), bitmap.ByteCount);
         for (int i = 0, o = 0; i < rgb.Length; i += 3, o += 4)
         {
             pixels[o] = rgb[i];

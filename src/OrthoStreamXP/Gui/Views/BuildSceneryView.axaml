@@ -1,0 +1,238 @@
+<UserControl x:Class="OrthoStreamXP.Gui.BuildSceneryView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:gui="using:OrthoStreamXP.Gui"
+             x:ClassModifier="internal" x:DataType="gui:BuildSceneryViewModel">
+    <UserControl.Styles>
+        <!-- A colour square of the map's legend -->
+        <Style Selector="Border.LegendSwatch">
+            <Setter Property="Width" Value="12" />
+            <Setter Property="Height" Value="12" />
+            <Setter Property="CornerRadius" Value="2" />
+            <Setter Property="Margin" Value="0,0,5,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.LegendText">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="Margin" Value="0,0,12,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <!-- Text over the map: a small panel in the page's colours -->
+        <Style Selector="Border.MapPanel">
+            <Setter Property="Background" Value="{DynamicResource SolidBackgroundFillColorBaseBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="Margin" Value="10" />
+        </Style>
+    </UserControl.Styles>
+
+    <!-- The host provides the page scroller. -->
+    <StackPanel>
+        <TextBlock Classes="PageIntro"
+                   Text="Make photo scenery for any part of the world from X-Plane's own Global Scenery, on this computer: nothing to download but the photos OrthoStreamXP streams as you fly. Each 1° tile keeps X-Plane's relief and water; its ground gets the photo textures, and X-Plane's roads, forests and buildings go into an overlay package beside it. A tile takes a few seconds." />
+        <TextBlock Text="{Binding SceneryText}" Classes="Caption" Margin="2,0,0,4" />
+
+        <!-- Where the packages go -->
+        <TextBlock Text="Scenery packages folder" Classes="SectionTitle" />
+        <Border Classes="Card" IsEnabled="{Binding IsIdle}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Classes="Icon" Text="{x:Static gui:Icons.Folder}" FontSize="22" Margin="0,0,14,0" VerticalAlignment="Top" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding TargetFolder}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding TargetFolder}" />
+                    <TextBlock Text="{Binding TargetFolderHelp, Mode=OneTime}" Classes="Caption" Margin="0,2,0,0" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding TargetNote}" Margin="0,4,0,0" TextWrapping="Wrap" FontSize="12"
+                               Foreground="{DynamicResource SystemFillColorCautionBrush}"
+                               IsVisible="{Binding TargetNote, Converter={StaticResource Visible}}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="Choose…" Command="{Binding BrowseTarget}" Margin="16,0,0,0"
+                            ToolTip.Tip="Choose the folder the packages are made in" />
+                    <Button Content="Open" Command="{Binding OpenTarget}" Margin="8,0,0,0" />
+                    <Button Content="Stream from here" Command="{Binding StreamFromTarget}" Margin="8,0,0,0"
+                            ToolTip.Tip="Set OrthoStreamXP's Scenery packages folder (Settings → Folders) to this folder, so it streams the packages built here"
+                            ToolTip.ShowOnDisabled="True"
+                            IsVisible="{Binding IsPackagesFolder, Converter={StaticResource Visible}, ConverterParameter=Invert}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- The tiles, on the map -->
+        <TextBlock Text="Tiles" Classes="SectionTitle" />
+        <!-- Pick by area -->
+        <Border Classes="Card">
+            <StackPanel>
+                <TextBlock Text="Pick by region or country" />
+                <TextBlock Classes="Caption" Margin="0,2,0,10"
+                           Text="A continent, subregion, country, region or state: every tile it touches, borders included, that X-Plane has scenery for. Outlines: Natural Earth." />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid>
+                        <TextBox x:Name="RegionBox" Watermark="Germany, Bavaria, Western Europe…" Padding="34,6,10,6"
+                                 AutomationProperties.Name="Search for a region or country" />
+                        <TextBlock Classes="Icon" Text="{x:Static gui:Icons.Search}" FontSize="14" HorizontalAlignment="Left" Margin="12,0,0,0" IsHitTestVisible="False"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    </Grid>
+                    <Popup x:Name="RegionPopup" PlacementTarget="{Binding #RegionBox}" Placement="Bottom" VerticalOffset="4"
+                           PlacementConstraintAdjustment="All" IsLightDismissEnabled="False" Width="{Binding #RegionBox.Bounds.Width}">
+                        <Border x:Name="RegionPopupBody" x:DataType="gui:BuildSceneryViewModel"
+                                Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+                                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1" CornerRadius="6" Padding="4" Opacity="0">
+                            <Border.Transitions>
+                                <Transitions>
+                                    <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
+                                </Transitions>
+                            </Border.Transitions>
+                            <ListBox x:Name="RegionList" MaxHeight="320" ItemsSource="{Binding Regions.Matches}"
+                                     SelectedItem="{Binding Regions.Selected, Mode=TwoWay}"
+                                     Background="Transparent" BorderThickness="0" Focusable="False"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Regions and countries">
+                                <ListBox.Styles>
+                                    <Style Selector="ListBoxItem">
+                                        <Setter Property="Focusable" Value="False" />
+                                    </Style>
+                                </ListBox.Styles>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="gui:RegionItem">
+                                        <StackPanel Margin="0,1">
+                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding Detail}" Classes="Caption" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Border>
+                    </Popup>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center">
+                        <Button Content="Pick" Command="{Binding PickRegion}" Classes="accent" MinWidth="90"
+                                ToolTip.Tip="Pick its tiles that have X-Plane scenery (or press Enter in the search)" />
+                        <Button Content="Unpick" Command="{Binding DropRegion}" MinWidth="90" Margin="8,0,0,0" ToolTip.Tip="Unpick its tiles" />
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <Border Classes="Card" Margin="0,8,0,0">
+            <StackPanel>
+                <TextBlock Classes="Caption"
+                           Text="Click a tile to pick or drop it, Shift+drag to pick a rectangle, Ctrl+drag (or Command+drag on macOS) to drop one. Drag to move the map, scroll to zoom: zoomed in, the runways and the finer textures near them show." />
+                <Grid Margin="0,12,0,0" Height="460">
+                    <Border BorderThickness="1" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                        <gui:TileMapView x:Name="MapView" Model="{Binding Map}" ShowStreetMap="{Binding ShowStreetMap}"
+                                           Runways="{Binding Runways}" AirportPreview="{Binding AirportPreview}"
+                                           Cities="{Binding Cities}" ShowCities="{Binding ShowCities}"
+                                           Background="{DynamicResource SolidBackgroundFillColorSecondaryBrush}"
+                                           Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                           PickedBrush="{DynamicResource AccentFillColorDefaultBrush}"
+                                           BuiltBrush="{DynamicResource SystemFillColorSuccessBrush}"
+                                           BuildingBrush="{DynamicResource SystemFillColorCautionBrush}"
+                                           FailedBrush="{DynamicResource SystemFillColorCriticalBrush}"
+                                           AutomationProperties.Name="Map of the tiles: click to pick or drop a tile" />
+                    </Border>
+
+                    <!-- Legend -->
+                    <Border Classes="MapPanel" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False">
+                        <WrapPanel MaxWidth="560">
+                            <Border Classes="LegendSwatch" BorderThickness="1.5" CornerRadius="0"
+                                    BorderBrush="{DynamicResource TextFillColorPrimaryBrush}" />
+                            <TextBlock Classes="Caption LegendText" Text="In X-Plane" />
+                            <Border Classes="LegendSwatch" Background="{DynamicResource AccentFillColorDefaultBrush}" />
+                            <TextBlock Classes="Caption LegendText" Text="Picked" />
+                            <Border Classes="LegendSwatch" Background="{DynamicResource SystemFillColorSuccessBrush}" />
+                            <TextBlock Classes="Caption LegendText" Text="Built" />
+                            <Border Classes="LegendSwatch" Background="{DynamicResource SystemFillColorCautionBrush}" />
+                            <TextBlock Classes="Caption LegendText" Text="Building" />
+                            <Border Classes="LegendSwatch" Background="{DynamicResource SystemFillColorCriticalBrush}" />
+                            <TextBlock Classes="Caption LegendText" Text="Failed" />
+                            <Border Classes="LegendSwatch" Background="#E84FD8" Opacity="0.7" />
+                            <TextBlock Classes="Caption LegendText" Text="Airports" />
+                        </WrapPanel>
+                    </Border>
+
+                    <!-- The tile under the mouse -->
+                    <Border Classes="MapPanel" HorizontalAlignment="Left" VerticalAlignment="Bottom" IsHitTestVisible="False"
+                            IsVisible="{Binding HoverText, Converter={StaticResource Visible}}">
+                        <TextBlock Text="{Binding HoverText}" FontWeight="SemiBold" />
+                    </Border>
+
+                    <StackPanel HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,10,10">
+                        <Button Click="OnZoomIn" Width="32" Height="32" Padding="0" ToolTip.Tip="Zoom in" AutomationProperties.Name="Zoom in">
+                            <TextBlock Classes="Icon" Text="{x:Static gui:Icons.Add}" FontSize="14" />
+                        </Button>
+                        <Button Click="OnZoomOut" Width="32" Height="32" Padding="0" Margin="0,4,0,0" ToolTip.Tip="Zoom out" AutomationProperties.Name="Zoom out">
+                            <TextBlock Classes="Icon" Text="{x:Static gui:Icons.Remove}" FontSize="14" />
+                        </Button>
+                        <Button Click="OnShowPicked" Width="32" Height="32" Padding="0" Margin="0,4,0,0" ToolTip.Tip="Show the picked tiles"
+                                AutomationProperties.Name="Show the picked tiles">
+                            <TextBlock Classes="Icon" Text="{x:Static gui:Icons.FitPage}" FontSize="14" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <Grid Margin="0,10,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <CheckBox Content="OpenStreetMap" IsChecked="{Binding ShowStreetMap, Mode=TwoWay}"
+                                  ToolTip.Tip="OpenStreetMap under the tiles (downloaded as you look, kept for two weeks)" />
+                        <CheckBox Content="City names" IsChecked="{Binding ShowCities, Mode=TwoWay}" Margin="16,0,0,0"
+                                  ToolTip.Tip="Name the cities, more as you zoom in" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Classes="LinkButton" VerticalAlignment="Center"
+                            Content="© OpenStreetMap contributors" Click="OnAttributionClicked"
+                            IsVisible="{Binding ShowStreetMap}" />
+                </Grid>
+
+                <Grid Margin="0,12,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                        <TextBlock Text="{Binding SelectionText}" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Status}" Classes="Caption" Margin="0,2,0,0" TextWrapping="Wrap"
+                                   IsVisible="{Binding Status, Converter={StaticResource Visible}}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="Clear" Command="{Binding ClearPicks}" ToolTip.Tip="Drop every picked tile" />
+                        <Button Content="Stop" Command="{Binding Stop}" Margin="8,0,0,0"
+                                IsVisible="{Binding IsBuilding, Converter={StaticResource Visible}}" />
+                        <Button Content="Build the picked tiles" Command="{Binding Build}" Classes="accent" Margin="8,0,0,0" />
+                    </StackPanel>
+                </Grid>
+                <ProgressBar Margin="0,12,0,0" Height="4" Minimum="0" Maximum="{Binding ProgressMaximum, Mode=OneWay}" Value="{Binding ProgressValue, Mode=OneWay}"
+                             IsVisible="{Binding IsBuilding, Converter={StaticResource Visible}}" />
+                <TextBlock Text="{Binding RunningNote}" Classes="Caption" Margin="0,10,0,0"
+                           IsVisible="{Binding RunningNote, Converter={StaticResource Visible}}" />
+            </StackPanel>
+        </Border>
+
+        <Border Classes="Card" Padding="0" Margin="0,8,0,0" IsVisible="{Binding BuildLog.Count, Converter={StaticResource Visible}}">
+            <ListBox x:Name="LogLines" ItemsSource="{Binding BuildLog}" Height="200" Background="Transparent" BorderThickness="0"
+                     FontFamily="{StaticResource MonoFont}" FontSize="12"
+                     ScrollViewer.HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="Build log">
+                <ListBox.Styles>
+                    <Style Selector="ListBoxItem">
+                        <Setter Property="Padding" Value="12,1" />
+                        <Setter Property="Margin" Value="0" />
+                        <Setter Property="MinHeight" Value="0" />
+                    </Style>
+                </ListBox.Styles>
+            </ListBox>
+        </Border>
+        <TextBlock Classes="Caption" Margin="2,8,0,0"
+                   Text="The packages are made from your own X-Plane installation and are not for redistribution." />
+    </StackPanel>
+</UserControl>

@@ -12,7 +12,7 @@ namespace OrthoStreamXP.Setup;
 /// </summary>
 internal static class CacheAreas
 {
-    private static readonly EnumerationOptions AllFiles = new() { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
+    private static readonly EnumerationOptions AllFiles = new() { RecurseSubdirectories = true, MatchCasing = MatchCasing.CaseInsensitive, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
 
     /// <summary>Every area in the cache's setup folders (reads every file's size: call it off the UI thread).</summary>
     public static IReadOnlyList<CacheArea> Scan(string cache, AreaUsage? usage, CancellationToken cancel = default)

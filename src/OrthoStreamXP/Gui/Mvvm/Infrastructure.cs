@@ -1,99 +1,140 @@
 using System.ComponentModel;
-using System.Diagnostics;
-using System.Runtime.CompilerServices;
 using System.Windows.Input;
 
 namespace OrthoStreamXP.Gui;
 
-/// <summary>Base for view models: raises PropertyChanged for the bindings.</summary>
-internal abstract class ObservableObject : INotifyPropertyChanged
+/// <summary>A command that participates in explicit, coalesced UI invalidation.</summary>
+internal abstract class ObservedCommand : ICommand
 {
-    public event PropertyChangedEventHandler? PropertyChanged;
+    private static readonly object Gate = new();
+    private static readonly List<WeakReference<ObservedCommand>> Observers = [];
+    private WeakReference<ObservedCommand>? _registration;
+    private EventHandler? _changed;
+    private static int _pending;
 
-    protected bool Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
-    {
-        if (EqualityComparer<T>.Default.Equals(field, value)) return false;
-        field = value;
-        Raise(name);
-        return true;
-    }
+    /// <summary>Returns false when the UI dispatcher is shutting down.</summary>
+    internal static Func<Action, bool>? PostToUi { get; set; }
 
-    protected void Raise([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-}
-
-/// <summary>A button's action; it is re-checked whenever WPF re-checks commands (or <see cref="Refresh"/> asks it to).</summary>
-internal sealed class RelayCommand(Action execute, Func<bool>? canExecute = null) : ICommand
-{
     public event EventHandler? CanExecuteChanged
     {
-        add => CommandManager.RequerySuggested += value;
-        remove => CommandManager.RequerySuggested -= value;
+        add
+        {
+            if (value is null) return;
+            lock (Gate)
+            {
+                if (_registration is null)
+                {
+                    Observers.RemoveAll(item => !item.TryGetTarget(out _));
+                    _registration = new(this);
+                    Observers.Add(_registration);
+                }
+                _changed += value;
+            }
+        }
+        remove
+        {
+            lock (Gate)
+            {
+                _changed -= value;
+                if (_changed is null && _registration is not null)
+                {
+                    Observers.Remove(_registration);
+                    _registration = null;
+                }
+            }
+        }
     }
 
-    public bool CanExecute(object? parameter) => canExecute?.Invoke() ?? true;
+    public abstract bool CanExecute(object? parameter);
+    public abstract void Execute(object? parameter);
 
-    public void Execute(object? parameter) => execute();
+    internal static void Invalidate()
+    {
+        lock (Gate)
+        {
+            Observers.RemoveAll(item => !item.TryGetTarget(out _));
+            if (Observers.Count == 0) return;
+        }
+        if (Interlocked.Exchange(ref _pending, 1) != 0) return;
+        if (PostToUi?.Invoke(Dispatch) != true) Interlocked.Exchange(ref _pending, 0);
+    }
 
-    /// <summary>Asks every button to re-check whether it is enabled (after a change that came from a timer or a task).</summary>
-    public static void Refresh() => CommandManager.InvalidateRequerySuggested();
+    private static void Dispatch()
+    {
+        Interlocked.Exchange(ref _pending, 0);
+        foreach (ObservedCommand command in Snapshot())
+        {
+            EventHandler? handler;
+            lock (Gate) handler = command._changed;
+            handler?.Invoke(command, EventArgs.Empty);
+            if (command is DirectoryCommand folder) UiWork.Observe(() => folder.ProbeAsync(recheck: false));
+        }
+    }
+    public static void RecheckDirectories(CancellationToken lifetime)
+    {
+        foreach (DirectoryCommand command in Snapshot().OfType<DirectoryCommand>())
+            UiWork.Observe(() => command.ProbeAsync(recheck: true, lifetime), lifetime);
+    }
+
+    private static List<ObservedCommand> Snapshot()
+    {
+        List<ObservedCommand> live = [];
+        lock (Gate)
+        {
+            Observers.RemoveAll(item =>
+            {
+                if (!item.TryGetTarget(out ObservedCommand? command)) return true;
+                live.Add(command);
+                return false;
+            });
+        }
+        return live;
+    }
+}
+
+/// <summary>A button's action and optional synchronous predicate.</summary>
+internal sealed class RelayCommand(Action execute, Func<bool>? canExecute = null) : ObservedCommand
+{
+    public override bool CanExecute(object? parameter) => canExecute?.Invoke() ?? true;
+
+    public override void Execute(object? parameter)
+    {
+        if (CanExecute(parameter)) execute();
+    }
+
+    public static void Refresh() => Invalidate();
 }
 
 /// <summary>A command with the clicked item (or other value) as its parameter.</summary>
-internal sealed class RelayCommand<T>(Action<T> execute, Func<T, bool>? canExecute = null) : ICommand
+internal sealed class RelayCommand<T>(Action<T> execute, Func<T, bool>? canExecute = null) : ObservedCommand
 {
-    public event EventHandler? CanExecuteChanged
-    {
-        add => CommandManager.RequerySuggested += value;
-        remove => CommandManager.RequerySuggested -= value;
-    }
+    public override bool CanExecute(object? parameter) => parameter is T value ? canExecute?.Invoke(value) ?? true : canExecute is null;
 
-    public bool CanExecute(object? parameter) => parameter is T value ? canExecute?.Invoke(value) ?? true : canExecute is null;
-
-    public void Execute(object? parameter)
+    public override void Execute(object? parameter)
     {
-        if (parameter is T value) execute(value);
+        if (parameter is T value && CanExecute(parameter)) execute(value);
     }
 }
 
-/// <summary>Opens folders, files and web pages the way Explorer would.</summary>
+/// <summary>Opens folders, files and web pages in the desktop shell.</summary>
 internal static class Shell
 {
-    public static void Open(string target)
+    public static void Open(string target) => _ = RunAsync(target, Platform.Current.Desktop.Open);
+
+    public static void Reveal(string file) => _ = RunAsync(file, Platform.Current.Desktop.Reveal);
+
+    private static async Task RunAsync(string target, Action<string> action)
     {
         try
         {
-            Process.Start(new ProcessStartInfo(target) { UseShellExecute = true })?.Dispose();
+            if (OperatingSystem.IsMacOS())
+                await Task.Run(() => action(target)).ConfigureAwait(false);
+            else
+                action(target);
         }
-        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or FileNotFoundException)
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException or ArgumentException)
         {
             Log.Warning($"Could not open {target}: {ex.Message}");
         }
-    }
-
-    /// <summary>Opens Explorer with the file selected.</summary>
-    public static void Reveal(string file)
-    {
-        if (File.Exists(file)) Open("explorer.exe", $"/select,\"{file}\"");
-        else if (Path.GetDirectoryName(file) is { } folder && Directory.Exists(folder)) Open(folder);
-    }
-
-    private static void Open(string program, string arguments)
-    {
-        try
-        {
-            Process.Start(new ProcessStartInfo(program, arguments) { UseShellExecute = true })?.Dispose();
-        }
-        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
-        {
-            Log.Warning($"Could not open {arguments}: {ex.Message}");
-        }
-    }
-
-    /// <summary>Lets the user pick a folder; null when they cancel.</summary>
-    public static string? PickFolder(string title, string? start)
-    {
-        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = title };
-        if (!string.IsNullOrWhiteSpace(start) && Directory.Exists(start)) dialog.InitialDirectory = start;
-        return dialog.ShowDialog() == true ? dialog.FolderName : null;
     }
 }

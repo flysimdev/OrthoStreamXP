@@ -1,0 +1,305 @@
+<UserControl x:Class="OrthoStreamXP.Gui.SetupView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:gui="using:OrthoStreamXP.Gui"
+             xmlns:setup="using:OrthoStreamXP.Setup"
+             xmlns:textures="using:OrthoStreamXP.Textures"
+             x:ClassModifier="internal" x:DataType="gui:SetupViewModel">
+    <UserControl.Styles>
+        <Style Selector="TextBlock.Heading">
+            <Setter Property="FontSize" Value="24" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.Fit">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+        </Style>
+        <Style Selector="TextBlock.Fit.suits">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+        </Style>
+        <Style Selector="Rectangle.StageBar">
+            <Setter Property="Fill" Value="{DynamicResource ControlStrongFillColorDisabledBrush}" />
+        </Style>
+        <Style Selector="TextBlock.StageLabel">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+        </Style>
+        <Style Selector="StackPanel.SetupStage.done Rectangle.StageBar, StackPanel.SetupStage.current Rectangle.StageBar">
+            <Setter Property="Fill" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+        </Style>
+        <Style Selector="StackPanel.SetupStage.done TextBlock.StageLabel">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        </Style>
+        <Style Selector="StackPanel.SetupStage.current TextBlock.StageLabel">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="TextBlock.DriverGlyph">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+            <Setter Property="Text" Value="{x:Static gui:Icons.Warning}" />
+        </Style>
+        <Style Selector="TextBlock.DriverGlyph.ready">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+            <Setter Property="Text" Value="{x:Static gui:Icons.CheckMark}" />
+        </Style>
+        <Style Selector="TextBlock.FolderHint.wrong">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <UserControl.Resources>
+        <DataTemplate x:Key="FolderChoiceText" x:DataType="gui:FolderOption">
+            <StackPanel>
+                <TextBlock Text="{Binding Path}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Description}" Classes="Caption" Margin="0,2,0,0" />
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="PackageChoice" x:DataType="gui:FolderOption">
+            <RadioButton Classes="ChoiceCard" GroupName="SetupPackages" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                         AutomationProperties.Name="{Binding Path}" ToolTip.Tip="{Binding Path}">
+                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource FolderChoiceText}" />
+            </RadioButton>
+        </DataTemplate>
+        <DataTemplate x:Key="XPlaneChoice" x:DataType="gui:FolderOption">
+            <RadioButton Classes="ChoiceCard" GroupName="SetupXPlane" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                         AutomationProperties.Name="{Binding Path}" ToolTip.Tip="{Binding Path}">
+                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource FolderChoiceText}" />
+            </RadioButton>
+        </DataTemplate>
+        <DataTemplate x:Key="PresetChoice" x:DataType="gui:PresetOption">
+            <RadioButton Classes="ChoiceCard" GroupName="SetupPreset" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                         AutomationProperties.Name="{Binding Title}">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" />
+                            <Border Classes="Badge" IsVisible="{Binding IsRecommended}">
+                                <TextBlock Text="{Binding RecommendedBadge}" />
+                            </Border>
+                        </StackPanel>
+                        <!-- The preset's own resolution, written to the settings with the others when the setup finishes -->
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="16,0,0,0" Cursor="Arrow"
+                                    IsVisible="{Binding OffersResolution}">
+                            <!-- Dynamic's base: the preset it is near the ground -->
+                            <StackPanel Orientation="Horizontal" Margin="0,0,16,0" IsVisible="{Binding OffersBase}">
+                                <TextBlock Text="Base" Classes="Caption" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <ComboBox Width="100" ItemsSource="{Binding Bases}"
+                                          SelectedItem="{Binding Base, Mode=TwoWay}" AutomationProperties.Name="Dynamic base"
+                                          ToolTip.Tip="The quality near the ground. Higher up, the photos are held to Sharp's detail from 5,000 ft and Balanced's from 25,000 ft, where they are coarser than the base. Ultra or Sharp download less than Extra near the ground, for a slower connection.">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="setup:QualityPreset">
+                                            <TextBlock Text="{Binding Name}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </StackPanel>
+                            <TextBlock Text="Resolution" Classes="Caption" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <ComboBox Width="120" ItemsSource="{Binding Resolutions}"
+                                      SelectedItem="{Binding Resolution, Mode=TwoWay}" AutomationProperties.Name="{Binding Title, StringFormat='{}{0} resolution'}"
+                                      ToolTip.Tip="How much this preset's textures are shrunk, from the same imagery: Medium halves them in most areas and keeps the airports sharp, Low halves them all. Less graphics memory, RAM and disk; less detail.">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="textures:TextureResolution">
+                                        <TextBlock Text="{Binding Label}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Text="{Binding RecommendedReason}" Classes="Caption" Margin="0,2,0,0"
+                               Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                               IsVisible="{Binding RecommendedReason, Converter={StaticResource Visible}}" />
+                    <!-- The other cards: that it also suits this PC, at which resolution, or why it does not -->
+                    <TextBlock Classes="Caption Fit" Classes.suits="{Binding Suits}" Text="{Binding FitText}" Margin="0,2,0,0" TextWrapping="Wrap"
+                               IsVisible="{Binding FitText, Converter={StaticResource Visible}}" />
+                    <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                    <TextBlock Text="{Binding ResolutionText}" Classes="Caption" Margin="0,4,0,0" TextWrapping="Wrap"
+                               Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                               IsVisible="{Binding ResolutionText, Converter={StaticResource Visible}}" />
+                    <TextBlock Text="{Binding Details}" Classes="Caption" Margin="0,4,0,0" />
+                    <TextBlock Text="{Binding MemoryText}" Classes="Caption" Margin="0,2,0,0" />
+                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0" IsVisible="{Binding MemoryWarning, Converter={StaticResource Visible}}">
+                        <TextBlock Classes="Icon" Text="{x:Static gui:Icons.Warning}" FontSize="14" VerticalAlignment="Top" Margin="0,1,8,0"
+                                   Foreground="{DynamicResource SystemFillColorCautionBrush}" />
+                        <TextBlock Text="{Binding MemoryWarning}" TextWrapping="Wrap" MaxWidth="560" Foreground="{DynamicResource SystemFillColorCautionBrush}" />
+                    </StackPanel>
+                </StackPanel>
+            </RadioButton>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid Background="{DynamicResource LayerFillColorDefaultBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Title -->
+        <StackPanel Orientation="Horizontal" Margin="36,24,36,0">
+            <Image Source="avares://orthostreamxp/orthostreamxp.png" Width="32" Height="32" RenderOptions.BitmapInterpolationMode="HighQuality" />
+            <TextBlock Text="Set up OrthoStreamXP" FontSize="20" FontWeight="SemiBold" Margin="12,0,0,0" VerticalAlignment="Center" />
+        </StackPanel>
+
+        <!-- Where you are -->
+        <ItemsControl Grid.Row="1" ItemsSource="{Binding Steps}" Margin="36,20,36,0" Focusable="False">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <UniformGrid Rows="1" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="gui:SetupStep">
+                    <StackPanel Classes="SetupStage" Classes.done="{Binding Done}" Classes.current="{Binding Current}" Margin="0,0,8,0">
+                        <Rectangle Classes="StageBar" Height="3" RadiusX="1.5" RadiusY="1.5" />
+                        <TextBlock Classes="StageLabel" Margin="0,8,0,0">
+                            <Run Text="{Binding Number, Mode=OneWay}" /><Run Text=". " /><Run Text="{Binding Title, Mode=OneWay}" />
+                        </TextBlock>
+                    </StackPanel>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <ScrollViewer Name="SetupScroller" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,24,0,0">
+            <Grid Margin="36,0,36,24" MaxWidth="760" HorizontalAlignment="Left">
+                <!-- 1. Welcome -->
+                <StackPanel IsVisible="{Binding Step, Converter={StaticResource Is}, ConverterParameter=0}">
+                    <TextBlock Text="Welcome" Classes="Heading" />
+                    <TextBlock Classes="Secondary"
+                               Text="OrthoStreamXP puts aerial photos into your X-Plane 12 photo scenery while you fly. This short setup checks your computer and asks where things are." />
+                    <TextBlock Text="You need" Classes="SectionTitle" />
+                    <Border Classes="Card RowCard">
+                        <StackPanel>
+                            <TextBlock Text="• X-Plane 12" />
+                            <TextBlock Text="• X-Plane scenery packages of your own to fill with pictures (each a folder with an Earth nav data folder), all in one folder" Margin="0,4,0,0" TextWrapping="Wrap" />
+                            <TextBlock Text="• An internet connection, and a few GB of disk for each area you fly" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="Card RowCard">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Classes="Icon DriverGlyph" Classes.ready="{Binding DriverOk}" FontSize="18" Margin="0,0,14,0" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding DriverName}" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding DriverText}" Classes="Caption" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center"
+                                        IsVisible="{Binding !DriverOk}">
+                                <Button Content="{Binding GetDriverText}" Command="{Binding GetDriver}" Classes="accent" Margin="16,0,0,0" />
+                                <Button Content="Check again" Command="{Binding CheckDriver}" Margin="8,0,0,0" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+
+                <!-- 2. X-Plane -->
+                <StackPanel IsVisible="{Binding Step, Converter={StaticResource Is}, ConverterParameter=1}">
+                    <TextBlock Text="Where is X-Plane?" Classes="Heading" />
+                    <TextBlock Classes="Secondary" Margin="0,0,0,16" Text="{Binding XPlaneHint}" />
+                    <ItemsControl ItemsSource="{Binding XPlaneOptions}" ItemTemplate="{StaticResource XPlaneChoice}" Focusable="False" />
+                    <Button Content="Choose another folder…" Command="{Binding BrowseXPlane}" HorizontalAlignment="Left" Margin="0,6,0,0" />
+                </StackPanel>
+
+                <!-- 3. Scenery packages -->
+                <StackPanel IsVisible="{Binding Step, Converter={StaticResource Is}, ConverterParameter=2}">
+                    <TextBlock Text="Where are your scenery packages?" Classes="Heading" />
+                    <TextBlock Classes="Secondary" Margin="0,0,0,8"
+                               Text="A scenery package is the ground of an area: the shape of the terrain, cut in 1° squares, that OrthoStreamXP covers with aerial photos as you fly. Each package is a folder with an Earth nav data folder in it." />
+                    <TextBlock Classes="Secondary" Margin="0,0,0,16"
+                               Text="{x:Static gui:SetupViewModel.PackageFolderExample}" />
+                    <ItemsControl ItemsSource="{Binding PackageOptions}" ItemTemplate="{StaticResource PackageChoice}" Focusable="False" />
+                    <Button Content="Choose a folder…" Command="{Binding BrowsePackages}" HorizontalAlignment="Left" Margin="0,6,0,0" />
+                    <TextBlock Text="{Binding PackagesHint}" Classes="Secondary FolderHint" Classes.wrong="{Binding PackagesWrong}" Margin="0,12,0,0" />
+                    <!-- No packages yet: build them from X-Plane's own Global Scenery instead -->
+                    <TextBlock Text="No scenery packages yet?" Classes="SectionTitle" Margin="0,28,0,4" />
+                    <TextBlock Classes="Secondary" Margin="0,0,0,10"
+                               Text="Build your own from X-Plane's Global Scenery: pick the areas on a map and OrthoStreamXP makes their packages on this computer. The folder they are built in becomes your scenery packages folder." />
+                    <Button Content="Build your own packages…" Command="{Binding ShowBuilder}" HorizontalAlignment="Left"
+                            IsVisible="{Binding !BuilderShown}" />
+                    <Border IsVisible="{Binding BuilderShown}">
+                        <gui:BuildSceneryView Name="BuilderView" DataContext="{Binding Builder}" />
+                    </Border>
+                </StackPanel>
+
+                <!-- 4. Cache -->
+                <StackPanel IsVisible="{Binding Step, Converter={StaticResource Is}, ConverterParameter=3}">
+                    <TextBlock Text="Where should OrthoStreamXP keep its textures?" Classes="Heading" />
+                    <TextBlock Classes="Secondary" Margin="0,0,0,16"
+                               Text="OrthoStreamXP keeps the pictures it downloads and the textures it builds in this folder, so places you fly again load at once. A fast SSD with plenty of free space is best. You can change it later in Settings." />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox Name="CachePath" Text="{Binding CacheFolder, Mode=TwoWay, UpdateSourceTrigger=Explicit}" AutomationProperties.Name="Cache folder" />
+                        <Button Grid.Column="1" Content="Browse…" Command="{Binding BrowseCache}" Click="CommitCachePath" Margin="8,0,0,0" />
+                    </Grid>
+                    <TextBlock Text="{Binding CacheHint}" Classes="Secondary FolderHint" Classes.wrong="{Binding CacheWrong}" Margin="0,12,0,0" />
+                </StackPanel>
+
+                <!-- 5. Quality -->
+                <StackPanel IsVisible="{Binding Step, Converter={StaticResource Is}, ConverterParameter=4}">
+                    <TextBlock Text="How sharp should the ground be?" Classes="Heading" />
+                    <TextBlock Classes="Secondary" Margin="0,0,0,16" Text="Sharper pictures take longer to download. You can change this at any time in Settings." />
+                    <Border Classes="Card RowCard" DataContext="{Binding ConnectionTest}" Margin="0,0,0,12">
+                        <Grid x:DataType="gui:ConnectionTestViewModel">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                                <TextBlock Text="Not sure? Test your connection" />
+                                <TextBlock Classes="Caption" Margin="0,2,0,0" TextWrapping="Wrap"
+                                           Text="OrthoStreamXP downloads real pictures for about 30 seconds, recommends the quality your connection can keep up with, and sets how many downloads run at once." />
+                                <TextBlock Classes="Caption" Margin="0,4,0,0" TextWrapping="Wrap" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                           Text="Speeds change during the day: you can test again later in Settings, a few times at different hours, and choose a number in the middle." />
+                                <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Text="{Binding Status}"
+                                           IsVisible="{Binding Status, Converter={StaticResource Visible}}" />
+                            </StackPanel>
+                            <Button Grid.Column="1" VerticalAlignment="Center" Content="{Binding RunText}" Command="{Binding Run}" Padding="12,4"
+                                    AutomationProperties.Name="Test your connection" />
+                        </Grid>
+                    </Border>
+                    <ItemsControl ItemsSource="{Binding Presets}" ItemTemplate="{StaticResource PresetChoice}" Focusable="False" />
+                </StackPanel>
+
+                <!-- 6. Ready -->
+                <StackPanel IsVisible="{Binding Step, Converter={StaticResource Is}, ConverterParameter=5}">
+                    <TextBlock Text="All set" Classes="Heading" />
+                    <TextBlock Classes="Secondary" Margin="0,0,0,16"
+                               Text="Each time you fly, start OrthoStreamXP first and then X-Plane, so X-Plane finds the photo scenery." />
+                    <Border Classes="Card">
+                        <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" LineHeight="22" />
+                    </Border>
+                    <CheckBox Content="Start OrthoStreamXP now" IsChecked="{Binding StartNow, Mode=TwoWay}" Margin="0,16,0,0" />
+                    <TextBlock Text="{Binding Error}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Margin="0,12,0,0"
+                               IsVisible="{Binding Error, Converter={StaticResource Visible}}" />
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+
+        <!-- Buttons -->
+        <Border Grid.Row="3" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" Padding="36,16">
+            <Grid>
+                <Button Content="Cancel" Command="{Binding Cancel}" HorizontalAlignment="Left"
+                        IsVisible="{Binding IsRerun}" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="Back" Command="{Binding Back}" Click="CommitCachePath" MinWidth="100" />
+                    <Button Content="Next" Command="{Binding Next}" Click="CommitCachePath" MinWidth="120" Margin="8,0,0,0" Classes="accent" IsDefault="True"
+                            IsVisible="{Binding !IsLastStep}" />
+                    <Button Content="Finish" Command="{Binding Finish}" MinWidth="120" Margin="8,0,0,0" Classes="accent"
+                            IsVisible="{Binding IsLastStep}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

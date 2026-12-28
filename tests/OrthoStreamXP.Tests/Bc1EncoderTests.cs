@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using OrthoStreamXP.Textures;
 
 namespace OrthoStreamXP.Tests;
@@ -8,8 +9,23 @@ public sealed class Bc1EncoderTests
     [Fact]
     public void Ispc_is_loaded_from_the_program_folder()
     {
-        Assert.True(IspcBc1.IsAvailable, "ispc_texcomp.dll did not load from the output folder");
+        string expectedName = OperatingSystem.IsMacOS() ? "libispc_texcomp.dylib" : "ispc_texcomp.dll";
+        Assert.Equal(expectedName, IspcBc1.LibraryName);
+        string path = Path.Combine(AppContext.BaseDirectory, expectedName);
+        Assert.True(File.Exists(path), $"Missing {path} for {RuntimeInformation.ProcessArchitecture}");
+        Assert.True(IspcBc1.IsAvailable, $"Could not load {path} for {RuntimeInformation.ProcessArchitecture}");
         Assert.Equal("ispc", Dds.Encoder);
+    }
+
+    [Fact]
+    public void The_surface_matches_the_native_64_bit_layout()
+    {
+        Assert.Equal(8, IntPtr.Size);
+        Assert.Equal(24, Marshal.SizeOf<IspcBc1.Surface>());
+        Assert.Equal(0, Marshal.OffsetOf<IspcBc1.Surface>(nameof(IspcBc1.Surface.Pixels)).ToInt32());
+        Assert.Equal(8, Marshal.OffsetOf<IspcBc1.Surface>(nameof(IspcBc1.Surface.Width)).ToInt32());
+        Assert.Equal(12, Marshal.OffsetOf<IspcBc1.Surface>(nameof(IspcBc1.Surface.Height)).ToInt32());
+        Assert.Equal(16, Marshal.OffsetOf<IspcBc1.Surface>(nameof(IspcBc1.Surface.Stride)).ToInt32());
     }
 
     [Fact]
@@ -121,6 +137,26 @@ public sealed class Bc1EncoderTests
         byte[] rgb = new byte[16 * 16 * 3];
         Assert.Throws<ArgumentException>(() => IspcBc1.Encode(rgb, 16, 16, new byte[16 * 8 - 1], 0, 1));
         Assert.Throws<ArgumentException>(() => IspcBc1.Encode(rgb, 16, 16, new byte[16 * 8], 8, 1));
+    }
+
+    [Theory]
+    [InlineData(13, 7)]
+    [InlineData(17, 65)]
+    public void Offset_writes_stay_inside_the_destination_across_chunks(int width, int height)
+    {
+        byte[] rgb = new byte[width * height * 3];
+        new Random(42).NextBytes(rgb);
+        byte[] expected = Ispc(rgb, width, height, 1);
+        const int offset = 7, tail = 11;
+        const byte guard = 0xA5;
+        byte[] output = new byte[offset + expected.Length + tail];
+        output.AsSpan().Fill(guard);
+
+        Assert.Equal(expected.Length, IspcBc1.Encode(rgb, width, height, output, offset, workers: 8));
+
+        Assert.Equal(expected, output.AsSpan(offset, expected.Length));
+        Assert.False(output.AsSpan(0, offset).ContainsAnyExcept(guard));
+        Assert.False(output.AsSpan(offset + expected.Length).ContainsAnyExcept(guard));
     }
 
     private static byte[] Ispc(byte[] rgb, int width, int height, int workers)

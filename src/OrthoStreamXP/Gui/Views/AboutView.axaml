@@ -1,0 +1,57 @@
+<UserControl x:Class="OrthoStreamXP.Gui.AboutView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:gui="using:OrthoStreamXP.Gui"
+             x:ClassModifier="internal" x:DataType="gui:AboutViewModel">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="36,28,36,36" MaxWidth="900">
+            <StackPanel Orientation="Horizontal">
+                <Image Source="avares://orthostreamxp/orthostreamxp.png" Width="64" Height="64" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                <StackPanel Margin="18,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="OrthoStreamXP" Classes="PageTitle" Margin="0" />
+                    <TextBlock Classes="Secondary" Text="{Binding Version, StringFormat='Version {0}'}" />
+                </StackPanel>
+            </StackPanel>
+
+            <TextBlock Classes="Secondary" Margin="0,20,0,0"
+                       Text="OrthoStreamXP puts aerial photos into your X-Plane 12 scenery packages as you fly. It downloads the pictures from Bing and Esri, turns them into X-Plane textures and shows them to X-Plane through a filesystem driver. Your packages on disk are never changed." />
+
+            <TextBlock Text="This computer" Classes="SectionTitle" />
+            <Border Classes="Card RowCard">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding DriverName}" />
+                        <TextBlock Text="{Binding DriverStatus}" Classes="Caption" Margin="0,2,0,0" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="{Binding GetDriverText}" Command="{Binding GetDriver}" VerticalAlignment="Center"
+                            IsVisible="{Binding DriverMissing}" />
+                </Grid>
+            </Border>
+            <Border Classes="Card RowCard">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                        <TextBlock Text="Settings file" />
+                        <TextBlock Text="{Binding SettingsFile}" Classes="Caption" Margin="0,2,0,0" TextWrapping="Wrap"
+                                   ToolTip.Tip="{Binding SettingsFile}" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="Show the file" Command="{Binding OpenSettingsFile}" VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+            <TextBlock Text="Pictures" Classes="SectionTitle" />
+            <Border Classes="Card RowCard">
+                <TextBlock TextWrapping="Wrap" VerticalAlignment="Center"
+                           Text="Pictures © Microsoft (Bing Maps) and © Esri and its data providers (World Imagery); orthophoto of Poland from Geoportal, © Główny Urząd Geodezji i Kartografii (geoportal.gov.pl). Use them in your own simulator only, and follow the providers' terms of use." />
+            </Border>
+
+            <Button Content="Project page on GitHub" Classes="LinkButton" Command="{Binding OpenProject}" Margin="2,20,0,0" HorizontalAlignment="Left" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

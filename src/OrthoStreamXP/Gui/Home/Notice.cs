@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Windows.Input;
-using System.Windows.Threading;
 using OrthoStreamXP.Setup;
 using OrthoStreamXP.Textures;
 using OrthoStreamXP.Tuning;
@@ -13,9 +12,9 @@ internal sealed record Notice(Severity Severity, string Title, string Message, s
 {
     public string Glyph => Severity switch
     {
-        Severity.Error => "",
-        Severity.Warning => "",
-        Severity.Success => "",
-        _ => "",
+        Severity.Error => Icons.ErrorBadge,
+        Severity.Warning => Icons.Warning,
+        Severity.Success => Icons.CheckMark,
+        _ => Icons.Info,
     };
 }

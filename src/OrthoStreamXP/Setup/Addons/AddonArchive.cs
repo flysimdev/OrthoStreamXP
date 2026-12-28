@@ -10,7 +10,7 @@ namespace OrthoStreamXP.Setup;
 internal static class AddonArchive
 {
     /// <summary>The folders an X-Plane plugin keeps its .xpl files in, below the plugin's own folder.</summary>
-    private static readonly string[] PlatformFolders = ["64", "32", "win_x64", "mac_x64", "lin_x64", "win", "mac", "lin"];
+    private static readonly string[] PlatformFolders = ["64", "32", "win_x64", "mac_x64", "mac_arm64", "lin_x64", "win", "mac", "lin"];
 
     /// <summary>A folder a plugin keeps its .xpl files in (64, win_x64...).</summary>
     internal static bool IsPlatformFolder(string name) => PlatformFolders.Contains(name, StringComparer.OrdinalIgnoreCase);
@@ -20,21 +20,21 @@ internal static class AddonArchive
     public static IReadOnlyList<string> Unpack(Stream zip, string destination, AddonKind kind, CancellationToken cancel)
     {
         using var archive = new ZipArchive(zip, ZipArchiveMode.Read, leaveOpen: true);
-        string prefix = ContentPrefix([.. archive.Entries.Select(e => e.FullName.Replace('\\', '/'))], kind);
-        string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destination)) + Path.DirectorySeparatorChar;
+        string[] names = ZipUnpacker.EntryNames(archive, cancel);
+        string prefix = ContentPrefix(names, kind);
         var written = new List<string>();
-        foreach (ZipArchiveEntry entry in archive.Entries)
+        for (int i = 0; i < names.Length; i++)
         {
             cancel.ThrowIfCancellationRequested();
-            string name = entry.FullName.Replace('\\', '/');
+            string name = names[i];
             if (name.EndsWith('/')) continue;
             string? relative = name.StartsWith(prefix, StringComparison.Ordinal) ? name[prefix.Length..]
                 : !name.Contains('/', StringComparison.Ordinal) ? name // a loose top file: the user guide
                 : null;
             if (relative is null) continue;
-            string path = ZipUnpacker.PathInside(root, relative, entry.FullName);
+            string path = ZipUnpacker.PathInside(destination, relative);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            entry.ExtractToFile(path, overwrite: true);
+            archive.Entries[i].ExtractToFile(path, overwrite: true);
             written.Add(relative.Replace('/', Path.DirectorySeparatorChar));
         }
         return written;

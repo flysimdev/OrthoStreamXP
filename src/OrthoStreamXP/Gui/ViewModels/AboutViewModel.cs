@@ -9,32 +9,39 @@ internal sealed class AboutViewModel : ObservableObject, IPage
 {
     public const string ProjectPage = Setup.AppUpdates.Repository;
     public const string DonationPage = "https://www.paypal.com/donate/?hosted_button_id=KHUJKNM8PXR7E";
-    private bool _winFsp = SystemCheck.WinFspInstalled();
+    private DesktopDriver _driver;
+    private readonly Func<DesktopDriver> _probe;
 
-    public AboutViewModel()
+    public AboutViewModel(Func<DesktopDriver>? probe = null, string? settingsPath = null)
     {
+        SettingsFile = settingsPath ?? SettingsDocument.DefaultPath;
+        _probe = probe ?? (() => DesktopDriver.Probe());
+        _driver = _probe();
         OpenProject = new RelayCommand(() => Shell.Open(ProjectPage));
-        OpenSettingsFile = new RelayCommand(() => Shell.Reveal(SettingsDocument.DefaultPath));
-        GetWinFsp = new RelayCommand(() => Shell.Open(SystemCheck.WinFspDownload));
+        OpenSettingsFile = new RelayCommand(() => Shell.Reveal(SettingsFile));
+        GetDriver = new RelayCommand(() => Shell.Open(_driver.DownloadUri.AbsoluteUri));
     }
 
     public ICommand OpenProject { get; }
     public ICommand OpenSettingsFile { get; }
-    public ICommand GetWinFsp { get; }
+    public ICommand GetDriver { get; }
 
     public string Version { get; } =
         typeof(AboutViewModel).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "";
 
-    public string WinFspStatus => _winFsp ? "WinFsp is installed." : "WinFsp is not installed. OrthoStreamXP needs it to show the scenery to X-Plane.";
+    public string DriverStatus => _driver.Status;
+    public bool DriverMissing => !_driver.Available;
+    public string DriverName => _driver.DisplayName;
+    public string GetDriverText => _driver.DownloadLabel;
 
-    public bool WinFspMissing => !_winFsp;
-
-    public string SettingsFile { get; } = SettingsDocument.DefaultPath;
+    public string SettingsFile { get; }
 
     public void OnShown()
     {
-        _winFsp = SystemCheck.WinFspInstalled();
-        Raise(nameof(WinFspStatus));
-        Raise(nameof(WinFspMissing));
+        _driver = _probe();
+        Raise(nameof(DriverStatus));
+        Raise(nameof(DriverMissing));
+        Raise(nameof(DriverName));
+        Raise(nameof(GetDriverText));
     }
 }

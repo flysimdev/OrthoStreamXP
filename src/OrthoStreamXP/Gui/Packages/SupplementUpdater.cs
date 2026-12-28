@@ -44,7 +44,6 @@ internal sealed class SupplementUpdater(HttpClient http, SupplementCatalog catal
         finally
         {
             slot.Release();
-            RelayCommand.Refresh();
         }
         return added;
     }

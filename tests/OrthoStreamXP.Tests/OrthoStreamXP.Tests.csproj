@@ -1,20 +1,27 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0-windows</TargetFramework>
-    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <TargetFramework>net10.0</TargetFramework>
     <SelfContained>false</SelfContained>
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <!-- Test names use underscores; tests are not a public API. -->
     <NoWarn>$(NoWarn);CA1707;CA1515;CA1861</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="Bc1EncoderTests.cs" Condition="!$([MSBuild]::IsOSPlatform('Windows')) And !$([MSBuild]::IsOSPlatform('OSX'))" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../OrthoStreamXP.InstanceProbe/OrthoStreamXP.InstanceProbe.csproj" ReferenceOutputAssembly="false" />
     <Using Include="Xunit" />
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../src/OrthoStreamXP.Core/OrthoStreamXP.Core.csproj" />
     <ProjectReference Include="..\..\src\OrthoStreamXP\OrthoStreamXP.csproj" />
     <!-- The Build Scenery tests use OrthoGlobalXP's engine types directly (a plain Reference does not flow through the project). -->
     <Reference Include="OrthoGlobalXP.Core">
@@ -25,9 +32,11 @@
   <ItemGroup>
     <!-- A settings file per quality preset: the tests check each loads and matches its preset (not shipped with the program). -->
     <None Include="examples\*.ini" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="examples/addon-picture.jpg" LogicalName="OrthoStreamXP.Tests.addon-picture.jpg" />
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Avalonia.Headless" Version="11.3.24" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.1">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -35,5 +44,21 @@
     </PackageReference>
     <PackageReference Include="xunit.v3" Version="4.0.2" />
   </ItemGroup>
+
+  <Target Name="CopyInstanceProbe" AfterTargets="Build">
+    <MSBuild Projects="../OrthoStreamXP.InstanceProbe/OrthoStreamXP.InstanceProbe.csproj"
+             Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="_InstanceProbeOutput" />
+    </MSBuild>
+    <PropertyGroup>
+      <_InstanceProbeDirectory>@(_InstanceProbeOutput->'%(RootDir)%(Directory)')</_InstanceProbeDirectory>
+    </PropertyGroup>
+    <ItemGroup>
+      <_InstanceProbeFiles Include="$(_InstanceProbeDirectory)**/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_InstanceProbeFiles)"
+          DestinationFiles="@(_InstanceProbeFiles->'$(TargetDir)probe/%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+  </Target>
 
 </Project>

@@ -1,37 +1,73 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <WindowsTarget Condition="'$(RuntimeIdentifier)' == ''">$([MSBuild]::IsOSPlatform('Windows'))</WindowsTarget>
+    <WindowsTarget Condition="$(RuntimeIdentifier.StartsWith('win-'))">true</WindowsTarget>
+    <MacTarget Condition="'$(RuntimeIdentifier)' == ''">$([MSBuild]::IsOSPlatform('OSX'))</MacTarget>
+    <MacTarget Condition="$(RuntimeIdentifier.StartsWith('osx-'))">true</MacTarget>
+    <TargetFramework>net10.0</TargetFramework>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
-    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <SelfContained>false</SelfContained>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <AssemblyName>orthostreamxp</AssemblyName>
     <RootNamespace>OrthoStreamXP</RootNamespace>
     <Version>1.1.0</Version>
-    <ApplicationIcon>orthostreamxp.ico</ApplicationIcon>
-    <!-- The program is the window; app.manifest keeps Explorer from opening a console. -->
-    <UseWPF>true</UseWPF>
-    <!-- Only for the notification-area icon (NotifyIcon), which WPF lacks; same Windows Desktop runtime as WPF. -->
-    <UseWindowsForms>true</UseWindowsForms>
-    <ApplicationManifest>app.manifest</ApplicationManifest>
-    <!-- WPF's Windows 11 (Fluent) theme is marked experimental. -->
-    <NoWarn>$(NoWarn);WPF0001</NoWarn>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <!-- "dotnet publish" produces one orthostreamxp.exe (the .NET 10 runtime is still required). -->
-    <PublishSingleFile>true</PublishSingleFile>
-    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <PublishReadyToRun>true</PublishReadyToRun>
     <DebugType>embedded</DebugType>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <AvaloniaIncludeApplicationIconAsWindowIcon>false</AvaloniaIncludeApplicationIconAsWindowIcon>
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishAot>false</PublishAot>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(WindowsTarget)' == 'true'">
+    <OutputType>WinExe</OutputType>
+    <ApplicationIcon>orthostreamxp.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <DefineConstants>$(DefineConstants);HAS_WINFSP</DefineConstants>
     <!-- WinFsp installs its managed API next to the native DLLs; override with -p:WinFspDir=... if needed. -->
     <WinFspDir Condition="'$(WinFspDir)' == ''">$(MSBuildProgramFiles32)\WinFsp</WinFspDir>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <SelfContained>false</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <PublishReadyToRun>true</PublishReadyToRun>
+  </PropertyGroup>
+
   <ItemGroup>
-    <!-- Image decoding only (JPEG/PNG tiles); resizing is our own code, BC1 encoding Intel's ISPC (below). -->
-    <PackageReference Include="SkiaSharp" Version="4.153.1" />
+    <AvaloniaResource Include="Gui/Assets/Icons/FluentSystemIcons-Regular.ttf;Gui/Assets/FluentSystemIcons-Regular.json;Gui/Assets/FluentSystemIcons.LICENSE;Gui/Assets/FluentSystemIcons.md;Gui/Assets/Tray/*.png;orthostreamxp.ico;orthostreamxp.png" />
+    <PackageReference Include="Avalonia" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Skia" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Controls.ColorPicker" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Controls.DataGrid" Version="11.3.12" />
+    <PackageReference Include="FluentAvaloniaUI" Version="2.5.1" />
     <PackageReference Include="Velopack" Version="1.2.161" />
-    <!-- Laminar's 7z-packed Global Scenery DSFs, read and written by OrthoGlobalXP.Core (below): its one dependency, same version. -->
-    <PackageReference Include="SharpCompress" Version="0.50.10" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="Platform/MacOs/*.cs;Platform/MountDrivers.cs" />
+    <ProjectReference Include="../OrthoStreamXP.Core/OrthoStreamXP.Core.csproj" />
+    <InternalsVisibleTo Include="OrthoStreamXP.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="Program.cs;Gui/App.axaml.cs;Gui/MainWindow.axaml.cs;Gui/AppTheme.cs;Gui/GuiHost.cs;Gui/TrayIcon.cs;Gui/MountController.cs;Gui/Icons.cs" />
+    <Compile Include="Gui/DesktopDriver.cs;Gui/ShutdownCoordinator.cs;Gui/ActivationRequests.cs" />
+    <Compile Include="Gui/Mvvm/**/*.cs;Gui/ViewModels/**/*.cs;Gui/Home/**/*.cs;Gui/Settings/**/*.cs;Gui/Scenery/**/*.cs;Gui/Addons/**/*.cs;Gui/Airports/**/*.cs;Gui/Packages/**/*.cs;Gui/Building/**/*.cs" />
+    <Compile Include="Gui/Map/TileMapModel.cs;Gui/Map/MapProjection.cs;Gui/Map/RouteView.cs;Gui/Map/Cities.cs" />
+    <Compile Include="Gui/Map/MapDrawing.cs;Gui/Map/MapInput.cs;Gui/Map/MapViewport.cs;Gui/Map/ZoomPanel.cs;Gui/Map/MapCanvas.cs;Gui/Map/Graticule.cs" />
+    <Compile Include="Gui/Map/ReportCharts.cs;Gui/Map/StreetMapTiles.cs;Gui/Map/TileMapView.cs" />
+    <Compile Include="Gui/Views/*.axaml.cs" />
+    <Compile Include="Gui/Views/StickyHeader.cs;Gui/Views/DragGhost.cs;Gui/Views/ReorderPreview.cs;Gui/Views/SceneryReorder.cs" />
+    <Compile Include="Setup/Installation/Installation.cs;Setup/Installation/AppUpdates.cs;Setup/Installation/UpdateCheck.cs" />
+    <EmbeddedResource Include="Gui/Map/cities.csv" LogicalName="OrthoStreamXP.cities.csv" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(WindowsTarget)' == 'true'">
+    <Compile Include="Platform/Windows/*.cs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -46,43 +82,15 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!--
-      Intel's ISPC Texture Compressor (MIT), the BC1 encoder (Textures\Dds\IspcBc1.cs): built by native\ispc_texcomp\build.ps1.
-      It sits next to orthostreamxp.exe, outside the single-file bundle, where the program loads it by path.
-    -->
-    <None Include="..\..\native\ispc_texcomp\ispc_texcomp.dll" Link="ispc_texcomp.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <!-- Only the example is shipped, so publishing never overwrites the user's orthostreamxp.ini. -->
+    <!-- Ship the example beside the executable and preserve the live settings. -->
     <None Update="orthostreamxp.example.ini" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
 
-  <ItemGroup>
-    <Resource Include="orthostreamxp.ico" />
-    <Resource Include="orthostreamxp.png" />
-    <!-- City names for the maps: Natural Earth's populated places (public domain). -->
-    <EmbeddedResource Include="Gui\Map\cities.csv" LogicalName="OrthoStreamXP.cities.csv" />
-    <!-- The colours of NASA GIBS's vegetation index pictures (its colour map MODIS_L3_NDVI), for the seasons' satellite record. -->
-    <EmbeddedResource Include="Textures\Vegetation\ndvi-colormap.xml" LogicalName="OrthoStreamXP.ndvi-colormap.xml" />
-    <!-- WPF projects leave these out of the implicit usings; the engine uses them everywhere. -->
-    <Using Include="System.IO" />
-    <Using Include="System.Net.Http" />
-    <!-- Windows Forms is used by name only (Gui\TrayIcon.cs): its types would clash with WPF's (Application, MessageBox, Point...). -->
-    <Using Remove="System.Windows.Forms" />
-    <Using Remove="System.Drawing" />
-  </ItemGroup>
-
-  <ItemGroup>
+  <ItemGroup Condition="'$(WindowsTarget)' == 'true'">
     <Reference Include="winfsp-msil">
       <HintPath>$(WinFspDir)\bin\winfsp-msil.dll</HintPath>
       <Private>true</Private>
     </Reference>
-  </ItemGroup>
-
-  <ItemGroup>
-    <InternalsVisibleTo Include="OrthoStreamXP.Tests" />
-    <InternalsVisibleTo Include="OrthoStreamXP.Benchmarks" />
   </ItemGroup>
 
   <ItemGroup>
@@ -107,6 +115,22 @@
         <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
       </ResolvedFileToPublish>
     </ItemGroup>
+  </Target>
+
+  <PropertyGroup Condition="'$(MacTarget)' == 'true'">
+    <MacFuseShimDir>$(MSBuildThisFileDirectory)../../native/macos_fuse</MacFuseShimDir>
+    <MacFuseShim>$(MacFuseShimDir)/liborthostreamxp_fuse.dylib</MacFuseShim>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MacTarget)' == 'true'">
+    <None Include="$(MacFuseShim)" Link="liborthostreamxp_fuse.dylib"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
+          ExcludeFromSingleFile="true" />
+  </ItemGroup>
+  <Target Name="BuildMacFuseShim" BeforeTargets="PrepareForBuild"
+          Condition="'$(MacTarget)' == 'true' and $([MSBuild]::IsOSPlatform('OSX')) and '$(MacFuseShim)' == '$(MacFuseShimDir)/liborthostreamxp_fuse.dylib'"
+          Inputs="$(MacFuseShimDir)/build-macos.sh;$(MacFuseShimDir)/darwin_fuse_abi.h;$(MacFuseShimDir)/fuse_shim.c;$(MacFuseShimDir)/fuse_shim.h"
+          Outputs="$(MacFuseShim)">
+    <Exec Command="bash &quot;$(MacFuseShimDir)/build-macos.sh&quot;" />
   </Target>
 
 </Project>

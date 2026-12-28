@@ -1,5 +1,5 @@
 using System.Globalization;
-using System.Windows;
+using Avalonia;
 using OrthoStreamXP.Setup;
 
 namespace OrthoStreamXP.Gui;
@@ -39,13 +39,17 @@ internal static class Cities
             Size size = measure(city.Name);
             // The dot, then the name to its right.
             var box = new Rect(p.X - 4, p.Y - size.Height / 2 - 2, size.Width + 12, size.Height + 4);
-            if (box.Left < 0 || box.Top < 0 || box.Right > width || box.Bottom > height || placed.Any(r => r.IntersectsWith(box))) continue;
+            if (box.Left < 0 || box.Top < 0 || box.Right > width || box.Bottom > height || placed.Any(r => Overlap(r, box))) continue;
             placed.Add(box);
             labels.Add(new CityLabel(city.Name, p.X, p.Y));
             if (labels.Count >= max) break;
         }
         return labels;
     }
+
+    internal static bool Overlap(Rect left, Rect right) =>
+        left.Intersects(right) || (left.Left <= right.Right && right.Left <= left.Right &&
+            left.Top <= right.Bottom && right.Top <= left.Bottom);
 
     private static City[] Load()
     {

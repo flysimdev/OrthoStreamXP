@@ -27,7 +27,7 @@ Photo scenery packages bring their own, more detailed ground. Some airports then
 
 ## How it works
 
-OrthoStreamXP never changes an airport's own files. It puts a copy of the airport, marked to be flattened, in a scenery package of its own: **OrthoStreamXP Flattened Airports** in X-Plane's `Custom Scenery` folder. It lists that package in X-Plane's scenery list just above the scenery the airport comes from, because X-Plane uses an airport from the highest package in the list that has it. **Open the folder** opens the package in Explorer.
+OrthoStreamXP never changes an airport's own files. It puts a copy of the airport, marked to be flattened, in a scenery package of its own: **OrthoStreamXP Flattened Airports** in X-Plane's `Custom Scenery` folder. It lists that package in X-Plane's scenery list just above the scenery the airport comes from, because X-Plane uses an airport from the highest package in the list that has it. **Open the folder** opens the package in Explorer or Finder.
 
 **Undo** takes the airport's copy out of the package. Undoing the last one removes the package and its line in the scenery list.
 

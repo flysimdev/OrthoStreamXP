@@ -1,0 +1,466 @@
+<UserControl x:Class="OrthoStreamXP.Gui.HomeView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:gui="using:OrthoStreamXP.Gui"
+             xmlns:tuning="using:OrthoStreamXP.Tuning"
+             x:ClassModifier="internal" x:DataType="gui:HomeViewModel">
+    <UserControl.Styles>
+        <Style Selector="Border.NoticeBar">
+            <Setter Property="Background" Value="{DynamicResource InfoBarInformationalSeverityBackgroundBrush}" />
+        </Style>
+        <Style Selector="TextBlock.NoticeGlyph">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorAttentionBrush}" />
+        </Style>
+        <Style Selector="Border.NoticeBar.error">
+            <Setter Property="Background" Value="{DynamicResource InfoBarErrorSeverityBackgroundBrush}" />
+        </Style>
+        <Style Selector="Border.NoticeBar.error TextBlock.NoticeGlyph">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        </Style>
+        <Style Selector="Border.NoticeBar.warning">
+            <Setter Property="Background" Value="{DynamicResource InfoBarWarningSeverityBackgroundBrush}" />
+        </Style>
+        <Style Selector="Border.NoticeBar.warning TextBlock.NoticeGlyph">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+        </Style>
+        <Style Selector="Border.NoticeBar.success">
+            <Setter Property="Background" Value="{DynamicResource InfoBarSuccessSeverityBackgroundBrush}" />
+        </Style>
+        <Style Selector="Border.NoticeBar.success TextBlock.NoticeGlyph">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+        </Style>
+        <Style Selector="Border.StatusDisc">
+            <Setter Property="Background" Value="{DynamicResource ControlStrongFillColorDefaultBrush}" />
+        </Style>
+        <Style Selector="Border.StatusDisc.good">
+            <Setter Property="Background" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+        </Style>
+        <Style Selector="Border.StatusDisc.ready">
+            <Setter Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+        </Style>
+        <Style Selector="Border.StatusDisc.busy">
+            <Setter Property="Background" Value="{DynamicResource SystemFillColorCautionBrush}" />
+        </Style>
+        <Style Selector="Border.StatusDisc.error">
+            <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        </Style>
+        <Style Selector="Border.VerdictBar">
+            <Setter Property="Background" Value="{DynamicResource InfoBarSuccessSeverityBackgroundBrush}" />
+        </Style>
+        <Style Selector="Border.VerdictBar TextBlock.VerdictGlyph">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+            <Setter Property="Text" Value="{x:Static gui:Icons.Completed}" />
+        </Style>
+        <Style Selector="Border.VerdictBar.fair">
+            <Setter Property="Background" Value="{DynamicResource InfoBarWarningSeverityBackgroundBrush}" />
+        </Style>
+        <Style Selector="Border.VerdictBar.fair TextBlock.VerdictGlyph">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+            <Setter Property="Text" Value="{x:Static gui:Icons.Warning}" />
+        </Style>
+        <Style Selector="Border.VerdictBar.poor">
+            <Setter Property="Background" Value="{DynamicResource InfoBarErrorSeverityBackgroundBrush}" />
+        </Style>
+        <Style Selector="Border.VerdictBar.poor TextBlock.VerdictGlyph">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+            <Setter Property="Text" Value="{x:Static gui:Icons.ErrorBadge}" />
+        </Style>
+        <Style Selector="Border.ReportDisc">
+            <Setter Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+        </Style>
+        <Style Selector="Grid.ReportFigure.good Border.ReportDisc">
+            <Setter Property="Background" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+        </Style>
+        <Style Selector="Grid.ReportFigure.fair Border.ReportDisc">
+            <Setter Property="Background" Value="{DynamicResource SystemFillColorCautionBrush}" />
+        </Style>
+        <Style Selector="Grid.ReportFigure.poor Border.ReportDisc">
+            <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        </Style>
+        <Style Selector="Grid.ReportFigure.poor TextBlock.ReportValue">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        </Style>
+        <Style Selector="Border.Step">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+        </Style>
+        <Style Selector="Border.Step > TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Grid.PackageEntry.unmounted">
+            <Setter Property="Opacity" Value="0.6" />
+        </Style>
+    </UserControl.Styles>
+
+    <UserControl.Resources>
+        <!-- A notice: coloured like a Windows 11 InfoBar -->
+        <DataTemplate x:Key="NoticeTemplate" x:DataType="gui:Notice">
+            <Border Classes="NoticeBar" CornerRadius="6" Padding="14,12" Margin="0,8,0,0" BorderThickness="1"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    Classes.error="{Binding Severity, Converter={StaticResource Is}, ConverterParameter=Error}"
+                    Classes.warning="{Binding Severity, Converter={StaticResource Is}, ConverterParameter=Warning}"
+                    Classes.success="{Binding Severity, Converter={StaticResource Is}, ConverterParameter=Success}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Classes="Icon NoticeGlyph" Text="{Binding Glyph}" VerticalAlignment="Top" Margin="0,2,12,0" />
+                    <StackPanel Grid.Column="1">
+                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                    </StackPanel>
+                    <Button Grid.Column="2" Content="{Binding ActionLabel}" Command="{Binding Action}" CommandParameter="{Binding ActionParameter}"
+                            Margin="16,0,0,0" VerticalAlignment="Center" IsVisible="{Binding ActionLabel, Converter={StaticResource Visible}}" />
+                </Grid>
+            </Border>
+        </DataTemplate>
+        <DataTemplate x:Key="ReportVerdictTemplate" x:DataType="tuning:ReportVerdict">
+            <Border Name="ReportVerdictBar" Classes="VerdictBar" CornerRadius="6" Padding="14,12" BorderThickness="1"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    Classes.fair="{Binding Rating, Converter={StaticResource Is}, ConverterParameter=Fair}"
+                    Classes.poor="{Binding Rating, Converter={StaticResource Is}, ConverterParameter=Poor}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Classes="Icon VerdictGlyph" FontSize="20" VerticalAlignment="Top" Margin="0,1,12,0" />
+                    <StackPanel Grid.Column="1">
+                        <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <ScrollViewer Name="HomeScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="36,28,36,36" MaxWidth="980">
+            <Grid>
+                <TextBlock Text="Home" Classes="PageTitle" />
+                <Button Command="{Binding CheckForUpdates}" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="12,4"
+                        ToolTip.Tip="Look for a new version of OrthoStreamXP now" AutomationProperties.Name="{Binding CheckForUpdatesText}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Classes="Icon" Text="{x:Static gui:Icons.Refresh}" Margin="0,0,8,0" />
+                        <TextBlock Text="{Binding CheckForUpdatesText}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+
+            <!-- Notices (a new version first among them) above everything else -->
+            <ItemsControl ItemsSource="{Binding Notices}" ItemTemplate="{StaticResource NoticeTemplate}" Focusable="False" Margin="0,8,0,0" />
+
+            <!-- What is happening, and the one button that matters -->
+            <Border Classes="Card" Padding="24,20" Margin="0,16,0,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border Name="StatusDisc" Classes="StatusDisc" Width="56" Height="56" CornerRadius="28" VerticalAlignment="Top"
+                            Classes.good="{Binding StatusKind, Converter={StaticResource Is}, ConverterParameter=Good}"
+                            Classes.ready="{Binding StatusKind, Converter={StaticResource Is}, ConverterParameter=Ready}"
+                            Classes.busy="{Binding StatusKind, Converter={StaticResource Is}, ConverterParameter=Busy}"
+                            Classes.error="{Binding StatusKind, Converter={StaticResource Is}, ConverterParameter=Error}">
+                        <TextBlock Classes="Icon" Text="{Binding StatusGlyph}" FontSize="26"
+                                   Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="20,2,20,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding StatusTitle}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                        <TextBlock Text="{Binding StatusText}" Classes="Secondary" Margin="0,4,0,0" />
+                        <ProgressBar IsIndeterminate="True" Margin="0,12,0,0" MaxWidth="320" HorizontalAlignment="Stretch"
+                                     IsVisible="{Binding IsBusy}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                        <Button Command="{Binding StartStop}" Classes="accent" MinWidth="148" MinHeight="40"
+                                Padding="20,6" FontSize="15" HorizontalAlignment="Right" AutomationProperties.Name="{Binding StartStopText}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Classes="Icon" Text="{Binding StartStopGlyph}" Margin="0,0,10,0" />
+                                <TextBlock Text="{Binding StartStopText}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding Fly}" MinWidth="148" MinHeight="34" Padding="16,4" Margin="0,8,0,0" HorizontalAlignment="Right"
+                                ToolTip.Tip="{Binding FlyToolTip}" AutomationProperties.Name="{Binding FlyText}"
+                                IsVisible="{Binding ShowFly}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Classes="Icon" Text="{x:Static gui:Icons.Airplane}" Margin="0,0,10,0" />
+                                <TextBlock Text="{Binding FlyText}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <CheckBox Content="Start when OrthoStreamXP opens" Classes="Switch" IsChecked="{Binding AutoStart, Mode=TwoWay}" Margin="0,12,0,0" HorizontalAlignment="Right" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- After a flight: what the tuning suggests, to apply or not -->
+            <Border Name="ReviewPanel" Classes="Card" Padding="24,20" Margin="0,16,0,0" IsVisible="{Binding ShowReview}">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Classes="Icon" Text="{x:Static gui:Icons.Diagnostic}" FontSize="22" VerticalAlignment="Top" Margin="0,2,14,0"
+                                   Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Text="{Binding ReviewTitle}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding ReviewText}" Classes="Secondary" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding ReviewRows}" Focusable="False" Margin="36,8,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="gui:ReviewRow">
+                                <StackPanel Margin="0,10,0,0">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Setting}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,16,0" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Change}" FontWeight="SemiBold" />
+                                    </Grid>
+                                    <TextBlock Text="{Binding Why}" Classes="Secondary" Margin="0,2,0,0" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+                        <Button Content="Apply" Command="{Binding ApplyReview}" Classes="accent" MinWidth="96"
+                                IsVisible="{Binding CanApplyReview}" />
+                        <Button Content="No, thanks" Command="{Binding DismissReview}" MinWidth="96" Margin="8,0,0,0" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- After a flight: how it went -->
+            <StackPanel Name="ReportPanel" IsVisible="{Binding ShowReport}">
+                <TextBlock Text="{Binding ReportTitle}" Classes="SectionTitle" />
+                <Border>
+                    <StackPanel>
+                        <!-- The verdict: smooth, a few blurry moments, or often blurry -->
+                        <ContentControl Content="{Binding ReportVerdict}" ContentTemplate="{StaticResource ReportVerdictTemplate}" />
+
+                        <!-- The figures, each with what it means -->
+                        <ItemsControl Name="ReportFigures" ItemsSource="{Binding ReportStats}" Focusable="False" Margin="0,12,0,0">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="gui:ReportStatRow">
+                                    <Grid Classes="ReportFigure" Margin="0,6,16,6"
+                                          Classes.good="{Binding Stat.Rating, Converter={StaticResource Is}, ConverterParameter=Good}"
+                                          Classes.fair="{Binding Stat.Rating, Converter={StaticResource Is}, ConverterParameter=Fair}"
+                                          Classes.poor="{Binding Stat.Rating, Converter={StaticResource Is}, ConverterParameter=Poor}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Classes="ReportDisc" Width="36" Height="36" CornerRadius="18" VerticalAlignment="Top" Margin="0,2,12,0">
+                                            <TextBlock Classes="Icon" Text="{Binding Glyph}" Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Text="{Binding Stat.Title}" Classes="Caption" />
+                                            <TextBlock Classes="ReportValue" Text="{Binding Stat.Value}" FontSize="18" FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding Stat.Text}" Classes="Caption" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Grid Margin="0,16,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="2*" />
+                                <ColumnDefinition Width="16" />
+                                <ColumnDefinition Width="*" MinWidth="300" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <gui:FlightChart Report="{Binding Report}" Height="170" />
+                                <WrapPanel Margin="40,8,0,0">
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,18,4">
+                                        <Grid Width="16" Height="10" Margin="0,0,6,0">
+                                            <Rectangle Fill="{DynamicResource AccentFillColorDefaultBrush}" Opacity="0.35" />
+                                            <Rectangle Stroke="{DynamicResource AccentFillColorDefaultBrush}" StrokeThickness="1" />
+                                        </Grid>
+                                        <TextBlock Text="Download speed (Mbit/s, left)" Classes="Caption" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,18,4">
+                                        <Rectangle Width="16" Height="2.5" Fill="{DynamicResource SystemFillColorSuccessBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="Textures built a minute (right)" Classes="Caption" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,18,4">
+                                        <Rectangle Width="2.5" Height="10" Fill="{DynamicResource SystemFillColorCriticalBrush}" Margin="0,0,6,0" />
+                                        <TextBlock Text="Blurry moment" Classes="Caption" />
+                                    </StackPanel>
+                                </WrapPanel>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" HorizontalAlignment="Left">
+                                <gui:RouteMap Report="{Binding Report}" Backdrop="{Binding ReportBackdrop}" Width="300" Height="170" />
+                                <WrapPanel Margin="0,8,0,0">
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,14,4">
+                                        <Ellipse Width="10" Height="10" Fill="{DynamicResource SystemFillColorSuccessBrush}" Margin="0,0,6,0" />
+                                        <TextBlock Text="Start" Classes="Caption" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,14,4">
+                                        <Ellipse Width="10" Height="10" Fill="{DynamicResource TextFillColorPrimaryBrush}" Margin="0,0,6,0" />
+                                        <TextBlock Text="End" Classes="Caption" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,14,4">
+                                        <Ellipse Width="10" Height="10" Fill="{DynamicResource SystemFillColorCriticalBrush}" Margin="0,0,6,0" />
+                                        <TextBlock Text="Blurry here" Classes="Caption" />
+                                    </StackPanel>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- First time: how it works -->
+            <StackPanel IsVisible="{Binding ShowGettingStarted}">
+                <TextBlock Text="How it works" Classes="SectionTitle" />
+                <Border Classes="Card" Padding="20">
+                    <UniformGrid Columns="3">
+                        <Grid Margin="0,0,16,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Classes="Step"><TextBlock Text="1" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                            <StackPanel Grid.Column="1" Margin="12,3,0,0">
+                                <TextBlock Text="Start OrthoStreamXP" FontWeight="SemiBold" />
+                                <TextBlock Classes="Secondary" Margin="0,4,0,0"
+                                           Text="It shows your scenery packages to X-Plane, with photos added as they are needed." />
+                            </StackPanel>
+                        </Grid>
+                        <Grid Margin="0,0,16,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Classes="Step"><TextBlock Text="2" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                            <StackPanel Grid.Column="1" Margin="12,3,0,0">
+                                <TextBlock Text="Start X-Plane" FontWeight="SemiBold" />
+                                <TextBlock Classes="Secondary" Margin="0,4,0,0"
+                                           Text="Load a flight. OrthoStreamXP downloads the pictures and builds them ahead of the aircraft." />
+                            </StackPanel>
+                        </Grid>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Classes="Step"><TextBlock Text="3" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                            <StackPanel Grid.Column="1" Margin="12,3,0,0">
+                                <TextBlock Text="Fly" FontWeight="SemiBold" />
+                                <TextBlock Classes="Secondary" Margin="0,4,0,0"
+                                           Text="A new area takes a few minutes to load the first time; after that it comes from the cache." />
+                            </StackPanel>
+                        </Grid>
+                    </UniformGrid>
+                </Border>
+            </StackPanel>
+
+            <!-- Live numbers -->
+            <StackPanel IsVisible="{Binding ShowStats}">
+                <TextBlock Text="{Binding StatsTitle}" Classes="SectionTitle" />
+                <UniformGrid Columns="4">
+                    <Border Classes="Card" Margin="0,0,8,0">
+                        <StackPanel>
+                            <TextBlock Text="{Binding TexturesValue}" Classes="StatValue" />
+                            <TextBlock Text="textures given to X-Plane" Classes="Caption" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="Card" Margin="4,0">
+                        <StackPanel>
+                            <TextBlock Text="{Binding ReadyAheadValue}" Classes="StatValue" />
+                            <TextBlock Text="{Binding ReadyAheadCaption}" Classes="Caption" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="Card" Margin="4,0">
+                        <StackPanel>
+                            <TextBlock Text="{Binding BuildingValue}" Classes="StatValue" />
+                            <TextBlock Text="being built now" Classes="Caption" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="Card" Margin="8,0,0,0">
+                        <StackPanel>
+                            <TextBlock Text="{Binding SpeedValue}" Classes="StatValue" />
+                            <TextBlock Text="{Binding SpeedCaption}" Classes="Caption" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
+            </StackPanel>
+
+            <!-- X-Plane and quality -->
+            <UniformGrid Columns="2" Margin="0,20,0,0">
+                <Border Classes="Card" Margin="0,0,6,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Classes="Icon" Text="{Binding XPlaneGlyph}" FontSize="22" VerticalAlignment="Top" Margin="0,2,14,0" />
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Text="X-Plane" Classes="Caption" />
+                            <TextBlock Text="{Binding XPlaneTitle}" FontSize="16" FontWeight="SemiBold" Margin="0,2,0,0" />
+                            <TextBlock Text="{Binding XPlaneText}" Classes="Secondary" Margin="0,6,0,0" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+                <Border Classes="Card" Margin="6,0,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Classes="Icon" Text="{x:Static gui:Icons.Photo}" FontSize="22" VerticalAlignment="Top" Margin="0,2,14,0" />
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Text="Quality" Classes="Caption" />
+                            <TextBlock Text="{Binding QualityTitle}" FontSize="16" FontWeight="SemiBold" Margin="0,2,0,0" />
+                            <TextBlock Text="{Binding QualityText}" Classes="Secondary" Margin="0,6,0,0" />
+                            <Button Content="Change quality" Classes="LinkButton" Command="{Binding ChangeQuality}" Margin="0,8,0,0" HorizontalAlignment="Left" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </UniformGrid>
+
+            <!-- Packages -->
+            <StackPanel IsVisible="{Binding Packages.Count, Converter={StaticResource Visible}}">
+                <TextBlock Text="Scenery packages" Classes="SectionTitle" />
+                <TextBlock Text="{Binding PackagesCaption}" Classes="Caption" Margin="2,-4,0,8" />
+                <ItemsControl ItemsSource="{Binding Packages}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="gui:PackageRow">
+                            <Border Classes="Card RowCard" MinHeight="0">
+                                <Grid Classes="PackageEntry" Classes.unmounted="{Binding !IsMounted}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Classes="Icon" Text="{x:Static gui:Icons.Folder}" Margin="0,0,14,0" />
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding Where}" Classes="Caption" />
+                                    </StackPanel>
+                                    <CheckBox Grid.Column="2" Classes="Switch" IsChecked="{Binding IsMounted, Mode=TwoWay}" IsEnabled="{Binding CanSwitch}"
+                                              IsCheckedChanged="OnPackageToggleChanged"
+                                              VerticalAlignment="Center" ToolTip.Tip="Mount this package (show it to X-Plane) at the next start"
+                                              ToolTip.ShowOnDisabled="True"
+                                              AutomationProperties.Name="{Binding Name, StringFormat='Mount {0}'}" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

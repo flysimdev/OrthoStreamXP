@@ -17,15 +17,16 @@ internal enum ProblemAction
     OpenSettings,
     RunSetup,
     OpenCustomScenery,
-    DownloadWinFsp,
+    DownloadDriver,
 }
 
 /// <summary>A problem in plain words: what happened, and what to do about it.</summary>
 internal sealed record UserProblem(string Title, string Message, ProblemAction Action = ProblemAction.None, string? ActionLabel = null);
 
 /// <summary>Starts and stops the mount for the window, and turns failures into <see cref="UserProblem"/>s.</summary>
-internal sealed class MountController : ObservableObject
+internal sealed class MountController(string? settingsPath = null, Func<IMountDriver>? driverFactory = null) : ObservableObject, IDisposable
 {
+    private readonly string _settingsPath = settingsPath ?? SettingsDocument.DefaultPath;
     private MountState _state;
     private UserProblem? _problem;
     private MountSession? _session;
@@ -39,6 +40,7 @@ internal sealed class MountController : ObservableObject
             if (!Set(ref _state, value)) return;
             Raise(nameof(IsRunning));
             Raise(nameof(IsStopped));
+            Raise(nameof(IsTransitioning));
             RelayCommand.Refresh();
         }
     }
@@ -46,6 +48,8 @@ internal sealed class MountController : ObservableObject
     public bool IsRunning => State == MountState.Running;
 
     public bool IsStopped => State == MountState.Stopped;
+
+    public bool IsTransitioning => State is MountState.Starting or MountState.Stopping;
 
     /// <summary>Why the last start failed, until the next start.</summary>
     public UserProblem? Problem
@@ -67,7 +71,7 @@ internal sealed class MountController : ObservableObject
     public IReadOnlyList<string> ChangedSinceStart()
     {
         if (StartedWith is not { } started || State != MountState.Running) return [];
-        string path = SettingsDocument.DefaultPath;
+        string path = _settingsPath;
         DateTime written = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : default;
         if (_changes is { } known && known.Written == written) return known.Names;
         IReadOnlyDictionary<string, string> now = SettingsDocument.Load(path).Values();
@@ -105,74 +109,202 @@ internal sealed class MountController : ObservableObject
         private set => Set(ref _lastReview, value);
     }
 
-    public async Task StartAsync()
+    private readonly Lock _operations = new();
+    private readonly CancellationTokenSource _forcedStartupStop = new();
+    private Task<(MountSession Session, IReadOnlyDictionary<string, string> Values)>? _workerStart;
+    private Task? _starting, _pendingStop, _cleanup;
+    private readonly List<Task> _detachedSessions = [];
+    private int _preventStarts;
+
+    public bool StartsBlocked => Volatile.Read(ref _preventStarts) != 0;
+    public void BlockStarts() => Interlocked.Exchange(ref _preventStarts, 1);
+    public void AllowStarts() => Interlocked.Exchange(ref _preventStarts, 0);
+
+    public Task StartAsync()
     {
-        if (State != MountState.Stopped) return;
-        Problem = null;
-        LastReview = null;
-        State = MountState.Starting;
-        Log.Step("Starting OrthoStreamXP");
-        try
+        lock (_operations)
         {
-            if (!SystemCheck.WinFspInstalled())
+            if (StartsBlocked || State != MountState.Stopped || _starting is { IsCompleted: false })
+                return _starting ?? Task.CompletedTask;
+            CancellationToken token = _forcedStartupStop.Token;
+            _cleanup = null;
+            _workerStart = Task.Run(() =>
             {
-                Problem = new UserProblem("WinFsp is needed",
-                    "OrthoStreamXP shows the scenery to X-Plane through WinFsp, a free file-system driver. Install it, restart your computer, then press Start again.",
-                    ProblemAction.DownloadWinFsp, "Get WinFsp");
-                State = MountState.Stopped;
-                return;
-            }
-            string path = SettingsDocument.DefaultPath;
-            _session = await Task.Run(() =>
-            {
+                IMountDriver driver = driverFactory?.Invoke() ?? MountDrivers.Current;
+                DesktopDriver status = DesktopDriver.Probe(driver);
+                if (!status.Available) throw new MissingDriverException(status);
+                string path = _settingsPath;
                 SettingsDocument document = SettingsDocument.Load(path);
-                StartedWith = document.Values();
-                _changes = null;
                 MountSettings settings = MountSettings.FromValues(document.Parse(), console: false);
                 Log.Configure(settings.LogOutput, settings.LogPath, settings.LogDetail);
                 if (settings.LogOutput.HasFlag(LogOutput.File)) Log.Info($"Log file: {settings.LogPath}{(settings.LogDetail ? " (detailed)" : "")}");
                 Log.Info($"Settings file: {path}");
-                return MountSession.Start(settings);
-            }).ConfigureAwait(true);
-            XPlaneWasRunningAtStart = SystemCheck.IsXPlaneRunning();
-            StartedAt = DateTime.Now;
-            State = MountState.Running;
-        }
-        catch (Exception ex) when (ex is SettingsException or IOException or UnauthorizedAccessException or DllNotFoundException
-                                       or TypeInitializationException or BadImageFormatException or InvalidOperationException)
-        {
-            Log.Error("OrthoStreamXP could not start", ex);
-            Problem = Explain(ex);
-            _session = null;
-            State = MountState.Stopped;
+                return (MountSession.Start(settings, driver, token), document.Values());
+            }, token);
+
+            // Register the publishing task before State subscribers can request a stop.
+            var published = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _starting = published.Task;
+            Problem = null;
+            LastReview = null;
+            State = MountState.Starting;
+            Log.Step("Starting OrthoStreamXP");
+            UiWork.Observe(() => PublishStartAsync(_workerStart, published));
+            return _starting;
         }
     }
 
-    /// <param name="hurry">Windows is ending the session: do not wait long for builds still running.</param>
-    public async Task StopAsync(bool hurry = false)
+    private async Task PublishStartAsync(Task<(MountSession Session, IReadOnlyDictionary<string, string> Values)> started,
+        TaskCompletionSource published)
     {
-        if (State != MountState.Running || _session is not { } session) return;
-        State = MountState.Stopping;
         try
         {
-            await Task.Run(async () =>
-            {
-                await session.StopAsync(hurry).ConfigureAwait(false);
-                session.Dispose();
-                // The streamed textures' RAM copies were large arrays. An ordinary collection frees them but keeps the
-                // memory for reuse (3.9 GB stayed with an idle window); an aggressive one gives it back to Windows.
-                GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
-            }).ConfigureAwait(true);
-            Log.Step("OrthoStreamXP stopped: the photo scenery is no longer shown to X-Plane");
+            var result = await started.ConfigureAwait(true);
+            _session = result.Session;
+            StartedWith = result.Values;
+            _changes = null;
+            XPlaneWasRunningAtStart = SystemCheck.IsXPlaneRunning() == true;
+            StartedAt = DateTime.Now;
+            State = MountState.Running;
+            UiWork.Observe(() => ObserveCompletionAsync(result.Session));
+        }
+        catch (OperationCanceledException) when (_forcedStartupStop.IsCancellationRequested)
+        {
+            TrackStartupRollback(started.Exception?.GetBaseException());
+            State = MountState.Stopped;
+        }
+        catch (Exception ex)
+        {
+            TrackStartupRollback(ex);
+            Log.Error("OrthoStreamXP could not start", ex);
+            Problem = ex is MissingDriverException missing
+                ? new UserProblem("The filesystem driver is unavailable", missing.Driver.Remediation,
+                    ProblemAction.DownloadDriver, missing.Driver.DownloadLabel)
+                : Explain(ex);
+            State = _session is null ? MountState.Stopped : MountState.Running;
         }
         finally
         {
+            published.TrySetResult();
+        }
+    }
+
+    private void TrackStartupRollback(Exception? error)
+    {
+        if (error?.Data[nameof(MountSession.CleanupCompletion)] is Task cleanup) TrackDetached(cleanup);
+    }
+
+    private void TrackDetached(Task cleanup)
+    {
+        _detachedSessions.RemoveAll(task => task.IsCompletedSuccessfully);
+        if (!cleanup.IsCompletedSuccessfully) _detachedSessions.Add(cleanup);
+    }
+
+    public async Task VerifyStoppedForUpdateAsync()
+    {
+        if (!IsStopped || _session is not null)
+            throw new InvalidOperationException("Stop all scenery mounts before installing the update.");
+        await Task.WhenAll(_detachedSessions).WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(true);
+    }
+
+    public Task WhenStableAsync() => _pendingStop is { IsCompleted: false } stop ? stop : _starting ?? Task.CompletedTask;
+
+    public Task StopAsync(bool hurry = false)
+    {
+        if (_pendingStop is { IsCompleted: false })
+        {
+            if (hurry && _session is { } active) UiWork.Observe(() => CleanUpAsync(active, hurry: true));
+            return _pendingStop;
+        }
+        return _pendingStop = StopCoreAsync(hurry);
+    }
+
+    // Only this path is used by OS callbacks. It can complete while the UI is blocked in a native callback or dialog.
+    public async Task StopForSessionEndAsync()
+    {
+        BlockStarts();
+        await _forcedStartupStop.CancelAsync().ConfigureAwait(false);
+        Task<(MountSession Session, IReadOnlyDictionary<string, string> Values)>? starting;
+        lock (_operations) starting = _workerStart;
+        if (starting is null) return;
+        MountSession session;
+        try
+        {
+            (session, _) = await starting.ConfigureAwait(false);
+        }
+        catch (Exception ex) when (!ex.Data.Contains("Mount cleanup"))
+        {
+            return; // Startup either never mounted or completed its rollback.
+        }
+        await CleanUpAsync(session, hurry: true).ConfigureAwait(false);
+    }
+
+    private Task CleanUpAsync(MountSession session, bool hurry)
+    {
+        lock (_operations)
+        {
+            if (hurry)
+            {
+                Task expedited = session.StopAsync(hurry: true);
+                if (_cleanup is null || _cleanup.IsFaulted || _cleanup.IsCanceled) _cleanup = FinishAsync(expedited);
+            }
+            return _cleanup is null || _cleanup.IsFaulted || _cleanup.IsCanceled
+                ? _cleanup = FinishAsync(session.StopAsync())
+                : _cleanup;
+        }
+
+        async Task FinishAsync(Task stop)
+        {
+            await stop.ConfigureAwait(false);
+            // A hurried stop returns once detached. MountSession retains its workers until they finish.
+            session.Dispose();
+        }
+    }
+
+    private async Task StopCoreAsync(bool hurry)
+    {
+        await Task.Yield();
+        if (_starting is { } starting) await starting.ConfigureAwait(true);
+        if (_session is not { } session) return;
+        State = MountState.Stopping;
+        try
+        {
+            await CleanUpAsync(session, hurry).ConfigureAwait(true);
+            Log.Step("OrthoStreamXP stopped: the photo scenery is no longer shown to X-Plane");
             LastReview = session.Review;
             LastReport = session.Report;
+            TrackDetached(session.CleanupCompletion);
             _session = null;
             StartedWith = null;
             State = MountState.Stopped;
         }
+        catch (Exception ex)
+        {
+            Log.Error("OrthoStreamXP could not finish stopping", ex);
+            Problem = new UserProblem("The scenery could not be unmounted", ex.Message);
+            State = MountState.Running;
+        }
+    }
+
+    private async Task ObserveCompletionAsync(MountSession session)
+    {
+        try
+        {
+            await session.Completion.ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            if (!ReferenceEquals(_session, session) || State != MountState.Running) return;
+            Problem = new UserProblem("The scenery disconnected", ex.Message);
+            await StopAsync(hurry: true).ConfigureAwait(true);
+        }
+    }
+
+    public void Dispose() => _forcedStartupStop.Dispose();
+
+    private sealed class MissingDriverException(DesktopDriver driver) : Exception(driver.Status)
+    {
+        public DesktopDriver Driver { get; } = driver;
     }
 
     /// <summary>Turns a start failure into words and a way out.</summary>
@@ -186,6 +318,8 @@ internal sealed class MountController : ObservableObject
                     ProblemAction.OpenSettings, "Open settings");
             if (message.Contains("must not already exist", StringComparison.Ordinal))
             {
+                if (message.Contains("mounted volume", StringComparison.Ordinal))
+                    return new UserProblem("A scenery folder is in the way", message, ProblemAction.OpenCustomScenery, "Open Custom Scenery");
                 string folder = message[(message.IndexOf(": ", StringComparison.Ordinal) + 2)..];
                 int end = folder.IndexOf(" (", StringComparison.Ordinal);
                 string name = Path.GetFileName(end > 0 ? folder[..end] : folder);
@@ -207,10 +341,12 @@ internal sealed class MountController : ObservableObject
                     ProblemAction.OpenSettings, "Open settings");
             return new UserProblem("A setting needs attention", message, ProblemAction.OpenSettings, "Open settings");
         }
-        if (ex is DllNotFoundException or TypeInitializationException or BadImageFormatException
-            || message.Contains("WinFsp", StringComparison.Ordinal) || message.Contains("winfsp", StringComparison.OrdinalIgnoreCase))
+        if (OperatingSystem.IsWindows() && (ex is DllNotFoundException or TypeInitializationException or BadImageFormatException
+            || message.Contains("winfsp", StringComparison.OrdinalIgnoreCase)))
             return new UserProblem("WinFsp could not show the scenery",
-                $"{message} If you installed WinFsp or OrthoStreamXP since Windows last started, restart your computer. Otherwise installing (or repairing) WinFsp usually fixes this.", ProblemAction.DownloadWinFsp, "Get WinFsp");
+                $"{message} If you installed WinFsp or OrthoStreamXP since Windows last started, restart your computer. Otherwise installing (or repairing) WinFsp usually fixes this.", ProblemAction.DownloadDriver, "Get WinFsp");
+        if (message.Contains("must not already exist", StringComparison.Ordinal))
+            return new UserProblem("A scenery folder is in the way", message, ProblemAction.OpenCustomScenery, "Open Custom Scenery");
         if (ex is UnauthorizedAccessException)
             return new UserProblem("A folder cannot be written",
                 $"{message} Choose a cache folder you can write to, such as one in your user folder.", ProblemAction.OpenSettings, "Open settings");

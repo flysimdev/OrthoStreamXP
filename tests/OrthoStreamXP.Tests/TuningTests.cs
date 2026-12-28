@@ -211,7 +211,7 @@ public sealed class TuningTests : IDisposable
 
     private SettingsDocument Settings(QualityPreset preset)
     {
-        SettingsDocument settings = SettingsDocument.CreateNew(_tree.PathOf("orthostreamxp.ini"), @"C:\X-Plane 12", @"C:\Packages", @"D:\cache", preset);
+        SettingsDocument settings = SettingsDocument.CreateNew(_tree.PathOf("orthostreamxp.ini"), _tree.PathOf("X-Plane 12"), _tree.PathOf("Base Packages"), _tree.PathOf("Cache"), preset);
         settings.Set("download-workers", 160);
         return settings;
     }
@@ -367,7 +367,7 @@ public sealed class GraphicsMemoryTests : IDisposable
     }
 }
 
-/// <summary>The recommended preset: the sharpest the graphics card, the connection and the last flight allow.</summary>
+/// <summary>The recommended preset: the sharpest the graphics memory budget, the connection and the last flight allow.</summary>
 public sealed class PresetAdvisorTests
 {
     private const long Gb = 1L << 30;
@@ -445,11 +445,11 @@ public sealed class PresetAdvisorTests
         Dictionary<string, PresetFit> fits = Assess(7 * Gb, [Flight("level0_4096-4096", 150)]);
         Assert.Equal(TextureResolution.Medium, fits["Ultra"].Resolution);
         Assert.Equal(TextureResolution.Low, fits["Extra"].Resolution);
-        Assert.Equal("Also suits your PC at Low resolution: at Full its textures would not fit your 7 GB graphics card.", fits["Extra"].Text);
+        Assert.Equal("Also suits your PC at Low resolution: at Full its textures would not fit your 7 GB graphics memory budget.", fits["Extra"].Text);
         Assert.Equal(TextureResolution.Full, fits["Sharp"].Resolution);
 
         // 5 GB is X-Plane's own: nothing fits.
-        Assert.All(Assess(5 * Gb, [Flight("level0_4096-4096", 150)]).Values, f => Assert.StartsWith("Too large for your 5 GB graphics card", f.Text, StringComparison.Ordinal));
+        Assert.All(Assess(5 * Gb, [Flight("level0_4096-4096", 150)]).Values, f => Assert.StartsWith("Too large for your 5 GB graphics memory budget", f.Text, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -457,7 +457,7 @@ public sealed class PresetAdvisorTests
     {
         Dictionary<string, PresetFit> fits = Assess(16 * Gb, []);
         Assert.Equal("Also suits your PC.", fits["Sharp"].Text);
-        Assert.Equal("Fits your graphics card. Test your connection to see whether it keeps up with its downloads.", fits["Ultra"].Text);
+        Assert.Equal("Fits your graphics memory budget. Test your connection to see whether it keeps up with its downloads.", fits["Ultra"].Text);
     }
 
     [Fact]

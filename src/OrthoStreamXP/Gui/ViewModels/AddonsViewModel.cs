@@ -1,7 +1,7 @@
 using System.Collections.ObjectModel;
-using System.Diagnostics;
 using System.Windows.Input;
-using System.Windows.Media.Imaging;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using OrthoStreamXP.Setup;
 
 namespace OrthoStreamXP.Gui;
@@ -16,7 +16,9 @@ internal sealed class AddonsViewModel : ObservableObject, IPage
     private readonly Func<string?> _xplane;
     private readonly string _files;
     private CancellationTokenSource? _install;
-    private bool _working, _loading, _xplaneRunning;
+    private readonly CancellationToken _lifetime;
+    private bool _working, _loading;
+    private bool? _xplaneRunning;
     private int _tab;
     private string? _message;
     private readonly SeenAddons _seen;
@@ -25,15 +27,15 @@ internal sealed class AddonsViewModel : ObservableObject, IPage
 
     /// <param name="xplane">The X-Plane folder of the settings; null while there is none.</param>
     /// <param name="files">Where the catalog, the releases, the pictures and the downloads are kept.</param>
-    public AddonsViewModel(HttpClient http, Func<string?> xplane, string files)
+    public AddonsViewModel(HttpClient http, Func<string?> xplane, string files, CancellationToken lifetime = default)
     {
+        _lifetime = lifetime;
         _http = http;
         _xplane = xplane;
         _files = files;
         _seen = new SeenAddons(Path.Join(files, "seen.json"));
-        Refresh = new RelayCommand(() => _ = LoadAsync(refresh: true), () => !Loading);
-        OpenPlugins = new RelayCommand(() => Shell.Open(Path.Join(_xplane()!, "Resources", "plugins")),
-            () => _xplane() is { } x && Directory.Exists(Path.Join(x, "Resources", "plugins")));
+        Refresh = new AsyncRelayCommand(_ => LoadAsync(refresh: true), () => !Loading);
+        OpenPlugins = new DirectoryCommand(() => _xplane() is { } x ? Path.Join(x, "Resources", "plugins") : null);
         OpenCatalog = new RelayCommand(() => Shell.Open(AddonCatalog.ProjectPage));
     }
 
@@ -56,6 +58,8 @@ internal sealed class AddonsViewModel : ObservableObject, IPage
         get => _added;
         private set => Set(ref _added, value);
     }
+
+    public bool HasActiveMutation => _working;
 
     /// <summary>An update or a new add-on waits: the sidebar marks the page.</summary>
     public bool HasNews => Updates.Count > 0 || Added.Count > 0;
@@ -115,16 +119,19 @@ internal sealed class AddonsViewModel : ObservableObject, IPage
         ? $"Plugins are installed in {Path.Join(xplane, "Resources", "plugins")}, liveries in their aircraft's liveries folder."
         : "Choose your X-Plane folder in Settings first: the add-ons are installed there.";
 
-    public string? RunningNote => _xplaneRunning
-        ? "X-Plane is running: a plugin installed now is loaded at its next start. Close X-Plane to update or remove a plugin."
-        : null;
+    public string? RunningNote => _xplaneRunning switch
+    {
+        true => "X-Plane is running: a plugin installed now is loaded at its next start. Close X-Plane to update or remove an add-on.",
+        null => "X-Plane status is unavailable. Check that it is closed before changing add-ons.",
+        false => null,
+    };
 
     public void OnShown()
     {
-        _xplaneRunning = XPlaneRunning();
+        _xplaneRunning = SystemCheck.IsXPlaneRunning();
         Raise(nameof(RunningNote));
         Raise(nameof(FolderText));
-        _ = LoadAsync(refresh: false);
+        UiWork.Observe(() => LoadAsync(refresh: false));
     }
 
     /// <summary>
@@ -136,14 +143,15 @@ internal sealed class AddonsViewModel : ObservableObject, IPage
         try
         {
             IReadOnlyList<AddonUpdate> before = Updates;
-            IReadOnlyList<Addon> addons = await Catalog().LoadAsync(refresh: false, CancellationToken.None).ConfigureAwait(true);
+            IReadOnlyList<Addon> addons = await Catalog().LoadAsync(refresh: false, _lifetime).ConfigureAwait(true);
             IReadOnlyList<AddonUpdate> updates = Installer() is { } installer
-                ? await new AddonUpdates(Releases(), installer).FindAsync(addons, CancellationToken.None).ConfigureAwait(true)
+                ? await new AddonUpdates(Releases(), installer).FindAsync(addons, _lifetime).ConfigureAwait(true)
                 : [];
             // The page found them itself meanwhile (an install ended): what it found is newer.
             if (ReferenceEquals(before, Updates)) Updates = updates;
             Added = _seen.NewIn(addons);
         }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
         catch (IOException ex)
         {
             Log.Info($"New add-ons and versions could not be looked for: {ex.Message}");
@@ -162,10 +170,11 @@ internal sealed class AddonsViewModel : ObservableObject, IPage
         Loading = true;
         try
         {
-            IReadOnlyList<Addon> addons = await Catalog().LoadAsync(refresh, CancellationToken.None).ConfigureAwait(true);
-            IReadOnlyDictionary<string, AddonRelease> releases = await Releases().LoadAsync([.. addons.Select(a => a.Repository)], refresh, CancellationToken.None).ConfigureAwait(true);
+            IReadOnlyList<Addon> addons = await Catalog().LoadAsync(refresh, _lifetime).ConfigureAwait(true);
+            IReadOnlyDictionary<string, AddonRelease> releases = await Releases().LoadAsync([.. addons.Select(a => a.Repository)], refresh, _lifetime).ConfigureAwait(true);
             if (!_working)
             {
+                foreach (AddonCard card in Cards()) card.Picture = null;
                 Plugins.Clear();
                 Liveries.Clear();
                 foreach (Addon addon in addons)
@@ -179,6 +188,7 @@ internal sealed class AddonsViewModel : ObservableObject, IPage
             await UpdateInstalledAsync().ConfigureAwait(true);
             await LoadPicturesAsync().ConfigureAwait(true);
         }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
         catch (IOException ex)
         {
             Message = $"{ex.Message} Check the internet connection, then press Refresh.";
@@ -198,13 +208,22 @@ internal sealed class AddonsViewModel : ObservableObject, IPage
     public event EventHandler<AddonUpdateOffer>? UpdateOffered;
 
     /// <summary>The card's button: installs an add-on not there yet; an update is offered with its release notes first.</summary>
-    public void InstallOrOffer(AddonCard card)
+    public async Task InstallOrOfferAsync(AddonCard card)
     {
         if (!CanInstall(card)) return;
         if (card.Installed is { } installed)
-            UpdateOffered?.Invoke(this, new AddonUpdateOffer(card, UpdateOffer.ForAddon(card.Addon, installed, card.Release!)));
+            UpdateOffered?.Invoke(this, new AddonUpdateOffer(card, card.Place!, card.Release!, UpdateOffer.ForAddon(card.Addon, installed, card.Release!)));
         else
-            _ = InstallAsync(card);
+            await InstallAsync(card).ConfigureAwait(true);
+    }
+
+    public bool IsCurrentOffer(AddonUpdateOffer offer) => Cards().Contains(offer.Card) &&
+        ReferenceEquals(offer.Card.Place, offer.Place) && ReferenceEquals(offer.Card.Release, offer.Release) && CanInstall(offer.Card);
+
+    public void StopBackgroundWork()
+    {
+        StopInstall();
+        foreach (AddonCard card in Cards()) card.Picture = null;
     }
 
     public void StopInstall() => _install?.Cancel();
@@ -212,7 +231,7 @@ internal sealed class AddonsViewModel : ObservableObject, IPage
     public async Task InstallAsync(AddonCard card)
     {
         if (!CanInstall(card) || Installer() is not { } installer || card.Place is not { } place) return;
-        using var cancel = new CancellationTokenSource();
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(_lifetime);
         _install = cancel;
         _working = true;
         card.Error = null;
@@ -311,30 +330,30 @@ internal sealed class AddonsViewModel : ObservableObject, IPage
         var pictures = new AddonPictures(_http, Path.Join(_files, "pictures"));
         foreach (AddonCard card in Cards().Where(c => c.Picture is null && c.Addon.Picture is not null).ToList())
         {
-            if (await pictures.GetAsync(card.Addon.Picture!, CancellationToken.None).ConfigureAwait(true) is { } file)
-                card.Picture = Bitmap(file);
-        }
-    }
-
-    /// <summary>The picture read whole (the file is not held open), at the card's size; null when it is not a picture.</summary>
-    private static BitmapImage? Bitmap(string file)
-    {
-        try
-        {
-            var bitmap = new BitmapImage();
-            bitmap.BeginInit();
-            bitmap.CacheOption = BitmapCacheOption.OnLoad;
-            bitmap.DecodePixelWidth = 800;
-            bitmap.UriSource = new Uri(file);
-            bitmap.EndInit();
-            bitmap.Freeze();
-            return bitmap;
-        }
-        catch (Exception ex) when (ex is IOException or NotSupportedException or InvalidOperationException or ArgumentException)
-        {
-            Log.Info($"The add-on picture {file} could not be read: {ex.Message}");
-            TryDelete(file);
-            return null;
+            if (await pictures.GetAsync(card.Addon.Picture!, _lifetime).ConfigureAwait(true) is not { } file) continue;
+            try
+            {
+                byte[] encoded = await File.ReadAllBytesAsync(file, _lifetime).ConfigureAwait(false);
+                await Dispatcher.UIThread.InvokeAsync(() =>
+                {
+                    if (_lifetime.IsCancellationRequested || !Cards().Contains(card)) return;
+                    using var stream = new MemoryStream(encoded, writable: false);
+                    try
+                    {
+                        card.Picture = Bitmap.DecodeToWidth(stream, 800);
+                    }
+                    catch (NullReferenceException ex)
+                    {
+                        // Avalonia.Skia 11.3 can dereference a null codec for corrupt input.
+                        throw new InvalidDataException("The picture is not a readable PNG or JPEG.", ex);
+                    }
+                });
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException or InvalidOperationException or ArgumentException)
+            {
+                Log.Info($"The add-on picture {file} could not be read: {ex.Message}");
+                await Task.Run(() => TryDelete(file)).ConfigureAwait(true);
+            }
         }
     }
 
@@ -348,12 +367,5 @@ internal sealed class AddonsViewModel : ObservableObject, IPage
         {
             Log.Warning($"Could not delete {file}: {ex.Message}");
         }
-    }
-
-    private static bool XPlaneRunning()
-    {
-        Process[] running = Process.GetProcessesByName("X-Plane");
-        foreach (Process process in running) process.Dispose();
-        return running.Length > 0;
     }
 }

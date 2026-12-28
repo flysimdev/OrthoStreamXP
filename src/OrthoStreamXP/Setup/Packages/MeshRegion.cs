@@ -11,7 +11,7 @@ internal sealed record MeshAsset(string Name, string Url, long Size, string? Sha
     /// from a copy kept on the disk, must hold before it is used for paths and downloads.
     /// </summary>
     public bool IsUsable =>
-        Name.Length > 0 && Name == Path.GetFileName(Name) && Name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && Name.Trim('.').Length > 0
+        PortableName.IsValid(Name)
         && Size >= 0 && IsHttps(Url) && (Sha256Url is null || IsHttps(Sha256Url));
 
     private static bool IsHttps(string url) => Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) && uri.Scheme == Uri.UriSchemeHttps;

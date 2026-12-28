@@ -1,107 +1,80 @@
 using System.Globalization;
-using System.Windows;
-using System.Windows.Media;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media;
+using Avalonia.VisualTree;
 
 namespace OrthoStreamXP.Gui;
 
-/// <summary>
-/// The latitude and longitude lines over a <see cref="ZoomPanel"/>'s map, across the whole view, every 1, 2, 5 or 10
-/// degrees as the zoom allows, with their labels along the top and left edges.
-/// </summary>
-internal sealed class Graticule : FrameworkElement
+/// <summary>Latitude and longitude lines whose degree intervals grow as the Cache map zooms out.</summary>
+internal sealed class Graticule : Control
 {
-    public static readonly DependencyProperty ProjectionProperty = DependencyProperty.Register(nameof(Projection), typeof(MapProjection), typeof(Graticule),
-        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
-
-    public static readonly DependencyProperty StrokeProperty = DependencyProperty.Register(nameof(Stroke), typeof(Brush), typeof(Graticule),
-        new FrameworkPropertyMetadata(Brushes.Gray, FrameworkPropertyMetadataOptions.AffectsRender));
-
-    public static readonly DependencyProperty ForegroundProperty = DependencyProperty.Register(nameof(Foreground), typeof(Brush), typeof(Graticule),
-        new FrameworkPropertyMetadata(Brushes.Black, FrameworkPropertyMetadataOptions.AffectsRender));
-
-    public static readonly DependencyProperty LabelBackgroundProperty = DependencyProperty.Register(nameof(LabelBackground), typeof(Brush), typeof(Graticule),
-        new FrameworkPropertyMetadata(Brushes.White, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly StyledProperty<MapProjection?> ProjectionProperty = AvaloniaProperty.Register<Graticule, MapProjection?>(nameof(Projection));
+    public static readonly StyledProperty<IBrush> StrokeProperty = AvaloniaProperty.Register<Graticule, IBrush>(nameof(Stroke), Brushes.Gray);
+    public static readonly StyledProperty<IBrush> ForegroundProperty = AvaloniaProperty.Register<Graticule, IBrush>(nameof(Foreground), Brushes.Black);
+    public static readonly StyledProperty<IBrush> LabelBackgroundProperty =
+        AvaloniaProperty.Register<Graticule, IBrush>(nameof(LabelBackground), Brushes.White);
 
     private static readonly int[] Steps = [1, 2, 5, 10, 15, 30];
     private const double MinSpacing = 44, FontSize = 11;
     private ZoomPanel? _host;
+    private TopLevel? _root;
 
-    public Graticule()
-    {
-        IsHitTestVisible = false;
-        Loaded += (_, _) => Attach();
-        Unloaded += (_, _) => Detach();
-    }
+    static Graticule() => AffectsRender<Graticule>(ProjectionProperty, StrokeProperty, ForegroundProperty, LabelBackgroundProperty);
 
-    public MapProjection? Projection
-    {
-        get => (MapProjection?)GetValue(ProjectionProperty);
-        set => SetValue(ProjectionProperty, value);
-    }
+    public Graticule() => IsHitTestVisible = false;
 
-    public Brush Stroke
-    {
-        get => (Brush)GetValue(StrokeProperty);
-        set => SetValue(StrokeProperty, value);
-    }
+    public MapProjection? Projection { get => GetValue(ProjectionProperty); set => SetValue(ProjectionProperty, value); }
+    public IBrush Stroke { get => GetValue(StrokeProperty); set => SetValue(StrokeProperty, value); }
+    public IBrush Foreground { get => GetValue(ForegroundProperty); set => SetValue(ForegroundProperty, value); }
+    public IBrush LabelBackground { get => GetValue(LabelBackgroundProperty); set => SetValue(LabelBackgroundProperty, value); }
 
-    public Brush Foreground
+    public override void Render(DrawingContext context)
     {
-        get => (Brush)GetValue(ForegroundProperty);
-        set => SetValue(ForegroundProperty, value);
-    }
-
-    public Brush LabelBackground
-    {
-        get => (Brush)GetValue(LabelBackgroundProperty);
-        set => SetValue(LabelBackgroundProperty, value);
-    }
-
-    protected override void OnRender(DrawingContext drawingContext)
-    {
-        if (Projection is not { } map || _host is null || ActualWidth <= 0 || ActualHeight <= 0) return;
+        base.Render(context);
+        var rect = new Rect(Bounds.Size);
+        if (_host is null || Projection is not { } map || !MapDrawing.HasArea(rect.Size) ||
+            !double.IsFinite(map.Unit) || map.Unit <= 0 || !double.IsFinite(map.DegreeWidth) || map.DegreeWidth <= 0) return;
         MapViewport view = _host.Viewport;
-        double width = ActualWidth, height = ActualHeight;
-        Point topLeft = view.ToMap(new Point(0, 0)), bottomRight = view.ToMap(new Point(width, height));
+        Point topLeft = view.ToMap(rect.TopLeft), bottomRight = view.ToMap(rect.BottomRight);
+        double west = map.Lon(topLeft.X), east = map.Lon(bottomRight.X);
+        double south = map.Lat(bottomRight.Y), north = map.Lat(topLeft.Y);
+        if (!double.IsFinite(west) || !double.IsFinite(east) || !double.IsFinite(south) || !double.IsFinite(north)) return;
+
+        double scaling = _root?.RenderScaling ?? 1;
         int lonStep = Step(map.DegreeWidth * view.Scale), latStep = Step(map.Unit * view.Scale);
         var pen = new Pen(Stroke, 1);
-        pen.Freeze();
-        var lines = new List<(Point, Point)>();
-        var labels = new List<(string Text, double X, double Y, bool Vertical)>();
-        for (int lon = FloorTo(map.Lon(topLeft.X), lonStep); lon <= map.Lon(bottomRight.X); lon += lonStep)
+        var labels = new List<(string Text, double Coordinate, bool Latitude)>();
+        using var clip = context.PushClip(rect);
+        using (context.PushOpacity(0.45))
         {
-            double x = Math.Round(view.ToScreen(new Point(map.X(lon), 0)).X) + 0.5;
-            lines.Add((new Point(x, 0), new Point(x, height)));
-            labels.Add((Invariant($"{Math.Abs(lon)}°{(lon >= 0 ? 'E' : 'W')}"), x, 0, false));
-        }
-        for (int lat = FloorTo(map.Lat(bottomRight.Y), latStep); lat <= map.Lat(topLeft.Y); lat += latStep)
-        {
-            double y = Math.Round(view.ToScreen(new Point(0, map.Y(lat))).Y) + 0.5;
-            lines.Add((new Point(0, y), new Point(width, y)));
-            labels.Add((Invariant($"{Math.Abs(lat)}°{(lat >= 0 ? 'N' : 'S')}"), 0, y, true));
+            for (int lon = FloorTo(Math.Max(-180, west), lonStep); lon <= Math.Min(180, east); lon += lonStep)
+            {
+                double x = MapDrawing.LineCenter(view.ToScreen(new Point(map.X(lon), 0)).X, scaling);
+                context.DrawLine(pen, new Point(x, 0), new Point(x, rect.Height));
+                labels.Add((FormattableString.Invariant($"{Math.Abs(lon)}°{(lon >= 0 ? 'E' : 'W')}"), x, false));
+            }
+            for (int lat = FloorTo(Math.Max(-90, south), latStep); lat <= Math.Min(90, north); lat += latStep)
+            {
+                double y = MapDrawing.LineCenter(view.ToScreen(new Point(0, map.Y(lat))).Y, scaling);
+                context.DrawLine(pen, new Point(0, y), new Point(rect.Width, y));
+                labels.Add((FormattableString.Invariant($"{Math.Abs(lat)}°{(lat >= 0 ? 'N' : 'S')}"), y, true));
+            }
         }
 
-        drawingContext.PushOpacity(0.45);
-        foreach ((Point from, Point to) in lines) drawingContext.DrawLine(pen, from, to);
-        drawingContext.Pop();
-
-        double dip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-        var typeface = new Typeface(TextElementFont(), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
-        foreach ((string text, double x, double y, bool vertical) in labels)
+        foreach (var (text, position, latitude) in labels)
         {
-            var formatted = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, FontSize, Foreground, dip);
-            // Latitudes at the left edge on their line, longitudes at the top edge beside theirs; none in the corner.
-            var at = vertical ? new Point(4, y - formatted.Height / 2) : new Point(x + 3, 3);
-            if (vertical ? at.Y < formatted.Height + 6 || at.Y + formatted.Height > height : at.X < 44 || at.X + formatted.Width > width) continue;
+            FormattedText formatted = MapDrawing.Text(text, FontSize, Foreground, CultureInfo.InvariantCulture);
+            var at = latitude ? new Point(4, position - formatted.Height / 2) : new Point(position + 3, 3);
+            if (latitude ? at.Y < formatted.Height + 6 || at.Y + formatted.Height > rect.Height
+                : at.X < 44 || at.X + formatted.Width > rect.Width) continue;
             var box = new Rect(at.X - 3, at.Y - 1, formatted.Width + 6, formatted.Height + 2);
-            drawingContext.PushOpacity(0.85);
-            drawingContext.DrawRoundedRectangle(LabelBackground, null, box, 3, 3);
-            drawingContext.Pop();
-            drawingContext.DrawText(formatted, at);
+            using (context.PushOpacity(0.85))
+                context.DrawRectangle(LabelBackground, null, box, 3, 3);
+            context.DrawText(formatted, at);
         }
     }
 
-    /// <summary>Degrees between lines: the smallest step at least <see cref="MinSpacing"/> pixels apart.</summary>
     internal static int Step(double pixelsPerDegree)
     {
         foreach (int step in Steps)
@@ -111,23 +84,23 @@ internal sealed class Graticule : FrameworkElement
 
     private static int FloorTo(double degrees, int step) => (int)Math.Floor(degrees / step) * step;
 
-    private static string Invariant(FormattableString text) => FormattableString.Invariant(text);
-
-    private FontFamily TextElementFont() => (FontFamily)GetValue(System.Windows.Documents.TextElement.FontFamilyProperty);
-
-    private void Attach()
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
-        Detach();
-        _host = MapCanvas.Ancestor<ZoomPanel>(this);
-        if (_host is null) return;
-        _host.ViewChanged += OnViewChanged;
+        base.OnAttachedToVisualTree(e);
+        _host = this.FindAncestorOfType<ZoomPanel>();
+        _root = e.Root as TopLevel;
+        if (_host is not null) _host.ViewChanged += OnViewChanged;
+        if (_root is not null) _root.ScalingChanged += OnViewChanged;
         InvalidateVisual();
     }
 
-    private void Detach()
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         if (_host is not null) _host.ViewChanged -= OnViewChanged;
+        if (_root is not null) _root.ScalingChanged -= OnViewChanged;
         _host = null;
+        _root = null;
+        base.OnDetachedFromVisualTree(e);
     }
 
     private void OnViewChanged(object? sender, EventArgs e) => InvalidateVisual();

@@ -1,0 +1,93 @@
+<UserControl x:Class="OrthoStreamXP.Gui.AirportsView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:gui="using:OrthoStreamXP.Gui"
+             x:ClassModifier="internal" x:DataType="gui:AirportsViewModel">
+    <UserControl.Styles>
+        <Style Selector="TextBlock.AirportState">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+        </Style>
+        <Style Selector="TextBlock.AirportState.warning">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+        </Style>
+    </UserControl.Styles>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="36,28,36,36" MaxWidth="900">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="Airports" Classes="PageTitle" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="Open the folder" Command="{Binding OpenFolder}"
+                            ToolTip.Tip="The scenery package that holds the flattened airports" />
+                    <Button Content="Refresh" Command="{Binding Refresh}" Margin="8,0,0,0" />
+                </StackPanel>
+            </Grid>
+            <TextBlock Classes="PageIntro"
+                       Text="An airport that sits on a bump or in a hollow of the ground around it can be flattened: X-Plane then levels the terrain under it. OrthoStreamXP puts a copy of the airport, marked to be flattened, in its own scenery package above the airport's scenery; that scenery itself is not changed, and Undo takes the copy out again. X-Plane reads the airports when it starts, so a change shows from its next start." />
+
+            <!-- Custom airports lose their scenery when the flattened copy is above them -->
+            <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,16">
+                <TextBlock Classes="Icon" Text="{x:Static gui:Icons.Warning}" VerticalAlignment="Top" Margin="0,2,10,0"
+                           Foreground="{DynamicResource SystemFillColorCautionBrush}" />
+                <TextBlock Grid.Column="1" TextWrapping="Wrap" Foreground="{DynamicResource SystemFillColorCautionBrush}"
+                           Text="Custom airports cannot be flattened without losing their scenery. In X-Plane's Custom Scenery settings, make sure OrthoStreamXP Flattened Airports is listed below your custom airports." />
+            </Grid>
+
+            <!-- Search -->
+            <Grid Width="360" HorizontalAlignment="Left" Margin="0,0,0,12">
+                <TextBox x:Name="SearchBox" Text="{Binding Search, Mode=TwoWay, Delay=250}" Padding="34,6,10,6" Watermark="ICAO code, name or city"
+                         AutomationProperties.Name="Search for an airport" />
+                <TextBlock Classes="Icon" Text="{x:Static gui:Icons.Search}" FontSize="14" HorizontalAlignment="Left" Margin="12,0,0,0" IsHitTestVisible="False"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+            </Grid>
+
+            <TextBlock Text="{Binding ListText}" Classes="Secondary" Margin="2,0,0,8" TextWrapping="Wrap"
+                       IsVisible="{Binding ListText, Converter={StaticResource Visible}}" />
+            <TextBlock Text="{Binding Message}" Margin="2,0,0,8" TextWrapping="Wrap"
+                       Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                       IsVisible="{Binding HasMessage}" />
+
+            <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="gui:AirportRow">
+                        <Border Classes="Card RowCard">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <Grid ColumnDefinitions="Auto,*">
+                                        <TextBlock Text="{Binding Ident}" FontWeight="SemiBold" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Name}" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                                    </Grid>
+                                    <TextBlock Text="{Binding Details}" Classes="Caption" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Classes="Caption AirportState" Classes.warning="{Binding StateIsWarning}"
+                                               Text="{Binding StateText}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                               IsVisible="{Binding StateText, Converter={StaticResource Visible}}" />
+                                    <TextBlock Text="{Binding Error}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                                               IsVisible="{Binding Error, Converter={StaticResource Visible}}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="Working…" Classes="Caption" VerticalAlignment="Center" Margin="0,0,12,0"
+                                               IsVisible="{Binding Busy}" />
+                                    <Button Content="{Binding FlattenLabel}" Command="{Binding Flatten}" Classes="accent"
+                                            IsVisible="{Binding ShowFlatten}"
+                                            AutomationProperties.Name="{Binding Ident, StringFormat='Flatten {0}'}" />
+                                    <Button Content="Undo" Command="{Binding Undo}" Margin="8,0,0,0"
+                                            IsVisible="{Binding ShowUndo}"
+                                            ToolTip.Tip="Take the flattened copy out: X-Plane uses the airport's own scenery again"
+                                            AutomationProperties.Name="{Binding Ident, StringFormat='Undo the flattening of {0}'}" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

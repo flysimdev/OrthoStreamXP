@@ -1,85 +1,159 @@
-# A version tag (v0.1.0): test, build the installer with that version, and publish it as a GitHub Release.
-# 0.x versions and versions with a suffix (v1.0.0-rc1) are marked as pre-releases.
-# The release text is release-notes/<tag>.md (release-notes/v1.2.0.md), followed by GitHub's generated list of changes.
-# A release needs its notes file; a pre-release without one gets the generated list only.
 name: Release
 
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Build an existing tag into dry-run artifacts
+        required: true
+        type: string
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: orthostreamxp-release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
 
 jobs:
-  release:
-    runs-on: windows-latest
+  preflight:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      revision: ${{ steps.tag.outputs.revision }}
+      version: ${{ steps.tag.outputs.version }}
+      prerelease: ${{ steps.tag.outputs.prerelease }}
+      notes: ${{ steps.tag.outputs.notes }}
+      build-number: ${{ steps.tag.outputs.build_number }}
     steps:
-      - uses: actions/checkout@v4
-
-      # Checked first, so a missing notes file fails the run in seconds rather than after the build.
-      - name: Find the release notes
-        id: notes
-        shell: pwsh
-        run: |
-          $tag = '${{ github.ref_name }}'
-          $version = $tag.TrimStart('v')
-          $prerelease = $version.StartsWith('0.') -or $version.Contains('-')
-          $file = "release-notes/$tag.md"
-          if (Test-Path $file) {
-            if (-not (Get-Content $file -Raw).Trim()) { throw "$file is empty: write the release notes, then tag again" }
-            "file=$file" >> $env:GITHUB_OUTPUT
-          } elseif ($prerelease) {
-            Write-Host "::notice::No $file; the pre-release gets GitHub's generated notes only"
-          } else {
-            throw "No release notes for $tag. Add $file (see release-notes/README.md), then tag again."
-          }
-          "prerelease=$($prerelease.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
-
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          dotnet-version: '10.0.x'
-
-      # WinFsp with its Developer part: the build references its .NET API (bin\winfsp-msil.dll), which a default
-      # install (choco's too) leaves out. The same version as the developers' PCs; the smoke test mounts with it.
-      # The installer is cached so a GitHub release-download hiccup (504s happen) doesn't fail the run; a cache miss retries.
-      - name: Cache the WinFsp installer
-        uses: actions/cache@v4
-        with:
-          path: winfsp.msi
-          key: winfsp-2.1.25156
-
-      - name: Install WinFsp
-        shell: pwsh
-        run: |
-          if (-not (Test-Path winfsp.msi)) {
-            Invoke-WebRequest https://github.com/winfsp/winfsp/releases/download/v2.1/winfsp-2.1.25156.msi -OutFile winfsp.msi -MaximumRetryCount 5 -RetryIntervalSec 15
-          }
-          Start-Process msiexec.exe -ArgumentList '/i', 'winfsp.msi', '/qn', 'ADDLOCAL=F.Main,F.User,F.Developer' -Wait
-          if (-not (Test-Path "${env:ProgramFiles(x86)}\WinFsp\bin\winfsp-msil.dll")) { throw "WinFsp's .NET API (winfsp-msil.dll) was not installed" }
-
-      - name: Test
-        run: dotnet test --solution OrthoStreamXP.slnx -c Release
-
-      - name: Build the installer
-        shell: pwsh
-        run: .\build-installer.ps1 -Version ('${{ github.ref_name }}'.TrimStart('v'))
-
-      # The user guide PDF is built locally (build-user-guide.ps1) and committed with the docs.
-      - name: Add the user guide
-        shell: pwsh
-        run: Copy-Item docs\OrthoStreamXP-UserGuide.pdf artifacts\releases
-
-      - name: Create the GitHub Release
-        shell: pwsh
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate tag, revision, release notes and guide
+        id: tag
+        shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
-          NOTES_FILE: ${{ steps.notes.outputs.file }}
-          PRERELEASE: ${{ steps.notes.outputs.prerelease }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          RUN_NUMBER: ${{ github.run_number }}
+          BUILD_NUMBER_OFFSET: ${{ vars.MAC_BUILD_NUMBER_OFFSET }}
         run: |
-          $version = '${{ github.ref_name }}'.TrimStart('v')
-          # With --generate-notes, the notes file comes first and GitHub's list of changes is added after it.
-          $flags = @('--title', "OrthoStreamXP $version", '--generate-notes')
-          if ($env:NOTES_FILE) { $flags += @('--notes-file', $env:NOTES_FILE) }
-          if ($env:PRERELEASE -eq 'true') { $flags += '--prerelease' }
-          gh release create '${{ github.ref_name }}' (Get-ChildItem artifacts\releases -File).FullName @flags
+          set -euo pipefail
+          # Validate the input shape before passing the ref to Git.
+          validated_tag=$(python3 -B - <<'PY'
+          import os, sys
+          sys.path.insert(0, 'installer')
+          from release_assets import TAG
+          tag = os.environ["TAG"]
+          if TAG.fullmatch(tag) is None:
+              sys.exit(f"Invalid release tag {tag!r}")
+          print(tag)
+          PY
+          )
+          revision=$(git rev-parse --verify "refs/tags/$validated_tag^{commit}")
+          git merge-base --is-ancestor "$revision" "refs/remotes/origin/$DEFAULT_BRANCH"
+          if [[ $GITHUB_EVENT_NAME == push ]]; then test "$revision" = "$GITHUB_SHA"; fi
+          git checkout --detach "$revision"
+          python3 -B installer/release_assets.py preflight >> "$GITHUB_OUTPUT"
+
+  desktop:
+    needs: preflight
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            rid: win-x64
+            architecture: x86_64
+          - runner: macos-15
+            rid: osx-arm64
+            architecture: arm64
+          - runner: macos-15-intel
+            rid: osx-x64
+            architecture: x86_64
+    uses: ./.github/workflows/desktop-build.yml
+    with:
+      runner: ${{ matrix.runner }}
+      rid: ${{ matrix.rid }}
+      architecture: ${{ matrix.architecture }}
+      revision: ${{ needs.preflight.outputs.revision }}
+      version: ${{ needs.preflight.outputs.version }}
+      build-number: ${{ needs.preflight.outputs.build-number }}
+      signed: ${{ github.event_name == 'push' && matrix.rid != 'win-x64' }}
+      artifact-prefix: ${{ github.event_name == 'push' && 'release' || 'dry-run' }}
+
+  guide:
+    needs: preflight
+    uses: ./.github/workflows/guide.yml
+    with:
+      revision: ${{ needs.preflight.outputs.revision }}
+
+  validate:
+    needs: [preflight, desktop, guide]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.preflight.outputs.version }}
+      BUILD_NUMBER: ${{ needs.preflight.outputs.build-number }}
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.preflight.outputs.revision }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ github.event_name == 'push' && 'release' || 'dry-run' }}-win-x64-${{ github.run_attempt }}
+          path: artifacts/candidate/win-x64
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ github.event_name == 'push' && 'release' || 'dry-run' }}-osx-arm64-${{ github.run_attempt }}
+          path: artifacts/candidate/osx-arm64
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ github.event_name == 'push' && 'release' || 'dry-run' }}-osx-x64-${{ github.run_attempt }}
+          path: artifacts/candidate/osx-x64
+      - name: Verify all public feeds, packages and filenames
+        run: |
+          python3 installer/release_assets.py assemble artifacts/candidate artifacts/validated "$VERSION" "$BUILD_NUMBER"
+          python3 installer/tests/release-fixtures.py artifacts/candidate "$VERSION" "$BUILD_NUMBER"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: validated-${{ github.run_attempt }}
+          path: artifacts/validated/
+          if-no-files-found: error
+
+  publish:
+    needs: [preflight, validate]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: desktop-release
+    concurrency:
+      group: orthostreamxp-release-publication
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.preflight.outputs.tag }}
+      REVISION: ${{ needs.preflight.outputs.revision }}
+      BUILD_NUMBER: ${{ needs.preflight.outputs.build-number }}
+      VERSION: ${{ needs.preflight.outputs.version }}
+      PRERELEASE: ${{ needs.preflight.outputs.prerelease }}
+      NOTES_FILE: ${{ needs.preflight.outputs.notes }}
+      VALIDATED: artifacts/validated
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.preflight.outputs.revision }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: validated-${{ github.run_attempt }}
+          path: artifacts/validated
+      - name: Verify exact-tag qualification and publish one validated draft
+        run: bash .github/scripts/publish-release.sh

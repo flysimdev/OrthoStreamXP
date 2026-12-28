@@ -33,7 +33,7 @@ internal sealed class ConnectionTestViewModel : ObservableObject
         _current = current;
         _result = ConnectionResult.Load(ConnectionResult.PathFor(SettingsDocument.DefaultPath));
         _status = _result is null ? null : Describe(_result);
-        Run = new RelayCommand(() => _ = RunAsync(), () => !IsRunning && _canRun());
+        Run = new AsyncRelayCommand(_ => RunAsync(), () => !IsRunning && _canRun());
         Use = new RelayCommand(() =>
         {
             if (_result is { Suggested: > 0 } r) _use?.Invoke(r.Suggested);

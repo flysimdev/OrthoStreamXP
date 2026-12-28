@@ -59,7 +59,7 @@ internal sealed partial class TerrainDefinitions(SceneryRoots roots, TerrainDeca
 
     private byte[]? Produce(VirtualPath path)
     {
-        string? original = SceneryRoots.Find(roots.Source, path.Parts);
+        string? original = roots.FindInSource(path);
         if (original is not null && !File.Exists(original)) return null;
         string? content = original is not null ? Adjusted(path, original) : Generated(path);
         return content is null ? null : Encoding.UTF8.GetBytes(content);
@@ -74,7 +74,8 @@ internal sealed partial class TerrainDefinitions(SceneryRoots roots, TerrainDeca
         string folder = Path.Join(cache, "terrain");
         if (!Directory.Exists(folder)) return;
         int removed = 0;
-        foreach (string file in Directory.EnumerateFiles(folder, "*.ter"))
+        foreach (string file in Directory.EnumerateFiles(folder, "*.ter", new EnumerationOptions
+                     { MatchCasing = MatchCasing.CaseInsensitive, AttributesToSkip = 0, IgnoreInaccessible = false }))
         {
             try
             {

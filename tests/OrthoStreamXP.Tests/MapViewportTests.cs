@@ -1,4 +1,4 @@
-using System.Windows;
+using Avalonia;
 using OrthoStreamXP.Gui;
 
 namespace OrthoStreamXP.Tests;
@@ -93,6 +93,54 @@ public sealed class MapViewportTests
     [InlineData(10, 5)]
     [InlineData(0.5, 30)]
     public void Grid_lines_are_far_enough_apart(double pixelsPerDegree, int step) =>
+        Assert.Equal(step, Graticule.Step(pixelsPerDegree));
+
+    [Fact]
+    public void An_off_center_anchor_stays_fixed_when_axes_do_not_clamp()
+    {
+        MapViewport viewport = Fitted();
+        viewport.ZoomAt(new Point(400, 200), 5);
+        var screen = new Point(317, 193);
+        Point map = viewport.ToMap(screen);
+        Assert.True(viewport.ZoomAt(screen, 1.3));
+        Point zoomed = viewport.ToScreen(map);
+        Assert.Equal(screen.X, zoomed.X, 8);
+        Assert.Equal(screen.Y, zoomed.Y, 8);
+        Assert.True(viewport.ZoomAt(screen, 1 / 1.3));
+        Assert.Equal(screen.X, viewport.ToScreen(map).X, 8);
+        Assert.Equal(screen.Y, viewport.ToScreen(map).Y, 8);
+    }
+
+    [Fact]
+    public void Empty_and_tiny_layouts_recover_and_a_lowered_maximum_clamps()
+    {
+        var viewport = new MapViewport();
+        viewport.Resize(default, new Size(1000, 1000));
+        Assert.Equal(1, viewport.Scale);
+        viewport.Resize(new Size(0.1, 0.2), new Size(1000, 1000));
+        Assert.Equal(0.0001, viewport.Scale, 8);
+        viewport.Resize(new Size(800, 400), new Size(1000, 1000));
+        Assert.True(viewport.ZoomAt(new Point(400, 200), 10));
+        viewport.MaxScale = 0.5;
+        Assert.Equal(0.5, viewport.Scale);
+        Assert.False(viewport.CanZoomIn);
+        viewport.MaxScale = 0.3;
+        Assert.Equal(0.3, viewport.Scale, 8);
+        Assert.True(viewport.IsFitted);
+        Assert.False(viewport.CanZoomOut);
+        Assert.False(viewport.ZoomAt(default, double.NaN));
+        Assert.False(viewport.ZoomAt(default, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => viewport.MaxScale = double.PositiveInfinity);
+    }
+
+    [Theory]
+    [InlineData(44, 1)]
+    [InlineData(43.99, 2)]
+    [InlineData(22, 2)]
+    [InlineData(21.99, 5)]
+    [InlineData(8.8, 5)]
+    [InlineData(8.79, 10)]
+    public void Grid_steps_include_the_exact_spacing_boundary(double pixelsPerDegree, int step) =>
         Assert.Equal(step, Graticule.Step(pixelsPerDegree));
 
     [Fact]

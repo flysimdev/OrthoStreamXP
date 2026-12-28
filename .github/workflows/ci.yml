@@ -1,71 +1,77 @@
-# Every pull request: build, then run the tests, the real WinFsp mount with synthetic imagery among them.
-# A pull request that only changes documentation skips the build and tests. The "test" job then shows as skipped,
-# which counts as passed for a required check. (A workflow-level paths-ignore would leave the check pending.)
 name: CI
 
 on:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
-  # Is anything besides documentation changed? Lists the PR's files on a cheap Linux runner.
-  # A file counts as documentation only if it matches the pattern below. Anything else (code, tests, build files,
-  # the installer, other workflows) runs the full build, so a file nobody expected errs toward testing.
   changes:
     runs-on: ubuntu-latest
     outputs:
       code: ${{ steps.diff.outputs.code }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-
-      - name: Look for non-documentation changes
+          persist-credentials: false
+      - name: Classify changed files
         id: diff
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
-        # HEAD is the PR merged into its base (the checkout's default), so the three-dot diff is the PR's own changes.
         run: |
-          files=$(git diff --name-only "$BASE"...HEAD)
-          echo "Changed files:"; echo "$files"
-          docs='^(docs/|release-notes/|README\.md$|CLAUDE\.md$|LICENSE$|mkdocs\.yml$|\.github/workflows/pages\.yml$)'
-          if [ -n "$files" ] && ! echo "$files" | grep -qvE "$docs"; then
-            echo "Only documentation changed: skipping the build and tests"
-            echo "code=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "code=true" >> "$GITHUB_OUTPUT"
-          fi
+          set -euo pipefail
+          git diff --no-renames --name-only -z "$BASE"...HEAD > "$RUNNER_TEMP/changed"
+          python3 - "$RUNNER_TEMP/changed" >> "$GITHUB_OUTPUT" <<'PY'
+          import pathlib, re, sys
+          paths = pathlib.Path(sys.argv[1]).read_bytes().rstrip(b"\0").split(b"\0")
+          documentation = re.compile(
+              rb"^(docs/|release-notes/|(?:README|CLAUDE)\.md$|LICENSE$|mkdocs\.yml$|\.github/workflows/pages\.yml$)"
+          )
+          print("code=" + ("false" if paths and all(documentation.match(path) for path in paths) else "true"))
+          PY
 
-  test:
+  guide:
+    uses: ./.github/workflows/guide.yml
+    with:
+      revision: ${{ github.sha }}
+
+  desktop:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            rid: win-x64
+            architecture: x86_64
+          - runner: macos-15
+            rid: osx-arm64
+            architecture: arm64
+          - runner: macos-15-intel
+            rid: osx-x64
+            architecture: x86_64
+    uses: ./.github/workflows/desktop-build.yml
+    with:
+      runner: ${{ matrix.runner }}
+      rid: ${{ matrix.rid }}
+      architecture: ${{ matrix.architecture }}
+      revision: ${{ github.sha }}
+
+  test:
+    if: always()
+    needs: [changes, guide, desktop]
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-
-      # WinFsp with its Developer part: the build references its .NET API (bin\winfsp-msil.dll), which a default
-      # install (choco's too) leaves out. The same version as the developers' PCs; the smoke test mounts with it.
-      # The installer is cached so a GitHub release-download hiccup (504s happen) doesn't fail the run; a cache miss retries.
-      - name: Cache the WinFsp installer
-        uses: actions/cache@v4
-        with:
-          path: winfsp.msi
-          key: winfsp-2.1.25156
-
-      - name: Install WinFsp
-        shell: pwsh
+      - name: Require the guide and the appropriate desktop checks
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          GUIDE: ${{ needs.guide.result }}
+          DESKTOP: ${{ needs.desktop.result }}
+          CODE: ${{ needs.changes.outputs.code }}
         run: |
-          if (-not (Test-Path winfsp.msi)) {
-            Invoke-WebRequest https://github.com/winfsp/winfsp/releases/download/v2.1/winfsp-2.1.25156.msi -OutFile winfsp.msi -MaximumRetryCount 5 -RetryIntervalSec 15
-          }
-          Start-Process msiexec.exe -ArgumentList '/i', 'winfsp.msi', '/qn', 'ADDLOCAL=F.Main,F.User,F.Developer' -Wait
-          if (-not (Test-Path "${env:ProgramFiles(x86)}\WinFsp\bin\winfsp-msil.dll")) { throw "WinFsp's .NET API (winfsp-msil.dll) was not installed" }
-
-      - name: Build
-        run: dotnet build OrthoStreamXP.slnx -c Release
-
-      - name: Test
-        run: dotnet test --solution OrthoStreamXP.slnx -c Release --no-build
+          set -euo pipefail
+          [[ $CHANGES == success && $GUIDE == success ]]
+          [[ ( $CODE == true && $DESKTOP == success ) || ( $CODE == false && $DESKTOP == skipped ) ]]

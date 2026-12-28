@@ -21,6 +21,7 @@ internal static partial class Installation
     /// <remarks>Velopack's uninstall hook, set up first thing in Program.cs (Velopack wants its call there).</remarks>
     public static void BeforeUninstall()
     {
+        if (!OperatingSystem.IsWindows()) return;
         string? cache = SettingsDocument.Load(AppPaths.Settings).Get("cache");
         bool hasCache = cache is not null && Directory.Exists(cache);
         string question = "OrthoStreamXP is being removed.\n\nAlso delete your settings, logs and flight history" +

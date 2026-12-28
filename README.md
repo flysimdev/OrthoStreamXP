@@ -52,15 +52,15 @@ Traditional photo scenery often requires downloading and building large areas be
 
 Before installing OrthoStreamXP, make sure you have:
 
-- **Windows 10 or 11 (64-bit)**
+- **Windows 10 or 11 (x64)** or **macOS 14 or later** (Apple Silicon or Intel)
 - **X-Plane 12**
-- **WinFsp**, a free Windows component used to make the streamed scenery available to X-Plane. The setup process checks for it and provides a download link.
+- **A filesystem driver**. Use WinFsp on Windows or FUSE-T or macFUSE on macOS. The first setup checks for your driver.
 - **Scenery packages** for the regions you want to fly over: built in OrthoStreamXP from X-Plane's own Global Scenery, a region's mesh downloaded from within OrthoStreamXP, or your own.
 - **An internet connection** for downloading new scenery.
 - **Disk space for the scenery cache** — 25 GB is a reasonable starting point; more space lets you keep more areas available.
 - A graphics card with enough memory for your chosen quality preset.
 
-The installer also installs the .NET 10 desktop runtime if it is missing.
+The Windows MSI installs the .NET 10 desktop runtime if needed. The Mac downloads include their runtime.
 
 **Important:** OrthoStreamXP streams imagery onto scenery packages. There are three ways to get them:
 
@@ -70,19 +70,25 @@ The installer also installs the .NET 10 desktop runtime if it is missing.
 
 ## Installation
 
-1. **Install WinFsp** from [winfsp.dev](https://winfsp.dev/rel/).
-2. **Download OrthoStreamXP** from the [Releases page](https://github.com/flysimdev/OrthoStreamXP/releases) and run `OrthoStreamXP-Setup.msi`.
-3. **Restart your computer.** WinFsp's driver is ready only after a restart; until then OrthoStreamXP cannot show the scenery to X-Plane.
-4. **Complete the first-run setup.** Select your X-Plane installation, your scenery packages, a quality preset, and a cache location.
-5. **Click Start and fly.** OrthoStreamXP prepares the scenery connection and starts X-Plane when the scenery is ready.
+### Windows
 
-Always start OrthoStreamXP before X-Plane. If X-Plane is already running, restart it after starting OrthoStreamXP.
+1. Install [WinFsp](https://winfsp.dev/rel/).
+2. Download and run `OrthoStreamXP-Setup.msi` from the [Releases page](https://github.com/flysimdev/OrthoStreamXP/releases).
+3. Restart Windows after installing WinFsp, then open OrthoStreamXP from the Start menu.
 
-For a step-by-step walkthrough of setup, flying, settings, the cache and troubleshooting, see the **[User guide](docs/README.md)**.
+#### Windows SmartScreen warning
 
-### Windows SmartScreen warning
+The Windows installer is unsigned. If you verified that your download came from the official [Releases page](https://github.com/flysimdev/OrthoStreamXP/releases), SmartScreen offers **More info › Run anyway**.
 
-The installer is not currently code-signed, so Windows may display a warning that it does not recognize the publisher. If you downloaded it from the official [Releases page](https://github.com/flysimdev/OrthoStreamXP/releases), choose **More info**, then **Run anyway**.
+### macOS
+
+1. Open **Apple menu › About This Mac**. Choose `OrthoStreamXP-osx-arm64-Setup.pkg` for an Apple chip or `OrthoStreamXP-osx-x64-Setup.pkg` for an Intel processor.
+2. Install [FUSE-T](https://github.com/macos-fuse-t/fuse-t/releases) or [macFUSE](https://macfuse.github.io/) and follow the driver's approval and restart instructions.
+3. Run the matching installer from the [Releases page](https://github.com/flysimdev/OrthoStreamXP/releases), or extract the matching ZIP and move **OrthoStreamXP.app** to **Applications**. Open the app from Applications.
+
+On either platform, complete the first-run setup, then click **Start and fly**. Always start OrthoStreamXP before X-Plane. If X-Plane is already running, restart it after starting OrthoStreamXP.
+
+The [user guide](docs/README.md) covers setup, flying, settings, the cache and troubleshooting.
 
 ## Choose your scenery quality
 
@@ -130,7 +136,6 @@ Choose **Satellite** as the season to colour the grass and fields by NASA's sate
 
 OrthoStreamXP is currently in beta. Please keep the following in mind:
 
-- **Windows only:** the application depends on WinFsp.
 - **Scenery packages are required:** build them from X-Plane's Global Scenery on the Packages page, download a region's mesh (6 to 33 GB per region) there, or bring your own.
 - **Internet required for new areas:** scenery loads from the internet on first use; subsequent flights can reuse cached imagery.
 - **Imagery varies by location:** quality, capture date, colours, and transitions between imagery sources may differ.
@@ -152,14 +157,14 @@ OrthoStreamXP checks for updates when launched and periodically while running, a
 
 Your settings, cache, and flight history are preserved during normal updates and reinstalls.
 
-To uninstall, use **Windows Settings > Apps**. OrthoStreamXP asks whether to delete your settings and downloaded scenery as well; if you choose No, they stay for a later install.
+On Windows, uninstall from **Settings › Apps** and choose whether to keep your settings and downloaded scenery. On macOS, stop the scenery, quit OrthoStreamXP and move the app to the Trash. Your settings, imagery cache and flight history remain available for a later install. Follow the driver's own removal instructions if you also want to remove it.
 
 If you encounter a problem, please [open an issue](https://github.com/flysimdev/OrthoStreamXP/issues/new/choose) and choose the form that fits: **Bug report**, **Scenery looks wrong**, or **Feature request**. The forms ask for:
 
 - **What happened:** what you saw, and what you expected instead.
 - **Steps to reproduce:** what you did before the problem appeared (for example, the area you were flying over and your quality preset).
-- **Diagnostic info:** your OrthoStreamXP version, X-Plane version, Windows version, and graphics card.
-- **The session log:** the log file of the session where the problem occurred, from `%LOCALAPPDATA%\OrthoStreamXP\logs`, and X-Plane's `Log.txt` for loading problems and crashes.
+- **Diagnostic info:** your OrthoStreamXP and X-Plane versions, OS version, CPU, graphics card and filesystem driver.
+- **The session log:** the log file of the session where the problem occurred, from `%LOCALAPPDATA%\OrthoStreamXP\logs` on Windows or `~/Library/Logs/OrthoStreamXP` on macOS, plus X-Plane's `Log.txt` for loading problems and crashes.
 - **A screenshot and the exact place** for a scenery problem.
 
 Feedback is especially valuable during beta development.
@@ -168,12 +173,24 @@ Feedback is especially valuable during beta development.
 
 OrthoStreamXP is open source, and contributions are welcome.
 
-The project uses .NET 10 and WinFsp. To build and test it on Windows, install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and WinFsp, then run:
+On Windows, install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and WinFsp with its **Developer** component.
 
 ```powershell
 dotnet build OrthoStreamXP.slnx
 dotnet test --solution OrthoStreamXP.slnx
 ```
+
+On macOS, install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and Xcode Command Line Tools (`xcode-select --install`). Packaging also uses `jq`. A live mount needs FUSE-T or macFUSE installed on the host.
+
+```bash
+dotnet build OrthoStreamXP.slnx
+dotnet test --solution OrthoStreamXP.slnx
+dotnet run --project src/OrthoStreamXP
+bash build-installer-macos.sh --rid osx-arm64 --sign adhoc
+bash build-installer-macos.sh --rid osx-x64 --sign adhoc
+```
+
+The Mac package commands place the ZIP, PKG and testable app under `artifacts/releases/<rid>/`.
 
 To contribute, fork the repository, branch from `develop`, include tests for your changes, and submit a pull request against `develop`.
 

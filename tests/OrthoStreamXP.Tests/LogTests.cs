@@ -1,6 +1,10 @@
 namespace OrthoStreamXP.Tests;
 
+[CollectionDefinition(nameof(ProcessLogging), DisableParallelization = true)]
+public sealed class ProcessLogging;
+
 /// <summary>The log: one file per session with the last ones kept, and the per-file lines only on demand.</summary>
+[Collection(nameof(ProcessLogging))]
 public sealed class LogTests : IDisposable
 {
     private readonly TempTree _tree = new();

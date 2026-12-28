@@ -20,6 +20,8 @@ internal sealed class AirportsViewModel : ObservableObject, IPage
     private readonly Dictionary<string, FlattenableAirport> _airports = new(StringComparer.OrdinalIgnoreCase);
     private AirportFlattening? _flattening;
     private string _search = "";
+    public bool IsChanging => _changing;
+
     private bool _loading, _changing, _moreRows;
     private string? _message;
 
@@ -28,8 +30,8 @@ internal sealed class AirportsViewModel : ObservableObject, IPage
     {
         _mount = mount;
         _xplane = xplane;
-        Refresh = new RelayCommand(() => _ = LoadAsync(), () => !Loading && !_changing);
-        OpenFolder = new RelayCommand(() => Shell.Open(_flattening!.PackageFolder), () => _flattening is { } f && Directory.Exists(f.PackageFolder));
+        Refresh = new AsyncRelayCommand(_ => LoadAsync(), () => !Loading && !_changing);
+        OpenFolder = new DirectoryCommand(() => _flattening?.PackageFolder);
         // Starting and stopping rewrite scenery_packs.ini: no change of it meanwhile.
         _mount.PropertyChanged += (_, e) =>
         {
@@ -93,7 +95,7 @@ internal sealed class AirportsViewModel : ObservableObject, IPage
 
     public bool HasMessage => Message is not null;
 
-    public void OnShown() => _ = LoadAsync();
+    public void OnShown() => UiWork.Observe(() => LoadAsync());
 
     private async Task LoadAsync()
     {

@@ -101,11 +101,11 @@ internal sealed class ReadLog : IDisposable
             $"{Time},{c.Lat:F6},{c.Lon:F6},{c.HeightAglM:F1},{(c.ElevationM is { } e ? e.ToString("F1", CultureInfo.InvariantCulture) : "")},{(c.Motion is { } m ? (m.SpeedMps * 1.943844).ToString("F0", CultureInfo.InvariantCulture) : "")},{(c.Motion is { } t ? t.TrackDeg.ToString("F0", CultureInfo.InvariantCulture) : "")},{tilesDownloaded},{bytesDownloaded},,"));
 
     /// <summary>
-    /// A camera-file row of the share of every processor (0 to 1) all of Windows and OrthoStreamXP used since the
+    /// A camera-file row of the share of every processor (0 to 1) the system and OrthoStreamXP used since the
     /// previous one, its position columns empty: whose load a busy spell is, next to the camera and the builds.
     /// </summary>
-    public void Cpu(double? windows, double? process) =>
-        Add(Target.Camera, $"{Time},,,,,,,,,{Percent(windows)},{Percent(process)}");
+    public void Cpu(double? systemBusy, double? process) =>
+        Add(Target.Camera, $"{Time},,,,,,,,,{Percent(systemBusy)},{Percent(process)}");
 
     private static string Percent(double? share) => share is { } s ? (s * 100).ToString("F1", CultureInfo.InvariantCulture) : "";
 

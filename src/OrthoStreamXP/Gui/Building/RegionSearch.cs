@@ -31,13 +31,15 @@ internal sealed class RegionSearch : ObservableObject
     private const int MaxMatches = 200;
 
     private readonly IReadOnlyList<Region> _regions;
+    private readonly Action? _refresh;
     private string _text = "";
     private IReadOnlyList<RegionItem> _matches = [];
     private RegionItem? _selected;
 
-    public RegionSearch(IReadOnlyList<Region> regions)
+    public RegionSearch(IReadOnlyList<Region> regions, Action? refresh = null)
     {
         _regions = regions;
+        _refresh = refresh;
         Update();
     }
 
@@ -62,7 +64,7 @@ internal sealed class RegionSearch : ObservableObject
         get => _selected;
         set
         {
-            if (Set(ref _selected, value)) RelayCommand.Refresh();
+            if (Set(ref _selected, value)) _refresh?.Invoke();
         }
     }
 

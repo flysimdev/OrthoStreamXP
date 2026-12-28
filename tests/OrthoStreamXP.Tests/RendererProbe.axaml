@@ -1,0 +1,11 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:tests="using:OrthoStreamXP.Tests"
+             x:Class="OrthoStreamXP.Tests.RendererProbe"
+             x:ClassModifier="internal"
+             x:DataType="tests:RendererProbeModel">
+    <StackPanel>
+        <Button Name="Caption" Content="{Binding Title}" />
+        <Image Name="Photo" Source="{Binding Picture}" Width="40" Height="30" />
+    </StackPanel>
+</UserControl>

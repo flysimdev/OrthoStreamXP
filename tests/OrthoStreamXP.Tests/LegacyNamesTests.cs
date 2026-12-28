@@ -31,6 +31,18 @@ public sealed class LegacyNamesTests : IDisposable
     }
 
     [Fact]
+    public void A_trailing_native_separator_keeps_settings_migration_in_the_same_folder()
+    {
+        string old = _tree.WriteText("nested/program/photo-xp.ini", "legacy");
+        string settings = _tree.PathOf("nested/program/orthostreamxp.ini");
+
+        LegacyNames.MoveSettings(_tree.PathOf("nested/program/"), settings);
+
+        Assert.Equal("legacy", File.ReadAllText(settings));
+        Assert.False(File.Exists(old));
+    }
+
+    [Fact]
     public void Settings_already_in_the_apps_folder_are_never_overwritten()
     {
         _tree.WriteText("program/photo-xp.ini", "old");

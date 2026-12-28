@@ -12,7 +12,7 @@ internal sealed record Recommendation(QualityPreset Preset, TextureResolution Re
 }
 
 /// <summary>How one preset suits this PC, for its card beside the recommended one.</summary>
-/// <param name="Resolution">The finest resolution the graphics card holds it at, when nothing else rules it out; null when it does not suit.</param>
+/// <param name="Resolution">The finest resolution the graphics memory budget allows, when nothing else rules it out; null when it does not suit.</param>
 /// <param name="Text">"Also suits your PC", "Also suits your PC at Medium resolution: ...", or why it does not.</param>
 internal sealed record PresetFit(QualityPreset Preset, TextureResolution? Resolution, string Text)
 {
@@ -22,7 +22,7 @@ internal sealed record PresetFit(QualityPreset Preset, TextureResolution? Resolu
 /// <summary>
 /// Which quality preset, at which resolution, suits this PC: the largest textures every known fact allows. The two
 /// facts weigh on different things: the connection on the preset (the resolution downloads the same imagery), the
-/// graphics card on both (it must hold the textures beside X-Plane's own needs).
+/// graphics memory budget on both (it must cover the textures and X-Plane's own needs).
 /// <list type="bullet">
 /// <item>The connection must have reached the preset's download speed (Sharp about 20 Mbit/s, Ultra 50, Extra 100: a
 /// ZL16 texture is 4 times the tiles per step) on the fastest recent flight that downloaded enough to tell (a flight
@@ -60,7 +60,7 @@ internal static class PresetAdvisor
     /// <param name="BlurryLevel">The level of the last flight when it was often blurry; null otherwise.</param>
     private sealed record Evidence(double? Peak, bool FromFlights, int? BlurryLevel, long? Card, GraphicsMemory Memory)
     {
-        public string CardText => Card is { } bytes ? $"{CacheInventory.FormatBytes(bytes)} graphics card" : "";
+        public string CardText => Card is { } bytes ? $"{CacheInventory.FormatBytes(bytes)} graphics memory budget" : "";
 
         public string SpeedText => Peak is not { } peak ? ""
             : FromFlights ? $"downloads reached {peak.ToString("0", CultureInfo.CurrentCulture)} Mbit/s on your recent flights"
@@ -90,7 +90,7 @@ internal static class PresetAdvisor
         return new Evidence(fromFlights ? fastest!.PeakMbits : tested, fromFlights, blurry ? flownLevel : null, card, memory);
     }
 
-    /// <param name="card">The graphics card's memory, when Windows says.</param>
+    /// <param name="card">The graphics memory budget, when known.</param>
     /// <param name="memory">The photo textures' graphics memory per texture size, as last measured.</param>
     /// <param name="flights">The flight reports kept, newest first (<see cref="FlightReport.History"/>).</param>
     /// <param name="test">The latest connection test, when there is one.</param>
@@ -137,7 +137,7 @@ internal static class PresetAdvisor
             : $"Also suits your PC at {resolution.Label} resolution: at Full its textures would not fit your {e.CardText}";
         // Nothing has measured the connection: only Sharp's downloads and below are judged to keep up.
         return e.Peak is null && preset.Level > QualityPreset.Sharp.Level
-            ? new(preset, resolution, $"Fits your graphics card{(resolution.IsFull ? "" : $" at {resolution.Label} resolution")}. Test your connection to see whether it keeps up with its downloads.")
+            ? new(preset, resolution, $"Fits your graphics memory budget{(resolution.IsFull ? "" : $" at {resolution.Label} resolution")}. Test your connection to see whether it keeps up with its downloads.")
             : new(preset, resolution, $"{suits}.");
     }
 

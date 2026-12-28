@@ -1,0 +1,21 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:gui="using:OrthoStreamXP.Gui"
+        x:Class="OrthoStreamXP.Gui.MessageDialog"
+        x:ClassModifier="internal"
+        x:DataType="gui:MessageDialogModel"
+        Title="{Binding Title}" Width="480" MinHeight="150" MaxHeight="480"
+        SizeToContent="Height" CanResize="False" ShowInTaskbar="False" WindowStartupLocation="CenterOwner">
+    <Grid Margin="24" RowDefinitions="*,Auto" ColumnDefinitions="Auto,*">
+        <TextBlock Grid.Column="0" Classes="Icon" Text="{Binding Glyph}" AutomationProperties.Name="{Binding SeverityLabel}"
+                   FontSize="24" VerticalAlignment="Top" Margin="0,0,14,0"/>
+        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+            <SelectableTextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+        </ScrollViewer>
+        <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,20,0,0">
+            <Button Name="AcceptButton" Content="OK" Classes="accent" IsDefault="{Binding AcceptIsDefault}" MinWidth="88" Click="Accept" />
+            <Button Name="CancelButton" Content="Cancel" IsVisible="{Binding CanCancel}" IsCancel="True" IsDefault="{Binding CanCancel}"
+                    MinWidth="88" Click="Cancel" />
+        </StackPanel>
+    </Grid>
+</Window>
