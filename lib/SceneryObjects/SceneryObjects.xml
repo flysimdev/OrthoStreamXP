@@ -1212,7 +1212,14 @@
             <summary>Reads DSF files as they lie on disk.</summary>
         </member>
         <member name="M:OrthoLifeXP.Dsf.DsfFiles.ReadUnpackedAsync(System.String,System.Threading.CancellationToken)">
-            <summary>A DSF's content. X-Plane's own are packed as 7z, which the tar of Windows can read.</summary>
+            <summary>
+            A DSF's content. X-Plane's own are packed as 7z (LZMA), and so may be OrthoGlobalXP's. Not unpacked by the tar of Windows:
+            that of older versions knows no LZMA.
+            </summary>
+            <exception cref="T:System.IO.IOException">The file is empty, damaged or no DSF; the message says which.</exception>
+        </member>
+        <member name="M:OrthoLifeXP.Dsf.DsfFiles.UnpackAsync(System.Byte[],System.Threading.CancellationToken)">
+            <summary>The first file in the archive, or null if there is none.</summary>
         </member>
         <member name="T:OrthoLifeXP.Dsf.DsfFormatException">
             <summary>A DSF file that does not follow the format, or uses a part of it this program does not read.</summary>
