@@ -57,7 +57,13 @@
             <summary>What is on the roof of <see cref="P:OrthoLifeXP.Buildings.BuildingClass.RowFacade"/>.</summary>
         </member>
         <member name="P:OrthoLifeXP.Buildings.BuildingClass.ByArea">
-            <summary>Objects without a size, each for footprints from an area to below another.</summary>
+            <summary>Objects without a size, for footprints from an area to below another each.</summary>
+        </member>
+        <member name="P:OrthoLifeXP.Buildings.BuildingClass.Like">
+            <summary>The class it is in this country, all of it: Orthodox churches are domed ones in Greece and have onions in Russia.</summary>
+        </member>
+        <member name="P:OrthoLifeXP.Buildings.BuildingClass.Taller">
+            <summary>The class whose objects are taken by their area where the map's height is far over all of its own.</summary>
         </member>
         <member name="P:OrthoLifeXP.Buildings.BuildingClass.Facades">
             <summary>For what no object fits; the building's id picks one.</summary>
@@ -94,6 +100,21 @@
         </member>
         <member name="P:OrthoLifeXP.Buildings.BuildingClass.IsStructure">
             <summary>Whether it is chosen by one size (a chimney, a tank) and not by its footprint.</summary>
+        </member>
+        <member name="T:OrthoLifeXP.Buildings.AreaModels">
+            <summary>The objects for footprints from an area to below another, with their heights where the rules say them.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Buildings.AreaModels.#ctor(System.Collections.Generic.IReadOnlyList{System.ValueTuple{OrthoLifeXP.Buildings.Model,System.Nullable{System.Double}}},System.Double,System.Double)">
+            <summary>The objects for footprints from an area to below another, with their heights where the rules say them.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Buildings.AreaModels.MostOver">
+            <summary>Metres the map's height may be over the highest before others are looked for.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Buildings.AreaModels.AreTooLow(System.Double)">
+            <summary>Whether a height is far over all of them; never where theirs are not known.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Buildings.AreaModels.For(System.Int64,System.Nullable{System.Double})">
+            <summary>The one nearest to the height the map gives; without one, or of several as near, the thing's id picks.</summary>
         </member>
         <member name="T:OrthoLifeXP.Buildings.RoofItem">
             <summary>A thing for roofs, with the metres it takes: across, and deep from its front, which is north at heading 0.</summary>
@@ -144,7 +165,10 @@
             <summary>A class that rules may do without.</summary>
         </member>
         <member name="M:OrthoLifeXP.Buildings.BuildingRules.Own(OrthoLifeXP.Buildings.BuildingClass)">
-            <summary>The class as this region has it.</summary>
+            <summary>The class as this region has it, or the one that is like here.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Buildings.BuildingRules.CheckNames">
+            <summary>What classes name must be there, and those like each other must end at one that is itself.</summary>
         </member>
         <member name="M:OrthoLifeXP.Buildings.BuildingRules.FamilyOf(System.String,System.Collections.Generic.Dictionary{System.String,System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Buildings.Model}},OrthoLifeXP.Buildings.ModelLibrary)">
             <summary>The models of a name, or of several joined by + that are as good as each other.</summary>
@@ -154,6 +178,9 @@
         </member>
         <member name="M:OrthoLifeXP.Buildings.BuildingRules.Models(System.Collections.Generic.List{System.String},OrthoLifeXP.Buildings.ModelLibrary)">
             <summary>The families of [models]; those of one size are one model with several names.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Buildings.BuildingRules.WithHeight(System.String,OrthoLifeXP.Buildings.ModelLibrary)">
+            <summary>An object, with its height after an @ or without.</summary>
         </member>
         <member name="M:OrthoLifeXP.Buildings.BuildingRules.RoofItemOf(System.String,OrthoLifeXP.Buildings.ModelLibrary)">
             <summary>A thing for roofs, whose size is in its name: ortholife/roofs/vents_3x3.obj.</summary>
@@ -3703,8 +3730,11 @@
         <member name="M:OrthoLifeXP.Models.BuildingModels.Garage(System.Double,System.Double)">
             <summary>A garage or a row of them, with a door for each 3 m of the front.</summary>
         </member>
-        <member name="M:OrthoLifeXP.Models.BuildingModels.Church(System.Double,System.Double,System.Double,System.Double,System.Double,System.Int32,OrthoLifeXP.Models.Wall,OrthoLifeXP.Models.Roof)">
-            <summary>A church from north to south, with one or two towers in the north; a brick one has a taller spire.</summary>
+        <member name="M:OrthoLifeXP.Models.BuildingModels.Church(System.Double,System.Double,System.Double,System.Double,System.Double,System.Int32,OrthoLifeXP.Models.Wall,OrthoLifeXP.Models.Roof,System.Boolean)">
+            <summary>
+            A church from north to south, with one or two towers in the north; a brick one has a taller spire. A low one is a hall
+            under a flatter roof with a small steeple, the same on brick.
+            </summary>
         </member>
         <member name="M:OrthoLifeXP.Models.BuildingModels.Sides(System.Double,System.Double)">
             <summary>The four walls from their left to their right end as seen from outside; the front is the north one.</summary>
@@ -3917,6 +3947,9 @@
         <member name="F:OrthoLifeXP.Models.Trim.BlueTank">
             <summary>The blue one.</summary>
         </member>
+        <member name="F:OrthoLifeXP.Models.Trim.Gilt">
+            <summary>What onion domes are covered with: leaf gold, and sheets painted green or blue.</summary>
+        </member>
         <member name="T:OrthoLifeXP.Models.BuildingPaint">
             <summary>
             The textures all buildings share: three of the same layout in other colours (<see cref="F:OrthoLifeXP.Models.BuildingPaint.Styles"/>), one for the relief
@@ -4088,6 +4121,9 @@
             after rain it left dirt, most at its edge.
             </summary>
         </member>
+        <member name="M:OrthoLifeXP.Models.BuildingPaint.DomeSheet(System.Int32,System.Int32,OrthoLifeXP.Models.Colour,System.Single,System.Single)">
+            <summary>Sheets with their seams going up a dome, dull where rain and soot have been.</summary>
+        </member>
         <member name="M:OrthoLifeXP.Models.BuildingPaint.Plastic(System.Int32,System.Int32,OrthoLifeXP.Models.Colour)">
             <summary>A moulded tank with its ribs, dusty on top.</summary>
         </member>
@@ -4099,6 +4135,89 @@
         </member>
         <member name="M:OrthoLifeXP.Models.BuildingPaint.Galvanised(System.Int32,System.Int32)">
             <summary>Zinc-coated sheet in panels, dull and spotted with age.</summary>
+        </member>
+        <member name="T:OrthoLifeXP.Models.ChurchModels">
+            <summary>
+            Churches as they are built in other parts of the world than the one <see cref="M:OrthoLifeXP.Models.BuildingModels.Church(System.Double,System.Double,System.Double,System.Double,System.Double,System.Int32,OrthoLifeXP.Models.Wall,OrthoLifeXP.Models.Roof,System.Boolean)"/> is from. All lie from
+            north to south with their front in the north. The sizes are for the areas buildings.rules gives them, their heights are from
+            what the map says of such countries' churches: half are below 7 to 17 m.
+            </summary>
+        </member>
+        <member name="F:OrthoLifeXP.Models.ChurchModels.Domes">
+            <summary>What the domes of a church are covered with, where it is not the stuff of its roof.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Models.ChurchModels.American(System.Double,System.Double,System.Double,System.Double,OrthoLifeXP.Models.Wall,OrthoLifeXP.Models.Roof)">
+            <summary>
+            America's: a wide low hall with an entrance before it. On the roof stands a white steeple, or there is none, only a cross
+            at the front, as on many large ones.
+            </summary>
+        </member>
+        <member name="M:OrthoLifeXP.Models.ChurchModels.Plain(System.Double,System.Double,System.Double,System.Int32,OrthoLifeXP.Models.Wall,OrthoLifeXP.Models.Roof)">
+            <summary>A plain hall under iron, as in most of Africa and New Guinea: with a porch, or its front drawn up in steps.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Models.ChurchModels.Colonial(System.Double,System.Double,System.Double,System.Double,System.Int32,OrthoLifeXP.Models.Wall,OrthoLifeXP.Models.Roof)">
+            <summary>
+            As Spain and Portugal built them at home and overseas: a plastered front higher than the nave, over it a gable with the
+            bells in its openings, or one or two short towers beside it.
+            </summary>
+        </member>
+        <member name="M:OrthoLifeXP.Models.ChurchModels.Byzantine(System.Double,System.Double,System.Double,System.Double,OrthoLifeXP.Models.Wall,OrthoLifeXP.Models.Roof,System.Boolean)">
+            <summary>Greece's and the Balkans': a cross of vaults, a low dome on its drum over the middle and a round apse in the south.</summary>
+            <remarks>High ones have a square foot under a wider drum, and four small domes over the corners.</remarks>
+        </member>
+        <member name="M:OrthoLifeXP.Models.ChurchModels.Coned(System.Double,System.Double,System.Double,System.Double,OrthoLifeXP.Models.Wall,OrthoLifeXP.Models.Roof,System.Boolean)">
+            <summary>Georgia's and Armenia's: high and of stone, under a cone.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Models.ChurchModels.Onion(System.Double,System.Double,System.Double,System.Double,System.Int32,OrthoLifeXP.Models.Wall,OrthoLifeXP.Models.Roof,System.Boolean)">
+            <summary>
+            Russia's, Ukraine's and Belarus's: a cube with an onion on a slender drum, on large ones four more around it, and a belfry
+            with one of its own over the entrance. High ones have a narrower storey under the large onion, or its drum would look like a mast.
+            </summary>
+        </member>
+        <member name="M:OrthoLifeXP.Models.ChurchModels.Towered(System.Double,System.Double,System.Double,System.Double,OrthoLifeXP.Models.Wall,OrthoLifeXP.Models.Roof)">
+            <summary>Britain's and Ireland's: a nave under a steep roof, a lower chancel behind it and a square tower without a spire before it.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Models.ChurchModels.Round(System.Double,System.Double,System.Double,OrthoLifeXP.Models.Wall,OrthoLifeXP.Models.Roof)">
+            <summary>Ethiopia's: a round wall under a wide cone of iron, with a smaller one over the sanctuary.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Models.ChurchModels.Hall(System.Double,System.Double,System.Double,System.Double,System.Double,OrthoLifeXP.Models.Wall,OrthoLifeXP.Models.Roof)">
+            <summary>The walls and the roof of the main hall, which say what the model looks like.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Models.ChurchModels.CrossShaped(System.Double,System.Double,System.Double,System.Double,OrthoLifeXP.Models.Wall,OrthoLifeXP.Models.Roof)">
+            <summary>Two vaults that cross under a dome, lower rooms in the corners between them and the apse.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Models.ChurchModels.Foot(OrthoLifeXP.Models.Mesh,System.Double,System.Double,System.Double,System.Double,OrthoLifeXP.Models.Wall,OrthoLifeXP.Models.Roof)">
+            <summary>The square storey a high drum stands on, over the crossing.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Models.ChurchModels.Apse(OrthoLifeXP.Models.Mesh,System.Double,System.Double,System.Double,OrthoLifeXP.Models.Wall,OrthoLifeXP.Models.Roof)">
+            <summary>Half a round tower that ends the church.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Models.ChurchModels.Drum(OrthoLifeXP.Models.Mesh,System.Double,System.Double,System.Double,System.Double,System.Double,System.Int32,OrthoLifeXP.Models.Wall,System.Boolean)">
+            <summary>A round wall, of flat pieces; every second has a window where it is a dome's.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Models.ChurchModels.Cone(OrthoLifeXP.Models.Mesh,System.Double,System.Double,System.Double,System.Double,System.Double,System.Int32,OrthoLifeXP.Models.Roof,System.Double)">
+            <summary>A round roof, up to a point or to a smaller circle.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Models.ChurchModels.Side(System.Double,System.Double,System.Double,System.Int32,System.Int32)">
+            <summary>A side of a round thing, from its left to its right end as seen from outside; the first looks north.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Models.ChurchModels.Block(OrthoLifeXP.Models.Mesh,System.Double,System.Double,System.Double,System.Double,System.Double,System.Double,OrthoLifeXP.Models.Wall)">
+            <summary>Four walls without windows.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Models.ChurchModels.Hipped(OrthoLifeXP.Models.Mesh,System.Double,System.Double,System.Double,System.Double,System.Double,System.Double,OrthoLifeXP.Models.Roof)">
+            <summary>A roof that leans back on all four sides, up to a point over a square and to a ridge over what is longer.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Models.ChurchModels.Gabled(OrthoLifeXP.Models.Mesh,System.Double,System.Double,System.Double,System.Double,System.Double,System.Double,OrthoLifeXP.Models.Wall,OrthoLifeXP.Models.Roof,System.Boolean,System.Double)">
+            <summary>A house with gables in the north and the south, or in the east and the west if it lies across.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Models.ChurchModels.Slopes(OrthoLifeXP.Models.Mesh,System.Double,System.Double,System.Double,System.Double,System.Double,System.Double,OrthoLifeXP.Models.Roof,System.Boolean)">
+            <summary>The two slopes of a gabled roof, some way over the walls.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Models.ChurchModels.Windows(OrthoLifeXP.Models.Mesh,System.Double,System.Double,System.Double,System.Double,System.Double,System.Double,System.Double)">
+            <summary>High windows along both sides, in frames of stone.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Models.ChurchModels.Cross(OrthoLifeXP.Models.Mesh,System.Double,System.Double,System.Double,System.Double)">
+            <summary>Only drawn from near.</summary>
         </member>
         <member name="T:OrthoLifeXP.Models.Dds">
             <summary>
@@ -4868,6 +4987,12 @@
             <param name="xplaneFolder">The X-Plane whose roads and single trees are taken, with other traffic; without it there are none in the package.</param>
             <param name="cancellationToken">Stops it.</param>
             <returns>How many were written.</returns>
+        </member>
+        <member name="M:OrthoLifeXP.Models.OwnLibrary.AddChurches(OrthoLifeXP.Models.OwnLibrary.Contents)">
+            <summary>
+            Churches of other parts of the world, for the areas buildings.rules gives each: chapels, small ones and so on. It says
+            how high they are, too; a test holds that to the models.
+            </summary>
         </member>
         <member name="M:OrthoLifeXP.Models.OwnLibrary.AddHotCountries(OrthoLifeXP.Models.OwnLibrary.Contents)">
             <summary>

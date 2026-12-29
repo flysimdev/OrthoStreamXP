@@ -70,6 +70,8 @@ World objects are made from OpenStreetMap, with trees where satellite measuremen
 
 The landmarks that X-Plane brings itself stay: the Empire State Building, the Statue of Liberty and the others in its `X-Plane Landmarks` packages. No world object is built in their places, and OrthoStreamXP moves those packages above the world objects in the list, which would hide them otherwise. If you switch one of them on or off, build the tiles there again.
 
+Churches follow the place: low and wide in North America, with domes in Greece, with onion domes in Ukraine, and so on. If the map says which faith a church belongs to, or how high it is, that counts first.
+
 Under **Options**:
 
 - **Tree detail** sets how many single trees are found, and how much is downloaded for a tile: from about 70 MB (coarse) to 1.8 GB (finest). Medium, about 200 MB, is chosen at first and suits most.
@@ -83,6 +85,8 @@ Under **Options**:
 - **Downloaded maps**, **Downloaded tree heights** and **Downloaded extra buildings** show how much space the downloads take. They are kept for the next build. **Delete…** frees the space after you confirm: the tiles you built stay, and what a later build needs is downloaded again.
 
 To bring world objects you built before up to date, click **Check for newer maps** under the map. It asks Geofabrik which built tiles have a newer map, without downloading it. Choose how much newer it has to be (there is a new map every day, whether or not anything changed in a tile), click **Pick these tiles**, and build as usual. Picking them replaces the tiles picked before, and building them downloads their newer maps. Every other build uses the maps you already have.
+
+When an update of OrthoStreamXP improves the world objects themselves (its release notes say so), pick your tiles and build them again. You don't need **Rebuild unchanged tiles** or newer maps for that.
 
 The maps and tree heights are downloaded once; a tile then takes a minute or so. Close X-Plane before you build world objects.
 
