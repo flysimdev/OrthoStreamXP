@@ -29,9 +29,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- What the engine depends on, same versions: polygon clipping, and reading Overture Maps' buildings. -->
+    <!-- What the engine depends on, same versions: polygon clipping, reading Overture Maps' buildings, and unpacking DSFs (7z). -->
     <PackageReference Include="Clipper2" Version="2.0.0" />
     <PackageReference Include="Parquet.Net" Version="6.0.3" />
+    <PackageReference Include="SharpCompress" Version="0.50.10" />
     <Reference Include="SceneryObjects">
       <HintPath>..\..\lib\SceneryObjects\SceneryObjects.dll</HintPath>
       <Private>true</Private>
