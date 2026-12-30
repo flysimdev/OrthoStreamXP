@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.ExceptionServices;
 using System.Text.Json;
@@ -20,6 +21,9 @@ internal sealed record InstalledRegion(string Id, string Release, bool Overlays,
 
 /// <summary>How far an install is: what it does now, and the bytes downloaded of all it downloads.</summary>
 internal sealed record InstallProgress(string Stage, long Done, long Total);
+
+/// <summary>How far a deletion is, in files; a total of 0 while the files are still counted.</summary>
+internal sealed record DeleteProgress(long Done, long Total);
 
 /// <summary>An install that cannot go on; the message says why, in the window's words.</summary>
 internal sealed class InstallException(string message, Exception? inner = null) : Exception(message, inner);
@@ -406,16 +410,41 @@ internal sealed class RegionInstaller(AssetDownload download, string packagesFol
 
     /// <summary>Deletes an installed region and its overlays.</summary>
     /// <exception cref="InstallException">A package still under its old name could not be renamed.</exception>
-    public void Delete(string regionId)
+    public void Delete(string regionId, IProgress<DeleteProgress>? progress = null)
     {
+        progress?.Report(new DeleteProgress(0, 0));
         MoveOldNames();
         string package = Path.Join(PackagesFolder, MeshRegion.PackageOf(regionId));
         // The marker first: a region half deleted is no longer taken for installed.
         string marker = Path.Join(package, MarkerName);
         if (File.Exists(marker)) File.Delete(marker);
-        if (Directory.Exists(package)) Directory.Delete(package, recursive: true);
-        Overlays.Remove(regionId);
+        // A region is up to two million small files, minutes of work: counted first, so the window can say how far it is.
+        // Links are left to the last Delete, which removes them without following them.
+        var everyFile = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
+        bool present = Directory.Exists(package);
+        long total = (present ? Directory.EnumerateFiles(package, "*", everyFile).LongCount() : 0) + Overlays.FileCount(regionId);
+        long done = 0, reported = Stopwatch.GetTimestamp();
+        progress?.Report(new DeleteProgress(0, total));
+        if (present)
+        {
+            foreach (string file in Directory.EnumerateFiles(package, "*", everyFile))
+            {
+                File.Delete(file);
+                Deleted();
+            }
+            Directory.Delete(package, recursive: true);
+        }
+        Overlays.Remove(regionId, Deleted);
+        progress?.Report(new DeleteProgress(total, total));
         Log.Info($"The {MeshRegion.NameOf(regionId)} mesh was deleted from {PackagesFolder}");
+
+        void Deleted()
+        {
+            done++;
+            if (Stopwatch.GetElapsedTime(reported).TotalMilliseconds < 200) return;
+            reported = Stopwatch.GetTimestamp();
+            progress?.Report(new DeleteProgress(done, total));
+        }
     }
 
     private void PutInPlace(MeshRegion region, string work, IReadOnlyList<string>? overlayFiles, InstalledRegion marker)
