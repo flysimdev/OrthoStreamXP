@@ -32,12 +32,13 @@ internal sealed class FlightRoutePart : ObservableObject
     private string _text = "";
     private IReadOnlyList<RoutePoint>? _way;
 
-    public FlightRoutePart(IRoutePicker picker, SavedChoices<SceneryBuildPreferences> choices, HttpClient http)
+    public FlightRoutePart(IRoutePicker picker, SavedChoices<SceneryBuildPreferences> choices, HttpClient http, Action? openSettings = null)
     {
         _picker = picker;
         _choices = choices;
         _simBrief = new SimBriefClient(http);
-        Pick = new RelayCommand(() => _ = PickAsync(), () => !_asking && User.Trim().Length > 0 && _picker.CanPickRoute);
+        Pick = new RelayCommand(() => _ = PickAsync(), () => !_asking && HasUser && _picker.CanPickRoute);
+        OpenSettings = new RelayCommand(() => openSettings?.Invoke());
     }
 
     public static IReadOnlyList<RouteWidth> Widths { get; } =
@@ -45,7 +46,12 @@ internal sealed class FlightRoutePart : ObservableObject
 
     public ICommand Pick { get; }
 
-    /// <summary>The SimBrief username or Pilot ID.</summary>
+    /// <summary>Shows the setting the username or Pilot ID is typed in.</summary>
+    public ICommand OpenSettings { get; }
+
+    public bool HasUser => User.Trim().Length > 0;
+
+    /// <summary>The SimBrief username or Pilot ID, typed on the Settings page.</summary>
     public string User
     {
         get => _choices.Current.SimBriefUser;
@@ -53,6 +59,7 @@ internal sealed class FlightRoutePart : ObservableObject
         {
             if (!_choices.Change(c => c with { SimBriefUser = value ?? "" })) return;
             Raise();
+            Raise(nameof(HasUser));
             RelayCommand.Refresh();
         }
     }

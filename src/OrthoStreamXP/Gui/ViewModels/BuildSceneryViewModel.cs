@@ -28,15 +28,16 @@ internal sealed class BuildSceneryViewModel : TileBuildViewModel, IBuildReport, 
     /// </param>
     /// <param name="objects">What the world objects are made with; null to offer the photo tiles only.</param>
     /// <param name="http">Asks SimBrief for the flight plan; null to offer no picking by route.</param>
+    /// <param name="openSimBriefSetting">Shows the setting the SimBrief username is typed in.</param>
     public BuildSceneryViewModel(MountController mount, Func<string?> xplane, Func<string?> packagesFolder, Action<string> setPackagesFolder,
-        SceneryBuildPreferencesStore store, WorldObjectsTools? objects = null, HttpClient? http = null)
+        SceneryBuildPreferencesStore store, WorldObjectsTools? objects = null, HttpClient? http = null, Action? openSimBriefSetting = null)
         : base(mount, xplane, "Build Scenery")
     {
         _choices = new SavedChoices<SceneryBuildPreferences>(store);
         Photos = new PhotoTilesPart(this, mount, xplane, packagesFolder, setPackagesFolder, _choices,
             objects is null ? null : new MapWater(this, objects, tiles => Objects!.GetsNewerMap(tiles)), () => BuildObjects);
         Objects = objects is null ? null : new WorldObjectsPart(this, xplane, objects, Photos.FindGroundAsync);
-        FlightRoute = http is null ? null : new FlightRoutePart(this, _choices, http);
+        FlightRoute = http is null ? null : new FlightRoutePart(this, _choices, http, openSimBriefSetting);
         CheckMap = new RelayCommand(() => _ = Objects!.CheckMapAsync(), () => IsIdle && Objects is { IsCheckingMap: false, IsDeletingDownloads: false, CustomScenery: not null });
         PickOutdated = new RelayCommand(PickOutdatedTiles, () => IsIdle && Objects is { OutdatedTiles.Count: > 0 } && Map.AvailableCount > 0);
     }

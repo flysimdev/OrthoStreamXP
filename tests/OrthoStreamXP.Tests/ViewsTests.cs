@@ -128,12 +128,23 @@ public sealed class ViewsTests
                     var model = new OrthoStreamXP.Gui.BuildSceneryViewModel(new OrthoStreamXP.Gui.MountController(), () => null, () => tree.Root, _ => { },
                         new OrthoStreamXP.Setup.SceneryBuildPreferencesStore(tree.PathOf("scenery-build.json")), http: http);
                     model.Map.SetAvailable(from lat in Enumerable.Range(25, 35) from lon in Enumerable.Range(-5, 45) select new OrthoGlobalXP.Geo.TileCoordinate(lat, lon));
-                    model.FlightRoute!.User = "pilot";
                     var page = new OrthoStreamXP.Gui.BuildSceneryView { DataContext = model, Background = System.Windows.Media.Brushes.Black };
                     page.Measure(new Size(1000, 900));
                     page.Arrange(new Rect(0, 0, 1000, 900));
                     page.UpdateLayout();
-                    Assert.Contains(Descendants<System.Windows.Controls.Button>(page), b => b.Content is "Pick route" && Shown(b));
+                    // Without a username the page leads to the setting for it.
+                    bool LeadsToSettings() => Descendants<System.Windows.Controls.Button>(page).Any(b => b.Command == model.FlightRoute!.OpenSettings && Shown(b));
+                    Assert.True(LeadsToSettings());
+                    model.FlightRoute!.User = "pilot";
+                    page.UpdateLayout();
+                    Assert.False(LeadsToSettings());
+                    var settings = new OrthoStreamXP.Gui.SettingsView();
+                    settings.Measure(new Size(1000, 900));
+                    settings.Arrange(new Rect(0, 0, 1000, 900));
+                    settings.UpdateLayout();
+                    var tabs = Descendants<System.Windows.Controls.TabControl>(settings).First();
+                    Assert.Equal("Other", ((System.Windows.Controls.TabItem)tabs.Items[OrthoStreamXP.Gui.SettingsViewModel.OtherTab]!).Header);
+                    Assert.Contains(Descendants<System.Windows.Controls.Button>(page), b => b.Content is "Get SimBrief route" && Shown(b));
                     model.FlightRoute.PickAsync().GetAwaiter().GetResult();
                     var map = (OrthoStreamXP.Gui.TileMapView)page.FindName("MapView");
                     Assert.Same(model.FlightRoute.Way, map.Route);
