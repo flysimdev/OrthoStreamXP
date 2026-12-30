@@ -44,6 +44,13 @@ internal sealed class TextureStreamer : IDisposable
 
     private readonly SceneryRoots _roots;
     private readonly TextureBuilder _builder;
+    private double _cloudBuildSeconds;
+    private int _reviewing;
+    private readonly SemaphoreSlim _reviewGate = new(1);
+
+    internal double CloudPrefetchLeadSeconds => _builder.ProcessesClouds
+        ? Math.Clamp(2 * Volatile.Read(ref _cloudBuildSeconds), MipWarmer.LeadSeconds, 180)
+        : MipWarmer.LeadSeconds;
     private readonly ViewTracker _view;
     private readonly PagingModel _model;
     private readonly StreamingOptions _options;
@@ -245,16 +252,18 @@ internal sealed class TextureStreamer : IDisposable
             cursor.Hold = (finest, why);
             heldBack = cursor.HeldBackAt(mip);
             int target = Math.Max(mip, finest);
+            if (realFrom <= target) ReviewCached(t);
             if (target < realFrom)
             {
                 // A far read while a flight starts with nothing of the place at hand would get one flat colour, and X-Plane
                 // loads the whole area at once and reads few of those textures again: it waits briefly for its base tile.
                 bool flatAtStart = band == Band.Far && _view.Starting && !HasCoarserStored(t);
+                bool waitForProcessedBase = band == Band.Far && RequiresProcessedBase(t) && realFrom > t.BaseMip;
                 Task<bool> build = StartBuild(t, Math.Min(target, t.BaseMip), band switch
                 {
                     Band.Near => FetchPriority.NearRead,
                     Band.Middle => FetchPriority.ForRead(mip),
-                    _ => flatAtStart ? FetchPriority.ForRead(mip) : FetchPriority.Background,
+                    _ => flatAtStart || waitForProcessedBase ? FetchPriority.ForRead(mip) : FetchPriority.Background,
                 }, byRead: true);
                 // While a flight starts the aircraft is parked and X-Plane reads none of these textures again for a
                 // while: a stand-in then stays blurry, so near and middle reads alike may wait near-wait.
@@ -262,12 +271,21 @@ internal sealed class TextureStreamer : IDisposable
                 double wait = band switch
                 {
                     Band.Near or Band.Middle => starting ? _options.NearWaitSeconds : _options.MaxWaitSeconds,
+                    _ when waitForProcessedBase => Math.Max(30, _options.MaxWaitSeconds),
                     _ => flatAtStart ? FarStartWaitSeconds : 0,
                 };
                 if (wait > 0 && !build.IsCompleted)
                 {
                     long waitStarted = Stopwatch.GetTimestamp();
-                    bool done = build.Wait(TimeSpan.FromSeconds(wait));
+                    bool done;
+                    try
+                    {
+                        done = build.Wait(TimeSpan.FromSeconds(wait), _shutdown.Token);
+                    }
+                    catch (OperationCanceledException) when (_shutdown.IsCancellationRequested)
+                    {
+                        done = false;
+                    }
                     TimeSpan waited = Stopwatch.GetElapsedTime(waitStarted);
                     waitedMs = waited.TotalMilliseconds;
                     // A wait for a held-back level says nothing about how long the photos take: the tuning never sees it.
@@ -437,28 +455,43 @@ internal sealed class TextureStreamer : IDisposable
 
     // ---------------------------------------------------------------- the mip index
 
-    /// <summary>Looks in the cache once for the texture's real data: a whole DDS, a saved chain, or the low-zoom base.</summary>
+    private bool RequiresProcessedBase(StreamedTexture t) =>
+        _builder.CanRepair(t.Name, t.Layout.SizeOf(t.BaseMip)) || _builder.Replacements?.ChoiceFor(t.Name) is { Source: not "auto" }
+        || _builder.Replacements?.OutsideFor(t.Name).Length > 0
+        || _builder.Replacements?.CloudDonorFor(t.Name, t.Layout.SizeOf(t.BaseMip)) is not null
+        || _builder.ManualImagery?.Find(t.Name, t.Layout.SizeOf(t.BaseMip)) is not null;
+
+    internal string? CurrentCachedFile(StreamedTexture texture) =>
+        _roots.CachedFile(texture.Path) is { } path && _builder.MatchesCachedImagery(path, texture.Name) ? path : null;
+
+    internal bool UsesImageryRules(StreamedTexture texture) => _builder.ImagerySignature(texture.Name) is not null;
+
+    /// <summary>Looks for a whole DDS, a saved chain, or the low-zoom base.</summary>
     private void Probe(StreamedTexture t)
     {
         if (t.RealFrom != StreamedTexture.Unknown)
         {
             // Another texture's build may have stored the base tile this one needs meanwhile.
-            if (t.RealFrom > t.BaseMip && _builder.StoreHasRegion(t.Name, t.ZoomFor(t.BaseMip))) SetReal(t, t.BaseMip, fromBase: true);
+            if (!RequiresProcessedBase(t) && t.RealFrom > t.BaseMip && _builder.StoreHasRegion(t.Name, t.ZoomFor(t.BaseMip))) SetReal(t, t.BaseMip, fromBase: true);
             return;
         }
         t.RealFrom = t.Layout.Levels;
-        if (_roots.CachedFile(t.Path) is not null)
+        if (CurrentCachedFile(t) is not null)
         {
             SetReal(t, 0, fromBase: false);
             return;
         }
-        for (int k = 1; k < t.BaseMip; k++)
-            if (File.Exists(ChainPath(t, k)))
+        int lastSaved = RequiresProcessedBase(t) ? t.BaseMip : t.BaseMip - 1;
+        for (int k = 1; k <= lastSaved; k++)
+        {
+            string path = ChainPath(t, k);
+            if (File.Exists(path) && _builder.MatchesCachedImagery(path, t.Name))
             {
                 SetReal(t, k, fromBase: false);
                 return;
             }
-        if (_builder.StoreHasRegion(t.Name, t.ZoomFor(t.BaseMip))) SetReal(t, t.BaseMip, fromBase: true);
+        }
+        if (!RequiresProcessedBase(t) && _builder.StoreHasRegion(t.Name, t.ZoomFor(t.BaseMip))) SetReal(t, t.BaseMip, fromBase: true);
     }
 
     private static void SetReal(StreamedTexture t, int k, bool fromBase)
@@ -554,6 +587,7 @@ internal sealed class TextureStreamer : IDisposable
             int size = t.Layout.SizeOf(t.RealFrom);
             return (Dds.DecodeLevel(chain.AsSpan(0, t.Layout.LengthOf(t.RealFrom)), size, size), size);
         }
+        if (_builder.Replacements?.ChoiceFor(t.Name)?.Exclusive == true) return null;
         for (int zoom = Math.Min(t.ZoomFor(t.BaseMip), _baseZoom) - 1; zoom >= Math.Max(1, t.Name.Zoom - 12); zoom--)
             if (_builder.TryStoredRegion(t.Name, zoom) is { } region)
                 return region;
@@ -566,6 +600,7 @@ internal sealed class TextureStreamer : IDisposable
     /// </summary>
     private bool HasCoarserStored(StreamedTexture t)
     {
+        if (_builder.Replacements?.ChoiceFor(t.Name)?.Exclusive == true) return false;
         for (int zoom = Math.Min(t.ZoomFor(t.BaseMip), _baseZoom) - 1; zoom >= Math.Max(1, t.Name.Zoom - 12); zoom--)
             if (_builder.StoreHasRegion(t.Name, zoom))
                 return true;
@@ -611,43 +646,32 @@ internal sealed class TextureStreamer : IDisposable
     private async Task<bool> BuildAsync(StreamedTexture t, int k, FetchTicket ticket, bool byRead)
     {
         long started = Stopwatch.GetTimestamp();
-        bool detailed = k < t.BaseMip;
         var stats = new TileStats();
         double? distance = _readLog is not null && _view.Current is { } camera ? ViewTracker.DistanceM(camera, t.Lat, t.Lon) : null;
         try
         {
-            long weight = BuildWeight(t.Layout.SizeOf(k)), tiles = BuildTiles(t.Name, t.ZoomFor(k));
-            // Ahead builds first take their share (always in this order: no two builds wait for each other's gate).
-            bool ahead = detailed && !byRead;
-            if (ahead) await _ahead.WaitAsync(tiles, ticket).ConfigureAwait(false);
-            try
-            {
-                if (detailed) await _detailed.WaitAsync(weight, tiles, ticket).ConfigureAwait(false);
-            }
-            catch
-            {
-                if (ahead) _ahead.Release(tiles);
-                throw;
-            }
             int zoom = t.ZoomFor(k);
-            byte[] chain;
-            try
+            byte[] chain = await BuildWithinBudgetAsync(t, k, ticket, byRead, stats).ConfigureAwait(false);
+            Save(t, k, chain, stats);
+            if (stats.CloudSeconds > 0)
             {
-                chain = await _builder.BuildChainAsync(t.Name, t.Layout, k, zoom, ticket, stats).ConfigureAwait(false);
+                double total = Stopwatch.GetElapsedTime(started).TotalSeconds;
+                double observed = Volatile.Read(ref _cloudBuildSeconds);
+                while (total > observed)
+                {
+                    double previous = Interlocked.CompareExchange(ref _cloudBuildSeconds, total, observed);
+                    if (previous == observed) break;
+                    observed = previous;
+                }
+                Log.Detail($"Cloud processing for {t.Name.Stem}, mip {k}: {stats.CloudSeconds:F2}s of {total:F2}s total; prefetch lead {CloudPrefetchLeadSeconds:F0}s");
             }
-            finally
-            {
-                if (detailed) _detailed.Release(weight, tiles);
-                if (ahead) _ahead.Release(tiles);
-            }
-            Save(t, k, chain);
             LogBuild(t, k, byRead, distance, stats, started, ok: true); // before the level is real: whoever sees it real finds the line
             lock (t.Gate)
             {
                 t.FailedAt = 0;
                 if (t.RealFrom == StreamedTexture.Unknown || k < t.RealFrom)
                 {
-                    SetReal(t, k, fromBase: k >= t.BaseMip && _builder.Source.Store is not null);
+                    SetReal(t, k, fromBase: !RequiresProcessedBase(t) && k >= t.BaseMip && _builder.Source.Store is not null);
                     SetChain(t, k, chain);
                     // Built ahead of X-Plane, or after its handles closed: the levels are on disk now, where its next
                     // open finds them (a complete texture is even served as a plain file then).
@@ -677,34 +701,148 @@ internal sealed class TextureStreamer : IDisposable
         }
     }
 
+    private async Task<byte[]> BuildWithinBudgetAsync(StreamedTexture t, int mip, FetchTicket ticket, bool byRead, TileStats stats)
+    {
+        int zoom = t.ZoomFor(mip);
+        if (mip >= t.BaseMip)
+            return await _builder.BuildChainAsync(t.Name, t.Layout, mip, zoom, ticket, stats).ConfigureAwait(false);
+        long weight = BuildWeight(t.Layout.SizeOf(mip)), tiles = BuildTiles(t.Name, zoom);
+        // Ahead builds take their share first so there is always room for the simulator's reads.
+        if (!byRead) await _ahead.WaitAsync(tiles, ticket).ConfigureAwait(false);
+        try
+        {
+            await _detailed.WaitAsync(weight, tiles, ticket).ConfigureAwait(false);
+            try { return await _builder.BuildChainAsync(t.Name, t.Layout, mip, zoom, ticket, stats).ConfigureAwait(false); }
+            finally { _detailed.Release(weight, tiles); }
+        }
+        finally { if (!byRead) _ahead.Release(tiles); }
+    }
+
     private void LogBuild(StreamedTexture t, int k, bool byRead, double? distance, TileStats stats, long started, bool ok) =>
         _readLog?.Build(new BuildRecord(_package, t.Path, k, t.Layout.SizeOf(k), t.ZoomFor(k), byRead, distance, t.SizeM,
             Volatile.Read(ref stats.Misses), Interlocked.Read(ref stats.Bytes), Volatile.Read(ref stats.Hits),
             Stopwatch.GetElapsedTime(started).TotalSeconds, ok));
 
-    /// <summary>Level 0 complete becomes a normal cached DDS; a coarser chain goes to .xpstream\mips; base levels are never saved.</summary>
-    private void Save(StreamedTexture t, int k, byte[] chain)
+    /// <summary>Level 0 becomes a cached DDS; coarser processed levels go to .xpstream\mips.</summary>
+    private void Save(StreamedTexture t, int k, byte[] chain, TileStats stats)
     {
-        if (k >= t.BaseMip && _builder.Source.Store is not null) return; // made again from the stored tile
+        if (!RequiresProcessedBase(t) && k >= t.BaseMip && _builder.Source.Store is not null) return;
         if (k == 0)
         {
-            AtomicFile.Write(_roots.CachePath(t.Path), t.Layout.Header, chain);
+            string path = _roots.CachePath(t.Path);
+            AtomicFile.Write(path, t.Layout.Header, chain);
+            _builder.RecordImagery(path, t.Name);
+            RecordReview(path);
         }
-        else if (k < t.BaseMip)
+        else if (k < t.BaseMip || RequiresProcessedBase(t))
         {
-            AtomicFile.Write(ChainPath(t, k), chain);
+            string path = ChainPath(t, k);
+            AtomicFile.Write(path, chain);
+            _builder.RecordImagery(path, t.Name);
+            RecordReview(path);
         }
-        for (int coarser = k + 1; coarser < t.BaseMip; coarser++)
+        int lastSaved = RequiresProcessedBase(t) ? t.BaseMip : t.BaseMip - 1;
+        for (int coarser = k + 1; coarser <= lastSaved; coarser++)
         {
             try
             {
-                File.Delete(ChainPath(t, coarser));
+                string path = ChainPath(t, coarser);
+                File.Delete(path);
+                File.Delete(path + ".imagery");
             }
             catch (IOException)
             {
                 // Being read: left for later, it is never used once a finer chain exists.
             }
         }
+        void RecordReview(string path)
+        {
+            if (!_builder.CanRepair(t.Name, t.Layout.SizeOf(k))) return;
+            long stamp = File.GetLastWriteTimeUtc(path).Ticks;
+            TextureBuilder.RecordReview(_builder.ReviewPath(t.Name, t.ZoomFor(k), t.Layout.SizeOf(k)),
+                stamp, stats.CloudPending, stats.CloudExhausted, stats.CloudPatches);
+            lock (t.Gate) t.ReviewedStamp = stamp;
+        }
+    }
+
+    internal void ReviewCached(StreamedTexture t)
+    {
+        if (_shutdown.IsCancellationRequested || Volatile.Read(ref _reviewing) >= 8) return;
+        if (!_builder.CanRepair(t.Name, t.Layout.SizeOf(t.BaseMip))) return;
+        lock (t.Gate)
+        {
+            Probe(t);
+            int mip = t.RealFrom;
+            if (t.RealFromBase || mip >= t.Layout.Levels || t.Builds.Count != 0) return;
+            if (!_builder.CanRepair(t.Name, t.Layout.SizeOf(mip))) return;
+            string path = mip == 0 ? _roots.CachePath(t.Path) : ChainPath(t, mip);
+            long stamp = File.GetLastWriteTimeUtc(path).Ticks;
+            if (stamp == t.ReviewedStamp || !File.Exists(path)) return;
+            string? review = _builder.ReviewPath(t.Name, t.ZoomFor(mip), t.Layout.SizeOf(mip));
+            if (!TextureBuilder.ReviewPending(review, stamp, out bool knownPending)) { t.ReviewedStamp = stamp; return; }
+            if (Interlocked.Increment(ref _reviewing) > 8)
+            {
+                Interlocked.Decrement(ref _reviewing);
+                return;
+            }
+            t.ReviewedStamp = stamp;
+            var ticket = new FetchTicket(FetchPriority.Background);
+            t.Builds[mip] = (Task.Run(async () =>
+            {
+                bool entered = false;
+                try
+                {
+                    await _reviewGate.WaitAsync(_shutdown.Token).ConfigureAwait(false);
+                    entered = true;
+                    if (File.GetLastWriteTimeUtc(path).Ticks != stamp) return false;
+                    if (!knownPending && !_builder.HasCloudRecipe(t.Name, t.ZoomFor(mip), t.Layout.SizeOf(mip))
+                        && !CachedMayContainCloud(t, mip, path))
+                    {
+                        TextureBuilder.RecordReview(review, stamp, pending: false, exhausted: false);
+                        return true;
+                    }
+                    var stats = new TileStats();
+                    byte[] chain = await BuildWithinBudgetAsync(t, mip, ticket, byRead: false, stats).ConfigureAwait(false);
+                    lock (t.Gate)
+                    {
+                        if (_shutdown.IsCancellationRequested || t.RealFrom != mip || File.GetLastWriteTimeUtc(path).Ticks != stamp)
+                            return false;
+                        if (stats.CloudPatches > 0 || stats.RemovedSnowPatch || !stats.CloudSearch)
+                        {
+                            Save(t, mip, chain, stats);
+                            SetReal(t, mip, fromBase: false);
+                            SetChain(t, mip, chain);
+                            if (t.OpenHandles == 0) DropIfOnDisk(t);
+                        }
+                        else TextureBuilder.RecordReview(review, stamp, stats.CloudPending, stats.CloudExhausted);
+                    }
+                    return true;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HttpRequestException or InvalidDataException or OperationCanceledException)
+                {
+                    Log.Detail($"Could not review cached imagery {t.Name.Stem}: {ex.Message}");
+                    return false;
+                }
+                finally
+                {
+                    lock (t.Gate) t.Builds.Remove(mip);
+                    if (entered) _reviewGate.Release();
+                    Interlocked.Decrement(ref _reviewing);
+                }
+            }), ticket);
+        }
+    }
+
+    private bool CachedMayContainCloud(StreamedTexture t, int mip, string path)
+    {
+        int sampleMip = Math.Max(mip, Math.Max(0, (int)Math.Log2(t.Layout.Size / (double)CloudRepair.SampleSize)));
+        int size = t.Layout.SizeOf(sampleMip);
+        byte[] blocks = new byte[t.Layout.LengthOf(sampleMip)];
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        file.Position = t.Layout.Offset(sampleMip) - (mip == 0 ? 0 : t.Layout.Offset(mip));
+        file.ReadExactly(blocks);
+        byte[] rgb = _builder.ResizeTo(Dds.DecodeLevel(blocks, size, size), size, CloudRepair.SampleSize);
+        return CloudRepair.MayContainCloud(rgb) || CloudRepair.MayContainHaze(rgb);
     }
 
     /// <summary>
@@ -714,6 +852,7 @@ internal sealed class TextureStreamer : IDisposable
     public Task<bool>? Warm(VirtualPath path, int k, int priority)
     {
         if (Get(path) is not { } t) return null;
+        ReviewCached(t);
         // Held back (at night, or by Dynamic quality), a texture with its finest allowed level has all load-ahead may
         // fetch: nothing to ask for (the warmer rechecks every loaded texture at each position, which would count each
         // of them again and again). When the hold lifts, the warmer's next pass asks for the finer levels.
@@ -917,6 +1056,7 @@ internal sealed class TextureStreamer : IDisposable
     public void Dispose()
     {
         _shutdown.Dispose();
+        _reviewGate.Dispose();
         foreach (StreamedTexture t in _textures.Values)
             lock (t.Gate)
             {

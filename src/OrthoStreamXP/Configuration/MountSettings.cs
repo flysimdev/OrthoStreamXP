@@ -1,5 +1,6 @@
 using System.Net;
 using OrthoStreamXP.Scenery;
+using OrthoStreamXP.Setup;
 using OrthoStreamXP.Textures;
 
 namespace OrthoStreamXP;
@@ -14,14 +15,18 @@ internal sealed record PackagePlan(string Name, string Source, string Cache, str
 internal sealed record MountSettings
 {
     public required string Cache { get; init; }
+    public string? ManualCorrectionFolder { get; init; }
+    public ManualImagery ManualImagery => new(ManualCorrectionFolder ?? Path.Combine(Cache, "Manual Correction"));
     public required TexturePlan Textures { get; init; }
     /// <summary>The texture plan's own cache subfolder (<see cref="TexturePlan.FolderName"/>).</summary>
     public required string PlanCache { get; init; }
+    public string? ImageryCacheKey { get; init; }
     public required IReadOnlyList<PackagePlan> Packages { get; init; }
     /// <summary>X-Plane's Custom Scenery folder when the packages are mounted there.</summary>
     public string? CustomScenery { get; init; }
     /// <summary>Subfolders of the base packages folder that are not scenery packages.</summary>
     public IReadOnlyList<string> NotPackages { get; init; } = [];
+    public bool AutomaticImageryRepair { get; init; } = true;
     public bool UpdateSceneryPacks { get; init; }
     public LogOutput LogOutput { get; init; }
     public required string LogPath { get; init; }
@@ -88,9 +93,14 @@ internal sealed record MountSettings
         Scenery.DynamicOptions? dynamic = ParseDynamic(values);
         // The texture size follows the level (Balanced 2048/1024 ... Extra 8192), shrunk by the preset's resolution; an
         // older settings file's texture-quality is ignored.
-        var texturePlan = new TexturePlan(levelChange) { Resolution = ParseResolution(values, Setup.QualityPreset.Current(levelChange, dynamic is not null)) };
-        // One cache folder for every setup: each texture plan keeps its files in its own subfolder.
-        string planCache = Path.Join(cache, texturePlan.FolderName);
+        var texturePlan = new TexturePlan(levelChange)
+        {
+            Resolution = ParseResolution(values, Setup.QualityPreset.Current(levelChange, dynamic is not null)),
+        };
+        string? provider = values.String("texture-provider");
+        IReadOnlyList<ImageryProvider>? providers = provider is null ? null : ParseProviders(provider, values.String("texture-url"));
+        string? imageryCacheKey = ImageryProvider.CacheKey(providers);
+        string planCache = Path.Join(cache, imageryCacheKey is null ? texturePlan.FolderName : $"{texturePlan.FolderName}~{imageryCacheKey}");
         // The regions an earlier version installed take their new names before the packages are listed (nothing is mounted yet).
         Setup.LegacyPackageNames.Move(values.String("base-packages"), cache, values.String("xplane"));
         IReadOnlyList<PackagePlan> packages = PlanPackages(values, planCache, out string? customScenery, out IReadOnlyList<string> notPackages);
@@ -108,7 +118,6 @@ internal sealed record MountSettings
         string detailValue = values.String("log-detail") ?? "off";
         bool logDetail = ParseOnOff(detailValue) ?? throw new SettingsException($"log-detail must be on or off, not '{detailValue}'");
 
-        string? provider = values.String("texture-provider");
         int downloadWorkers = values.Int("download-workers", 8);
         double downloadTimeout = values.Double("download-timeout", TileSource.DefaultTimeoutSeconds);
         int downloadAttempts = values.Int("download-attempts", TileSource.DefaultAttempts);
@@ -156,7 +165,6 @@ internal sealed record MountSettings
         if (downloadWorkers < 1) throw new SettingsException("download-workers must be at least 1");
         if (downloadTimeout is < 1 or > 120) throw new SettingsException("download-timeout must be between 1 and 120 seconds");
         if (downloadAttempts is < 1 or > 10) throw new SettingsException("download-attempts must be between 1 and 10");
-        IReadOnlyList<ImageryProvider>? providers = provider is null ? null : ParseProviders(provider, values.String("texture-url"));
         if (encoderWorkers is < 1 or > 16) throw new SettingsException("encoder-workers must be between 1 and 16");
         if (ddsBuildWorkers < 1) throw new SettingsException("dds-build-workers must be at least 1");
         if (fileSystemThreads is < 2 or > 512) throw new SettingsException("filesystem-threads must be between 2 and 512");
@@ -180,11 +188,14 @@ internal sealed record MountSettings
         return new MountSettings
         {
             Cache = cache,
+            ManualCorrectionFolder = values.String("manual-correction-folder") is { Length: > 0 } manual ? Path.GetFullPath(manual) : null,
             Textures = texturePlan,
             PlanCache = planCache,
+            ImageryCacheKey = imageryCacheKey,
             Packages = packages,
             CustomScenery = customScenery,
             NotPackages = notPackages,
+            AutomaticImageryRepair = ParseOnOff(values.String("automatic-imagery-repair") ?? "on") ?? throw new SettingsException("automatic-imagery-repair must be on or off"),
             UpdateSceneryPacks = updateSceneryPacks,
             LogOutput = logOutput,
             LogPath = logPath,

@@ -19,6 +19,9 @@ internal sealed class TileStore(string root, int maxZoom = TileStore.DefaultMaxZ
     /// <summary>The folder in the cache that holds the base.</summary>
     public const string FolderName = ".orthostreamxp-base";
 
+    public static string FolderFor(string cache, string? imageryCacheKey) =>
+        Path.Join(cache, FolderName, imageryCacheKey);
+
     public string Root { get; } = Path.GetFullPath(root);
     public int MaxZoom { get; } = maxZoom;
 

@@ -18,6 +18,17 @@ public sealed class ImageryProviderTests
     }
 
     [Fact]
+    public void Reversing_provider_priority_separates_the_cached_imagery()
+    {
+        string? esri = ImageryProvider.CacheKey(ImageryProvider.ParseList("esri,bing", null));
+        string? bing = ImageryProvider.CacheKey(ImageryProvider.ParseList("bing,esri", null));
+        Assert.NotNull(esri);
+        Assert.NotNull(bing);
+        Assert.NotEqual(esri, bing);
+        Assert.Equal(esri, ImageryProvider.CacheKey(ImageryProvider.ParseList("esri, bing", null)));
+    }
+
+    [Fact]
     public void The_one_name_that_is_not_built_in_uses_the_url()
     {
         var providers = ImageryProvider.ParseList("bing,mine", Fallback);

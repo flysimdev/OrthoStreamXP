@@ -43,7 +43,8 @@ internal sealed class CacheItem : ObservableObject
             if (Entry.Kind == CacheEntryKind.Logs) return "Logs";
             if (Entry.Kind == CacheEntryKind.Base) return "Low-zoom base";
             if (Entry.Setup is not { } setup) return $"{Entry.Name} (older layout)";
-            if (setup.PresetTitle is { } preset) return preset;
+            if (setup.PresetTitle is { } preset)
+                return setup.RouteZoom is int zoom ? $"{preset} · Legacy test cache (ZL{zoom})" : preset;
             return $"Level {setup.Level.ToString("+0;−0;0", CultureInfo.InvariantCulture)}";
         }
     }
@@ -118,6 +119,7 @@ internal sealed class CacheViewModel : ObservableObject, IPage
     public ICommand ChangeFolder { get; }
 
     public CacheMapViewModel Map { get; }
+    internal Task DeepCorrectAsync(IReadOnlySet<AreaName> areas, IProgress<string> progress) => _main.Mount.DeepCorrectAsync(areas, progress);
 
     /// <summary>OrthoStreamXP is running: areas are not deleted while X-Plane may read them.</summary>
     public bool InUse => _main.Mount.State != MountState.Stopped;
@@ -239,7 +241,7 @@ internal sealed class CacheViewModel : ObservableObject, IPage
             Map.Show(areas, root);
             foreach (string name in new[] { nameof(Limit), nameof(LimitText), nameof(InUse), nameof(InUseNote) }) Raise(name);
             // By name: the same folder can be written with a short (8.3) or a long path.
-            string? inUse = _main.Mount.Running?.Textures.FolderName;
+            string? inUse = _main.Mount.Running is { } runningSettings ? Path.GetFileName(runningSettings.PlanCache) : null;
             bool running = _main.Mount.IsRunning;
             Items = [.. entries.Select(e => new CacheItem(this, e,
                 (running && e.Name == inUse) || (running && e.Kind is CacheEntryKind.Logs or CacheEntryKind.Base)))];

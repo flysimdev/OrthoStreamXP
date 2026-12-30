@@ -105,6 +105,24 @@ internal sealed class MountController : ObservableObject
         private set => Set(ref _lastReview, value);
     }
 
+    public async Task DeepCorrectAsync(IReadOnlySet<AreaName> areas, IProgress<string> progress)
+    {
+        if (!IsStopped || SystemCheck.IsXPlaneRunning()) throw new InvalidOperationException("Close X-Plane and stop streaming first.");
+        State = MountState.Starting;
+        try
+        {
+            await Task.Run(() =>
+            {
+                var document = SettingsDocument.Load(SettingsDocument.DefaultPath);
+                return MountSession.DeepCorrectAsync(MountSettings.FromValues(document.Parse(), console: false), areas, progress);
+            }).ConfigureAwait(true);
+        }
+        finally
+        {
+            State = MountState.Stopped;
+        }
+    }
+
     public async Task StartAsync()
     {
         if (State != MountState.Stopped) return;

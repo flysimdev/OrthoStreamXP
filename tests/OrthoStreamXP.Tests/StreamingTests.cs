@@ -1,4 +1,5 @@
 using OrthoStreamXP.Scenery;
+using OrthoStreamXP.Setup;
 using OrthoStreamXP.Textures;
 
 namespace OrthoStreamXP.Tests;
@@ -34,14 +35,18 @@ public sealed class StreamingTests : IDisposable
     /// </remarks>
     private Setup Streaming(int level = -3, double maxWait = 0.2, Func<int, TimeSpan>? delay = null, Setup? sharing = null, int detailedBuilds = 16,
         long buildTiles = TextureStreamer.DefaultBuildTiles, Func<Uri, Task?>? hold = null, Daylight? nightPause = null, ReadLog? readLog = null,
-        AltitudeDetail? altitude = null, TextureResolution? resolution = null)
+        AltitudeDetail? altitude = null, TextureResolution? resolution = null, ImageryReplacements? replacements = null)
     {
         FakeTileServer server = sharing?.Server ?? new FakeTileServer(delay: delay, hold: hold);
         TileSource tiles = sharing?.Tiles ?? Track(new TileSource("test", FakeTileServer.Template, 32, handler: server) { Store = new TileStore(_tree.PathOf("base"), maxZoom: 12) });
         var plan = new TexturePlan(level, TextureSizing.MaxSize) { Resolution = resolution ?? TextureResolution.Full };
         var roots = new SceneryRoots(_tree.PathOf("source"), _tree.PathOf("cache"), null, plan);
         Directory.CreateDirectory(roots.Source);
-        var builder = new TextureBuilder(tiles, 2);
+        var builder = new TextureBuilder(tiles, 2)
+        {
+            Replacements = replacements,
+            ReplacementBuilder = replacements is null ? null : _ => new TextureBuilder(tiles, 2),
+        };
         var view = new ViewTracker();
         // detailedBuilds full-size builds fit in the build memory at once.
         long buildMemory = detailedBuilds * TextureStreamer.BuildWeight(plan.SizeFor(16));
@@ -1195,6 +1200,28 @@ public sealed class StreamingTests : IDisposable
     }
 
     [Fact]
+    public void Overlay_rebuilds_an_old_cached_texture_when_its_replacement_changes()
+    {
+        VirtualPath path = Texture();
+        Setup original = Streaming();
+        StreamedTexture texture = original.Streamer.Get(path)!;
+        ReadLevel(original.Streamer, texture, 0);
+        string cached = Assert.IsType<string>(original.Roots.CachedFile(path));
+
+        var selection = new ImageryChoice("bing", null, 0, DisableAutomaticColourCorrection: true);
+        var rules = ImageryReplacements.Load(original.Roots.Cache).WithChoice([texture.Name], selection);
+        Setup edited = Streaming(sharing: original, replacements: rules);
+        var overlay = new SceneryOverlay(edited.Roots, null, lazyTerrainListing: false, streamer: edited.Streamer);
+
+        OverlayEntry pending = overlay.Open(path);
+        Assert.Null(pending.Backing);
+        Assert.NotNull(pending.Streamed);
+        ReadLevel(edited.Streamer, pending.Streamed, 0);
+        Assert.True(File.Exists(cached + ".imagery"));
+        Assert.Equal(cached, overlay.Open(path).Backing);
+    }
+
+    [Fact]
     public void A_package_definition_without_LOAD_CENTER_gets_one()
     {
         _tree.WriteText($"source/terrain/{Stem}.ter", "A\n800\nTERRAIN\n\nBASE_TEX_NOWRAP ../textures/" + Stem + ".dds\nNO_ALPHA\n");
@@ -1219,6 +1246,13 @@ public sealed class StreamingTests : IDisposable
         Assert.False(Parse("mip-streaming = off").MipStreaming);
         Assert.Equal(1700, Parse("paging-k = 1700").PagingK);
         Assert.Null(Parse("paging-k = auto").PagingK);
+        MountSettings afterTestMode = Parse("level-change = -2", "consistent-imagery = on", "consistent-zoom-balanced = 16");
+        var texture = new StreamedTexture(Texture(), new TextureName(21904, 35824, "BI", 16),
+            afterTestMode.Textures, TileStore.DefaultMaxZoom);
+        Assert.Equal(15, texture.FetchZoom);
+        Assert.Equal(13, texture.ZoomFor(texture.BaseMip));
+        Assert.True(afterTestMode.AutomaticImageryRepair);
+        Assert.Equal(defaults.ProvisionalLod, afterTestMode.ProvisionalLod);
         Assert.Throws<SettingsException>(() => Parse("max-wait = 99"));
         Assert.Throws<SettingsException>(() => Parse("paging-k = 5"));
     }

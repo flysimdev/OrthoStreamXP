@@ -81,7 +81,9 @@ internal sealed class CacheMapViewModel : ObservableObject
         _owner = owner;
         AskDelete = new RelayCommand(() => Confirming = true, () => SelectedCount > 0 && !_owner.InUse && !_deleting);
         CancelDelete = new RelayCommand(() => Confirming = false);
+        ReplaceImagery = new RelayCommand(() => _ = ReplaceImageryAsync(), () => HasAreas && !_owner.InUse && !_deleting);
         Delete = new RelayCommand(() => _ = DeleteAsync(), () => SelectedCount > 0 && !_owner.InUse && !_deleting);
+        DeepCorrect = new RelayCommand(() => _ = DeepCorrectAsync(), () => HasAreas && !_owner.InUse && !_deleting);
         SelectOld = new RelayCommand(() =>
         {
             foreach (AreaTile tile in Tiles) tile.IsSelected = tile.IsOld;
@@ -95,8 +97,12 @@ internal sealed class CacheMapViewModel : ObservableObject
     }
 
     public ICommand AskDelete { get; }
+    public ICommand ReplaceImagery { get; }
     public ICommand CancelDelete { get; }
     public ICommand Delete { get; }
+    public ICommand DeepCorrect { get; }
+    private string? _correctionStatus;
+    public string? CorrectionStatus { get => _correctionStatus; private set => Set(ref _correctionStatus, value); }
     public ICommand SelectOld { get; }
     public ICommand ClearSelection { get; }
 
@@ -194,11 +200,22 @@ internal sealed class CacheMapViewModel : ObservableObject
     private async Task PaintAsync(IReadOnlyList<AreaTile> tiles, string cache, int version)
     {
         string folder = Path.Join(cache, CacheInventory.LogsFolder, "map");
+        string? imageryCacheKey = null;
+        try
+        {
+            var settings = SettingsDocument.Load(SettingsDocument.DefaultPath);
+            if (settings.Get("texture-provider") is { } provider)
+                imageryCacheKey = Textures.ImageryProvider.CacheKey(MountSettings.ParseProviders(provider, settings.Get("texture-url")));
+        }
+        catch (Exception ex) when (ex is SettingsException or IOException or UnauthorizedAccessException)
+        {
+            Log.Detail($"Could not select the imagery for the cache map: {ex.Message}");
+        }
         var dispatcher = System.Windows.Application.Current?.Dispatcher;
         await Parallel.ForEachAsync(tiles, new ParallelOptions { MaxDegreeOfParallelism = 4 }, async (tile, _) =>
         {
             if (version != _version) return;
-            ImageSource? picture = await Task.Run(() => Picture(cache, folder, tile.Area)).ConfigureAwait(false);
+            ImageSource? picture = await Task.Run(() => Picture(cache, folder, tile.Area, imageryCacheKey)).ConfigureAwait(false);
             if (picture is null) return;
             if (dispatcher is null) tile.Picture = picture;
             else await dispatcher.InvokeAsync(() => tile.Picture = picture);
@@ -225,11 +242,11 @@ internal sealed class CacheMapViewModel : ObservableObject
             name => new System.Windows.Size(Math.Max(1, (name.Length * 6.5 + 8) / zoom), Math.Max(1, 16 / zoom)), Width, Height, max);
     }
 
-    private static ImageSource? Picture(string cache, string folder, CacheArea area)
+    private static ImageSource? Picture(string cache, string folder, CacheArea area, string? imageryCacheKey)
     {
-        string name = $"{area.Name}-{area.Bytes}-v3.png";
-        if (Pictures.TryGetValue(name, out ImageSource? known)) return known;
+        string name = $"{area.Name}-{area.Bytes}-{area.LastWrittenUtc.Ticks}-{imageryCacheKey}-v6.png";
         string file = Path.Join(folder, name);
+        if (Pictures.TryGetValue(file, out ImageSource? known)) return known;
         try
         {
             if (File.Exists(file))
@@ -240,9 +257,9 @@ internal sealed class CacheMapViewModel : ObservableObject
                 saved.UriSource = new Uri(file);
                 saved.EndInit();
                 saved.Freeze();
-                return Pictures[name] = saved;
+                return Pictures[file] = saved;
             }
-            if (CacheAreas.Picture(cache, area.Name, PicturePixels) is not { } bgra) return null;
+            if (CacheAreas.Picture(cache, area.Name, PicturePixels, imageryCacheKey: imageryCacheKey) is not { } bgra) return null;
             var bitmap = BitmapSource.Create(PicturePixels, PicturePixels, 96, 96, PixelFormats.Bgra32, null, bgra, PicturePixels * 4);
             bitmap.Freeze();
             Directory.CreateDirectory(folder);
@@ -250,7 +267,7 @@ internal sealed class CacheMapViewModel : ObservableObject
             var png = new PngBitmapEncoder();
             png.Frames.Add(BitmapFrame.Create(bitmap));
             using (FileStream stream = File.Create(file)) png.Save(stream);
-            return Pictures[name] = bitmap;
+            return Pictures[file] = bitmap;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or InvalidOperationException)
         {
@@ -265,6 +282,55 @@ internal sealed class CacheMapViewModel : ObservableObject
         Raise(nameof(SelectionText));
         Raise(nameof(DeleteQuestion));
         RelayCommand.Refresh();
+    }
+
+    private async Task DeepCorrectAsync()
+    {
+        var areas = Tiles.Where(t => t.IsSelected).Select(t => t.Area.Name).ToHashSet();
+        CorrectionStatus = "Checking cached imagery…";
+        try
+        {
+            await _owner.DeepCorrectAsync(areas, new Progress<string>(message => CorrectionStatus = message)).ConfigureAwait(true);
+            CorrectionStatus = "Deep correction finished.";
+            await _owner.RescanAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or SettingsException)
+        {
+            CorrectionStatus = ex.Message;
+        }
+    }
+
+    private async Task ReplaceImageryAsync()
+    {
+        if (SystemCheck.IsXPlaneRunning())
+        {
+            _owner.ShowError("Close X-Plane before choosing replacement imagery.");
+            return;
+        }
+
+        var areas = Tiles.Where(t => t.IsSelected).Select(t => t.Area.Name).ToHashSet();
+        _deleting = true;
+        RelayCommand.Refresh();
+        try
+        {
+            var (settings, textures) = await Task.Run(() =>
+            {
+                var document = SettingsDocument.Load(SettingsDocument.DefaultPath);
+                var settings = MountSettings.FromValues(document.Parse(), console: false);
+                return (settings, CachedImageryTexture.Scan(settings));
+            }).ConfigureAwait(true);
+            new ImageryReplacementWindow(settings, textures, areas).ShowDialog();
+            await _owner.RescanAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SettingsException or System.Text.Json.JsonException)
+        {
+            _owner.ShowError($"Could not save imagery replacements: {ex.Message}");
+        }
+        finally
+        {
+            _deleting = false;
+            RelayCommand.Refresh();
+        }
     }
 
     private async Task DeleteAsync()
