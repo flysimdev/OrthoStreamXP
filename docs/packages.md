@@ -105,6 +105,7 @@ To leave the world objects out for a while, switch their `OrthoLife_*` packages 
 Only the tiles your X-Plane has scenery for can be picked; tiles of open sea cannot.
 
 - **By region or country:** in the search above the map, type a continent, subregion, country, region or state, such as *Germany*, *Bavaria* or *Western Europe*, choose it in the list and click **Pick** (or press Enter). Every tile it touches that X-Plane has scenery for is picked, borders included, and the map shows them. **Unpick** drops its tiles again.
+- **Along your flight:** type your SimBrief username or Pilot ID above the map, choose how many tiles either side of the route you want, and click **Pick route**. OrthoStreamXP reads your latest SimBrief flight plan, draws the route on the map and picks the tiles along the whole way, from departure to arrival. Tiles that already have everything checked at the top are left out, and the route's tiles take the place of those picked before. SimBrief is asked only when you click.
 - **On the map:** click a tile to pick or drop it, Shift+drag to pick a rectangle, Ctrl+drag to drop one. Drag to move the map and scroll to zoom. Zoomed in, the runways and the finer textures around them show. The buttons at the top right zoom in, zoom out and show the picked tiles.
 - **Unpick All**, beside **Pick** and **Unpick**, drops every picked tile.
 

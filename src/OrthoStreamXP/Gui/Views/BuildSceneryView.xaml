@@ -271,12 +271,30 @@
             </StackPanel>
         </Grid>
 
+        <!-- Pick along the flight plan -->
+        <StackPanel Visibility="{Binding FlightRoute, Converter={StaticResource Visible}}">
+            <WrapPanel Margin="0,8,0,0">
+                <TextBlock Text="SimBrief" VerticalAlignment="Center" Margin="2,0,10,0" />
+                <TextBox Text="{Binding FlightRoute.User, UpdateSourceTrigger=PropertyChanged}" Width="190" VerticalAlignment="Center"
+                         ToolTip="Your SimBrief username or Pilot ID: it is kept on this PC and sent to SimBrief only"
+                         AutomationProperties.Name="SimBrief username or Pilot ID" />
+                <ComboBox MinWidth="180" Margin="8,0,0,0" VerticalAlignment="Center"
+                          ItemsSource="{Binding Source={x:Static local:FlightRoutePart.Widths}}"
+                          DisplayMemberPath="Title" SelectedValuePath="Beside" SelectedValue="{Binding FlightRoute.Beside}"
+                          ToolTip="How wide the strip of tiles along the route is" AutomationProperties.Name="Width of the route" />
+                <Button Content="Pick route" Command="{Binding FlightRoute.Pick}" MinWidth="90" Margin="8,0,0,0"
+                        ToolTip="Read your latest SimBrief flight plan and pick the tiles along the whole route that are not built yet, in place of the tiles picked now" />
+            </WrapPanel>
+            <TextBlock Style="{StaticResource Caption}" Margin="2,6,0,0" Text="{Binding FlightRoute.Text}" TextWrapping="Wrap"
+                       Visibility="{Binding FlightRoute.Text, Converter={StaticResource Visible}}" />
+        </StackPanel>
+
         <!-- The tiles, on the map: as high as the window leaves room for (code behind) -->
         <Grid x:Name="MapArea" Margin="0,8,0,0" Height="460">
             <Border BorderThickness="1" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
                 <local:TileMapView x:Name="MapView" Model="{Binding Map}" ShowStreetMap="{Binding ShowStreetMap}"
                                    Runways="{Binding Runways}" AirportPreview="{Binding AirportPreview}"
-                                   Cities="{Binding Cities}" ShowCities="{Binding ShowCities}"
+                                   Cities="{Binding Cities}" ShowCities="{Binding ShowCities}" Route="{Binding FlightRoute.Way}"
                                    Background="{DynamicResource SolidBackgroundFillColorSecondaryBrush}"
                                    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                                    PickedBrush="{DynamicResource AccentFillColorDefaultBrush}"

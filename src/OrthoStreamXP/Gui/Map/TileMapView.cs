@@ -5,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using OrthoGlobalXP.Airports;
 using OrthoGlobalXP.Geo;
+using OrthoStreamXP.Scenery;
 using GlobalCity = OrthoGlobalXP.Regions.City;
 
 namespace OrthoStreamXP.Gui;
@@ -36,6 +37,9 @@ internal sealed class TileMapView : FrameworkElement
     public static readonly DependencyProperty ShowCitiesProperty = DependencyProperty.Register(
         nameof(ShowCities), typeof(bool), typeof(TileMapView), new PropertyMetadata(true, OnLookChanged));
 
+    public static readonly DependencyProperty RouteProperty = DependencyProperty.Register(
+        nameof(Route), typeof(IReadOnlyList<RoutePoint>), typeof(TileMapView), new PropertyMetadata(null, OnLookChanged));
+
     public static readonly DependencyProperty BackgroundProperty = BrushProperty(nameof(Background), Color.FromRgb(0x20, 0x20, 0x20));
     public static readonly DependencyProperty ForegroundProperty = BrushProperty(nameof(Foreground), Colors.White);
     public static readonly DependencyProperty PickedBrushProperty = BrushProperty(nameof(PickedBrush), Color.FromRgb(0x3D, 0x8B, 0xFD));
@@ -58,6 +62,8 @@ internal sealed class TileMapView : FrameworkElement
     private static readonly Pen RunwayPen = Frozen(new Pen(Brushes.White, 2.5) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round });
     private static readonly Pen RunwayCasing = Frozen(new Pen(new SolidColorBrush(Color.FromRgb(0x20, 0x20, 0x20)), 4.5)
         { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round });
+    private static readonly Pen RoutePen = Frozen(new Pen(Solid(Color.FromRgb(0x00, 0xD1, 0xFF)), 3) { LineJoin = PenLineJoin.Round });
+    private static readonly Pen RouteCasing = Frozen(new Pen(Solid(Color.FromRgb(0x10, 0x20, 0x30)), 5.5) { LineJoin = PenLineJoin.Round });
     private static readonly Typeface LabelFace = new("Segoe UI");
     private static readonly Typeface CityFace = new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
     private static readonly Typeface MajorCityFace = new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
@@ -157,6 +163,13 @@ internal sealed class TileMapView : FrameworkElement
         set => SetValue(ShowCitiesProperty, value);
     }
 
+    /// <summary>The way of a flight to draw, its points a few kilometres apart; null for none.</summary>
+    public IReadOnlyList<RoutePoint>? Route
+    {
+        get => (IReadOnlyList<RoutePoint>?)GetValue(RouteProperty);
+        set => SetValue(RouteProperty, value);
+    }
+
     /// <summary>The sea, and the map around the world (the plain map).</summary>
     public Brush Background
     {
@@ -244,6 +257,7 @@ internal sealed class TileMapView : FrameworkElement
         DrawGrid(drawingContext, width, height);
         DrawSceneryEdges(drawingContext, width, height);
         if (PixelsPerDegree >= FinerTexturesFrom) DrawAirports(drawingContext, width, height);
+        if (Route is { Count: > 1 } route) DrawRoute(drawingContext, route);
         if (PixelsPerDegree >= LabelsFrom) DrawLabels(drawingContext, width, height);
         var placed = new List<Rect>();
         if (ShowCities) DrawCities(drawingContext, width, height, placed);
@@ -544,6 +558,24 @@ internal sealed class TileMapView : FrameworkElement
             double y = ToScreen(0, lat).Y;
             dc.DrawLine(lat % 10 == 0 ? tenDegrees : degree, new Point(left, y), new Point(right, y));
         }
+    }
+
+    /// <summary>The route as one line with a dot at either end; broken where it crosses the edge of the map (180°).</summary>
+    private void DrawRoute(DrawingContext dc, IReadOnlyList<RoutePoint> route)
+    {
+        Point At(RoutePoint p) => ToScreen(p.Lon, Math.Clamp(p.Lat, -MaxLatitude, MaxLatitude));
+        var line = new StreamGeometry();
+        using (StreamGeometryContext path = line.Open())
+        {
+            path.BeginFigure(At(route[0]), isFilled: false, isClosed: false);
+            for (int i = 1; i < route.Count; i++)
+                if (Math.Abs(route[i].Lon - route[i - 1].Lon) > 180) path.BeginFigure(At(route[i]), isFilled: false, isClosed: false);
+                else path.LineTo(At(route[i]), isStroked: true, isSmoothJoin: true);
+        }
+        line.Freeze();
+        dc.DrawGeometry(null, RouteCasing, line);
+        dc.DrawGeometry(null, RoutePen, line);
+        foreach (RoutePoint end in new[] { route[0], route[^1] }) dc.DrawEllipse(Brushes.White, RouteCasing, At(end), 4, 4);
     }
 
     private void DrawSceneryEdges(DrawingContext dc, double width, double height)
