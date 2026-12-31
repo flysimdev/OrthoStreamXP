@@ -24,6 +24,7 @@ Traditional photo scenery often requires downloading and building large areas be
 
 - **Scenery on demand** — download imagery as X-Plane needs it, instead of preparing entire regions in advance.
 - **Scenery packages for anywhere** — pick the areas you fly on a map, and OrthoStreamXP builds their packages from X-Plane's own Global Scenery in seconds per tile, with no mesh to download.
+- **Your SimBrief route in one click** — OrthoStreamXP reads your latest SimBrief flight plan, shows it on the map and picks the tiles along the whole way to build.
 - **Buildings, forests and roads from the real map** — build world objects for the areas you fly from OpenStreetMap, on your own PC: buildings, trees, roads, railways, power lines and more. Built together with the ground, they also bring more exact coasts, lakes and rivers.
 - **Less disk space wasted** — keep the areas you fly and automatically remove older scenery when your cache reaches its limit.
 - **Better scenery ahead** — OrthoStreamXP follows your aircraft and downloads upcoming areas before you reach them.

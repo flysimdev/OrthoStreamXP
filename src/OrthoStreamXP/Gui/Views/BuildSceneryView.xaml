@@ -185,7 +185,7 @@
                            Foreground="{DynamicResource SystemFillColorCautionBrush}"
                            Visibility="{Binding ChoiceNote, Converter={StaticResource Visible}}" />
 
-                <TextBlock Text="World objects are tested with tiles for streaming built here by OrthoStreamXP. With other packages they may not fit as well."
+                <TextBlock Text="World objects are still in beta: build the areas you fly, as it is not worth building huge ones yet.&#10;World objects are tested with tiles for streaming built here by OrthoStreamXP. With other packages they may not fit as well."
                            Margin="0,4,8,6" TextWrapping="Wrap" FontSize="12" FontWeight="SemiBold" Foreground="#E8690B"
                            Visibility="{Binding BuildObjects, Converter={StaticResource Visible}}" />
 

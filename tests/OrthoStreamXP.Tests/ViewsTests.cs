@@ -187,7 +187,7 @@ public sealed class ViewsTests
                     Render();
                     Assert.True(HasText("Folder of the tiles for streaming"));
                     Assert.False(HasText("Tree detail"));
-                    const string TestedWith = "World objects are tested with tiles for streaming built here by OrthoStreamXP. With other packages they may not fit as well.";
+                    const string TestedWith = "World objects are still in beta: build the areas you fly, as it is not worth building huge ones yet.\nWorld objects are tested with tiles for streaming built here by OrthoStreamXP. With other packages they may not fit as well.";
                     Assert.False(HasText(TestedWith));
 
                     model.BuildObjects = true;
