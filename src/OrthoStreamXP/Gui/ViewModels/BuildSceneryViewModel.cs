@@ -12,7 +12,7 @@ namespace OrthoStreamXP.Gui;
 /// to fly while the objects, with their downloads, take longer. A tile shows as built when it has everything chosen. The setup shows
 /// the same page with the photo tiles only.
 /// </summary>
-internal sealed class BuildSceneryViewModel : TileBuildViewModel, IBuildReport
+internal sealed class BuildSceneryViewModel : TileBuildViewModel, IBuildReport, IRoutePicker
 {
     private readonly SavedChoices<SceneryBuildPreferences> _choices;
     /// <summary>The tiles each part has, as last read from its packages or told by its build.</summary>
@@ -27,14 +27,17 @@ internal sealed class BuildSceneryViewModel : TileBuildViewModel, IBuildReport
     /// Sets OrthoStreamXP's packages folder, as Settings does (which may refuse it: <paramref name="packagesFolder"/> tells).
     /// </param>
     /// <param name="objects">What the world objects are made with; null to offer the photo tiles only.</param>
+    /// <param name="http">Asks SimBrief for the flight plan; null to offer no picking by route.</param>
+    /// <param name="openSimBriefSetting">Shows the setting the SimBrief username is typed in.</param>
     public BuildSceneryViewModel(MountController mount, Func<string?> xplane, Func<string?> packagesFolder, Action<string> setPackagesFolder,
-        SceneryBuildPreferencesStore store, WorldObjectsTools? objects = null)
+        SceneryBuildPreferencesStore store, WorldObjectsTools? objects = null, HttpClient? http = null, Action? openSimBriefSetting = null)
         : base(mount, xplane, "Build Scenery")
     {
         _choices = new SavedChoices<SceneryBuildPreferences>(store);
         Photos = new PhotoTilesPart(this, mount, xplane, packagesFolder, setPackagesFolder, _choices,
             objects is null ? null : new MapWater(this, objects, tiles => Objects!.GetsNewerMap(tiles)), () => BuildObjects);
         Objects = objects is null ? null : new WorldObjectsPart(this, xplane, objects, Photos.FindGroundAsync);
+        FlightRoute = http is null ? null : new FlightRoutePart(this, _choices, http, openSimBriefSetting);
         CheckMap = new RelayCommand(() => _ = Objects!.CheckMapAsync(), () => IsIdle && Objects is { IsCheckingMap: false, IsDeletingDownloads: false, CustomScenery: not null });
         PickOutdated = new RelayCommand(PickOutdatedTiles, () => IsIdle && Objects is { OutdatedTiles.Count: > 0 } && Map.AvailableCount > 0);
     }
@@ -49,6 +52,9 @@ internal sealed class BuildSceneryViewModel : TileBuildViewModel, IBuildReport
 
     /// <summary>The world objects; null where only photo tiles are offered.</summary>
     public WorldObjectsPart? Objects { get; }
+
+    /// <summary>Picks the tiles along the SimBrief flight plan; null where it is not offered.</summary>
+    public FlightRoutePart? FlightRoute { get; }
 
     /// <summary>There is something to choose between: the page shows a checkbox for each part.</summary>
     public bool HasChoice => Objects is not null;
@@ -113,6 +119,31 @@ internal sealed class BuildSceneryViewModel : TileBuildViewModel, IBuildReport
     public override void SaveChoices()
     {
         if (PicksRestored) _choices.Change(c => c with { PickedTiles = PickedTileNames });
+    }
+
+    bool IRoutePicker.CanPickRoute => IsIdle && Map.AvailableCount > 0;
+
+    /// <summary>
+    /// Picks the route's tiles that lack something chosen, in place of those picked: what was picked before would be built with
+    /// them. With nothing left to build the picks stay.
+    /// </summary>
+    string IRoutePicker.PickRoute(IReadOnlySet<TileCoordinate> tiles)
+    {
+        RefreshBuiltTiles();
+        TileCoordinate[] withScenery = [.. tiles.Where(Map.IsAvailable)];
+        TileCoordinate[] missing = [.. withScenery.Where(t => Map.StateOf(t) != MapTileState.Built)];
+        FrameTiles(withScenery);
+        int built = withScenery.Length - missing.Length;
+        if (missing.Length > 0)
+        {
+            Map.ClearSelection();
+            Map.Select(missing, true);
+        }
+        string result = withScenery.Length == 0 ? "X-Plane has no scenery along the route."
+            : missing.Length == 0 ? Invariant($"nothing to build, the route's tiles ({built:N0}) are built already.")
+            : SelectionText + (built > 0 ? Invariant($", {built:N0} built already.") : ".");
+        AddLog($"SimBrief route: {result}");
+        return result;
     }
 
     void IBuildReport.ShowStatus(string text) => Status = text;

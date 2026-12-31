@@ -18,8 +18,8 @@ namespace OrthoStreamXP.Gui;
 internal sealed partial class BuildSceneryView
 {
     private const double ZoomStep = 1.6, PickedMaxPixelsPerDegree = 400;
-    /// <summary>The map's height: what the page leaves of the window beside its title, choices, search and build button, within these.</summary>
-    private const double RestOfPage = 372, LowestMap = 320, HighestMap = 1000;
+    /// <summary>The map's height: what the page leaves of the window beside its title, choices, search, route and build button, within these.</summary>
+    private const double RestOfPage = 428, LowestMap = 320, HighestMap = 1000;
     private TileBuildViewModel? _model;
     private Window? _window;
     private ScrollViewer? _pageScroller;

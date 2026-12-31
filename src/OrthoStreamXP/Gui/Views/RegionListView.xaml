@@ -78,9 +78,10 @@
                                     </StackPanel>
                                 </Grid>
                             </Border>
-                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0" Visibility="{Binding Deleting, Converter={StaticResource Visible}}">
-                                <ProgressBar IsIndeterminate="True" Width="120" VerticalAlignment="Center" />
-                                <TextBlock Text="Deleting…" Margin="10,0,0,0" Style="{StaticResource Caption}" VerticalAlignment="Center" />
+                            <StackPanel Margin="0,10,0,0" Visibility="{Binding Deleting, Converter={StaticResource Visible}}">
+                                <TextBlock Text="{Binding DeletingText}" Style="{StaticResource Caption}" />
+                                <ProgressBar Margin="0,6,0,0" Height="4" Maximum="100" Value="{Binding DeletingPercent, Mode=OneWay}"
+                                             IsIndeterminate="{Binding CountingFiles, Mode=OneWay}" AutomationProperties.Name="Deleting" />
                             </StackPanel>
                         </StackPanel>
                     </Border>

@@ -35,6 +35,12 @@ internal sealed record SceneryBuildPreferences
     /// <summary>The tiles picked on the map, by name (+50+014).</summary>
     public IReadOnlyList<string> PickedTiles { get; init; } = [];
 
+    /// <summary>The SimBrief username or Pilot ID whose latest flight plan's route is picked; empty for none.</summary>
+    public string SimBriefUser { get; init; } = "";
+
+    /// <summary>How many tiles either side of the route are picked with it.</summary>
+    public int RouteTilesBeside { get; init; } = 1;
+
     /// <summary>
     /// The engine's options for a build into <paramref name="outputFolder"/>. The provider code only names the textures
     /// (OrthoStreamXP downloads from its own provider setting), so it stays Bing's, as AutoOrtho's meshes have it.

@@ -185,7 +185,7 @@
                            Foreground="{DynamicResource SystemFillColorCautionBrush}"
                            Visibility="{Binding ChoiceNote, Converter={StaticResource Visible}}" />
 
-                <TextBlock Text="World objects are tested with tiles for streaming built here by OrthoStreamXP. With other packages they may not fit as well."
+                <TextBlock Text="World objects are still in beta: build the areas you fly, as it is not worth building huge ones yet.&#10;World objects are tested with tiles for streaming built here by OrthoStreamXP. With other packages they may not fit as well."
                            Margin="0,4,8,6" TextWrapping="Wrap" FontSize="12" FontWeight="SemiBold" Foreground="#E8690B"
                            Visibility="{Binding BuildObjects, Converter={StaticResource Visible}}" />
 
@@ -271,12 +271,30 @@
             </StackPanel>
         </Grid>
 
+        <!-- Pick along the flight plan -->
+        <StackPanel Visibility="{Binding FlightRoute, Converter={StaticResource Visible}}">
+            <WrapPanel Margin="0,8,0,0">
+                <TextBlock Text="Along your flight" VerticalAlignment="Center" Margin="2,0,10,0" />
+                <ComboBox MinWidth="180" VerticalAlignment="Center"
+                          ItemsSource="{Binding Source={x:Static local:FlightRoutePart.Widths}}"
+                          DisplayMemberPath="Title" SelectedValuePath="Beside" SelectedValue="{Binding FlightRoute.Beside}"
+                          ToolTip="How wide the strip of tiles along the route is" AutomationProperties.Name="Width of the route" />
+                <Button Content="Get SimBrief route" Command="{Binding FlightRoute.Pick}" MinWidth="140" Margin="8,0,0,0"
+                        ToolTip="Read your latest SimBrief flight plan and pick the tiles along the whole route that are not built yet, in place of the tiles picked now" />
+                <Button Content="Enter your SimBrief username in Settings first" Style="{StaticResource LinkButton}"
+                        Command="{Binding FlightRoute.OpenSettings}" Margin="12,0,0,0" VerticalAlignment="Center"
+                        Visibility="{Binding FlightRoute.HasUser, Converter={StaticResource Visible}, ConverterParameter=Invert}" />
+            </WrapPanel>
+            <TextBlock Style="{StaticResource Caption}" Margin="2,6,0,0" Text="{Binding FlightRoute.Text}" TextWrapping="Wrap"
+                       Visibility="{Binding FlightRoute.Text, Converter={StaticResource Visible}}" />
+        </StackPanel>
+
         <!-- The tiles, on the map: as high as the window leaves room for (code behind) -->
         <Grid x:Name="MapArea" Margin="0,8,0,0" Height="460">
             <Border BorderThickness="1" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
                 <local:TileMapView x:Name="MapView" Model="{Binding Map}" ShowStreetMap="{Binding ShowStreetMap}"
                                    Runways="{Binding Runways}" AirportPreview="{Binding AirportPreview}"
-                                   Cities="{Binding Cities}" ShowCities="{Binding ShowCities}"
+                                   Cities="{Binding Cities}" ShowCities="{Binding ShowCities}" Route="{Binding FlightRoute.Way}"
                                    Background="{DynamicResource SolidBackgroundFillColorSecondaryBrush}"
                                    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                                    PickedBrush="{DynamicResource AccentFillColorDefaultBrush}"

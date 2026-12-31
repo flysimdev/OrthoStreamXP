@@ -115,6 +115,12 @@ internal sealed class SettingsViewModel : ObservableObject, IPage
     /// <summary>The index of the Folders tab (SettingsView.xaml).</summary>
     public const int FoldersTab = 1;
 
+    /// <summary>The index of the Other tab (SettingsView.xaml).</summary>
+    public const int OtherTab = 6;
+
+    /// <summary>Holds the SimBrief username, which the Build tab keeps with its choices.</summary>
+    public FlightRoutePart? FlightRoute => _main.BuildScenery.FlightRoute;
+
     /// <summary>The index of the Colours tab (SettingsView.xaml).</summary>
     public const int ColoursTab = 3;
 

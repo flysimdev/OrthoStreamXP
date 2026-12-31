@@ -66,9 +66,13 @@ The first build downloads the map of the region, the same one the world objects 
 
 ### World objects
 
+World objects are still in beta. Build the areas you fly: huge areas are not worth building yet, as later versions will improve the objects and you would build them all again.
+
 World objects are made from OpenStreetMap, with trees where satellite measurements of their height show them. They are tested with tiles for streaming built here by OrthoStreamXP; with other packages, such as the downloaded kubilus1 (AutoOrtho) ones, they may not fit as well. They go into X-Plane's `Custom Scenery` folder as `OrthoLife_*` packages, one for each kind (buildings, forests, roads...), which hide X-Plane's own of that kind. OrthoStreamXP lists them in `scenery_packs.ini` in the order they need.
 
 The landmarks that X-Plane brings itself stay: the Empire State Building, the Statue of Liberty and the others in its `X-Plane Landmarks` packages. No world object is built in their places, and OrthoStreamXP moves those packages above the world objects in the list, which would hide them otherwise. If you switch one of them on or off, build the tiles there again.
+
+Large buildings follow the place too. Where the map doesn't say what their walls are made of, they get those usual in the country: brick, limestone and glass in North America, mostly white and cream in Brazil. At night some are nearly dark and others have many lit windows.
 
 Churches follow the place: low and wide in North America, with domes in Greece, with onion domes in Ukraine, and so on. If the map says which faith a church belongs to, or how high it is, that counts first.
 
@@ -105,6 +109,7 @@ To leave the world objects out for a while, switch their `OrthoLife_*` packages 
 Only the tiles your X-Plane has scenery for can be picked; tiles of open sea cannot.
 
 - **By region or country:** in the search above the map, type a continent, subregion, country, region or state, such as *Germany*, *Bavaria* or *Western Europe*, choose it in the list and click **Pick** (or press Enter). Every tile it touches that X-Plane has scenery for is picked, borders included, and the map shows them. **Unpick** drops its tiles again.
+- **Along your flight:** type your SimBrief username or Pilot ID once under **Settings**, **Other**. Then choose above the map how many tiles either side of the route you want, and click **Get SimBrief route**. OrthoStreamXP reads your latest SimBrief flight plan, draws the route on the map and picks the tiles along the whole way, from departure to arrival. Tiles that already have everything checked at the top are left out, and the route's tiles take the place of those picked before. SimBrief is asked only when you click. To build tiles again that are built already, for example after an update, pick them on the map or by region instead.
 - **On the map:** click a tile to pick or drop it, Shift+drag to pick a rectangle, Ctrl+drag to drop one. Drag to move the map and scroll to zoom. Zoomed in, the runways and the finer textures around them show. The buttons at the top right zoom in, zoom out and show the picked tiles.
 - **Unpick All**, beside **Pick** and **Unpick**, drops every picked tile.
 
@@ -175,7 +180,8 @@ A square of a downloaded mesh no longer shows X-Plane's own roads, forests and b
 - **Stop** stops it. What was downloaded is kept: **Resume** continues from there, even after OrthoStreamXP was closed.
 - A region is used from OrthoStreamXP's next start, and never half-installed: it appears in your packages folder only when all of it is there.
 - When a newer release comes out, the region says **Update available**. Updating downloads it again in full. (An update that only adds the [tiles AutoOrtho lacks](#tiles-autoortho-lacks) downloads just those.)
-- **Delete** removes the region and its roads, forests and buildings. Another region's stay.
+- **Delete** removes the region and its roads, forests and buildings. Another region's stay. A region is up to two million
+  small files, so this takes minutes: the row says how many are deleted so far.
 - To fly without a region for a while, without deleting it, switch it off under **Scenery packages** on the Home page (see [Flying › Leaving a package out](flying.md#leaving-a-package-out)).
 
 You can install a new region while OrthoStreamXP runs. Updating or deleting a region needs OrthoStreamXP stopped, because X-Plane has its files open while it runs. Adding the tiles AutoOrtho lacks is the exception: it only adds files, so it works while OrthoStreamXP runs.

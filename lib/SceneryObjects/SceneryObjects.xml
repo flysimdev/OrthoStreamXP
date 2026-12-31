@@ -1809,10 +1809,10 @@
         <member name="F:OrthoLifeXP.Landmarks.Block.Windowless">
             <summary>Those of which one cannot say that they have windows on every floor.</summary>
         </member>
-        <member name="M:OrthoLifeXP.Landmarks.Block.Of(OrthoLifeXP.Osm.OsmArea,OrthoLifeXP.Osm.OsmArea,OrthoLifeXP.Geo.LocalPlane)">
+        <member name="M:OrthoLifeXP.Landmarks.Block.Of(OrthoLifeXP.Osm.OsmArea,OrthoLifeXP.Landmarks.Landmark,OrthoLifeXP.Geo.LocalPlane)">
             <summary>The block a part makes, or null when it has no area or no height.</summary>
         </member>
-        <member name="M:OrthoLifeXP.Landmarks.Block.Rest(System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Landmarks.Flat},System.Collections.Generic.IReadOnlyList{System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Landmarks.Flat}},System.Double,OrthoLifeXP.Osm.OsmArea)">
+        <member name="M:OrthoLifeXP.Landmarks.Block.Rest(System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Landmarks.Flat},System.Collections.Generic.IReadOnlyList{System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Landmarks.Flat}},System.Double,OrthoLifeXP.Landmarks.Landmark)">
             <summary>What is left of the whole where the map has no parts: plain, up to a height.</summary>
         </member>
         <member name="M:OrthoLifeXP.Landmarks.Block.Ring(OrthoLifeXP.Osm.LonLat[],OrthoLifeXP.Geo.LocalPlane,System.Boolean)">
@@ -1830,19 +1830,24 @@
             Only the parts are modelled, beside a hall the Buildings layer draws on the rest of the outline
             (<see cref="M:OrthoLifeXP.Landmarks.LandmarkFinder.Without(OrthoLifeXP.Landmarks.Landmark)"/>): a shopping centre's vaulted entrances.
             </param>
+            <param name="Country">Where it stands, which decides on walls the map says nothing of; null leaves them the usual ones.</param>
         </member>
-        <member name="M:OrthoLifeXP.Landmarks.Landmark.#ctor(OrthoLifeXP.Osm.OsmArea,System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Osm.OsmArea},System.Boolean)">
+        <member name="M:OrthoLifeXP.Landmarks.Landmark.#ctor(OrthoLifeXP.Osm.OsmArea,System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Osm.OsmArea},System.Boolean,System.String)">
             <summary>A building with a model of its own, and the parts the map divides it into.</summary>
             <param name="IsAdded">
             Only the parts are modelled, beside a hall the Buildings layer draws on the rest of the outline
             (<see cref="M:OrthoLifeXP.Landmarks.LandmarkFinder.Without(OrthoLifeXP.Landmarks.Landmark)"/>): a shopping centre's vaulted entrances.
             </param>
+            <param name="Country">Where it stands, which decides on walls the map says nothing of; null leaves them the usual ones.</param>
         </member>
         <member name="P:OrthoLifeXP.Landmarks.Landmark.IsAdded">
             <summary>
             Only the parts are modelled, beside a hall the Buildings layer draws on the rest of the outline
             (<see cref="M:OrthoLifeXP.Landmarks.LandmarkFinder.Without(OrthoLifeXP.Landmarks.Landmark)"/>): a shopping centre's vaulted entrances.
             </summary>
+        </member>
+        <member name="P:OrthoLifeXP.Landmarks.Landmark.Country">
+            <summary>Where it stands, which decides on walls the map says nothing of; null leaves them the usual ones.</summary>
         </member>
         <member name="T:OrthoLifeXP.Landmarks.LandmarkFinder">
             <summary>
@@ -1876,6 +1881,9 @@
         </member>
         <member name="M:OrthoLifeXP.Landmarks.LandmarkFinder.IsHall(System.Collections.Generic.IReadOnlyDictionary{System.String,System.String})">
             <summary>A shopping centre, a supermarket, a warehouse or a sports hall (C.H. Korona in Wrocław: 37 600 m² of one level, mapped in parts).</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.LandmarkFinder.IsOld(System.Collections.Generic.IReadOnlyDictionary{System.String,System.String})">
+            <summary>A monument, a palace, a station and the like, on whose roofs no lift's housing is guessed.</summary>
         </member>
         <member name="M:OrthoLifeXP.Landmarks.LandmarkFinder.HeightOf(OrthoLifeXP.Landmarks.Landmark)">
             <summary>How high the map says it is at its highest; 0 when it does not.</summary>
@@ -1935,6 +1943,10 @@
         </member>
         <member name="T:OrthoLifeXP.Landmarks.LandmarkModel">
             <summary>Builds the model of a landmark from its parts.</summary>
+            <summary>
+            What stands on a landmark's flat roofs: a parapet round them and, on larger ones, the lift's housing and vents. The map has
+            none of it, and towers ended in a bare edge. Drawn from near only: from afar it is less than a pixel.
+            </summary>
         </member>
         <member name="F:OrthoLifeXP.Landmarks.LandmarkModel.Cellar">
             <summary>How deep walls go into the ground, which may slope.</summary>
@@ -1979,7 +1991,7 @@
             <summary>The model around the middle of the landmark's outline, or null when nothing can be built.</summary>
             <param name="lights">Its red lights, if it is high enough for any.</param>
         </member>
-        <member name="M:OrthoLifeXP.Landmarks.LandmarkModel.Build(OrthoLifeXP.Landmarks.Landmark,OrthoLifeXP.Geo.LocalPlane,System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Landmarks.Block},System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Landmarks.Block},System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Landmarks.Block},OrthoLifeXP.Landmarks.ObstacleLights)">
+        <member name="M:OrthoLifeXP.Landmarks.LandmarkModel.Build(OrthoLifeXP.Landmarks.Landmark,OrthoLifeXP.Geo.LocalPlane,System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Landmarks.Block},System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Landmarks.Block},System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Landmarks.Block},OrthoLifeXP.Landmarks.ObstacleLights,System.Boolean)">
             <summary>The same from its blocks, with those of other landmarks that touch it.</summary>
             <param name="landmark">The landmark.</param>
             <param name="plane">The plane the blocks are in.</param>
@@ -1987,6 +1999,7 @@
             <param name="before">Of landmarks that come before it: what is the same in both is drawn by the first.</param>
             <param name="after">Of landmarks that come after it.</param>
             <param name="lights">Its red lights, if it is high enough for any.</param>
+            <param name="isLandedOn">Helicopters land on its roof, which is left bare.</param>
         </member>
         <member name="M:OrthoLifeXP.Landmarks.LandmarkModel.AddLedge(OrthoLifeXP.Landmarks.Block,System.Double,System.Double,System.Double)">
             <summary>A ledge round a block.</summary>
@@ -2000,7 +2013,7 @@
         <member name="M:OrthoLifeXP.Landmarks.LandmarkModel.Outermost(System.Collections.Generic.IEnumerable{OrthoLifeXP.Models.Point3})">
             <summary>The points furthest to the north-east, north-west, south-east and south-west, those close together once.</summary>
         </member>
-        <member name="M:OrthoLifeXP.Landmarks.LandmarkModel.Rest(OrthoLifeXP.Osm.OsmArea,OrthoLifeXP.Landmarks.Block[],OrthoLifeXP.Geo.LocalPlane)">
+        <member name="M:OrthoLifeXP.Landmarks.LandmarkModel.Rest(OrthoLifeXP.Landmarks.Landmark,OrthoLifeXP.Landmarks.Block[],OrthoLifeXP.Geo.LocalPlane)">
             <summary>By the rules of the map the parts cover the whole. Where they do not, the rest is as high as at least half of them by area.</summary>
         </member>
         <member name="M:OrthoLifeXP.Landmarks.LandmarkModel.UsualEaves(OrthoLifeXP.Landmarks.Block[])">
@@ -2027,11 +2040,35 @@
         <member name="M:OrthoLifeXP.Landmarks.LandmarkModel.AddOpened(OrthoLifeXP.Landmarks.Band,OrthoLifeXP.Landmarks.Flat,OrthoLifeXP.Landmarks.Flat,System.Double,System.Double)">
             <summary>A wall with whole windows only: they are made a little wider or narrower to fit.</summary>
         </member>
+        <member name="M:OrthoLifeXP.Landmarks.LandmarkModel.WindowStarts(System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Landmarks.Band},System.Int32,System.Int32)">
+            <summary>
+            Where in the texture the pieces of a wall begin, one after the other: every look at every bay once, shuffled, before any
+            comes again. Steps of one length drew slanting lines of lit windows over whole towers.
+            </summary>
+        </member>
+        <member name="F:OrthoLifeXP.Landmarks.LandmarkModel.OverEnd">
+            <summary>How far, in metres, a face may reach over the end of a strip, which goes on for 4 m: small ones need no cut.</summary>
+        </member>
         <member name="M:OrthoLifeXP.Landmarks.LandmarkModel.Face(OrthoLifeXP.Landmarks.Band,System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Models.Point3},System.Func{OrthoLifeXP.Models.Point3,System.ValueTuple{System.Double,System.Double}})">
-            <summary>A flat face with its corners anticlockwise, cut where a strip of the texture ends and begins anew.</summary>
+            <summary>A flat face with its corners anticlockwise, cut where a strip of the texture ends and begins anew, upwards and along.</summary>
         </member>
         <member name="M:OrthoLifeXP.Landmarks.LandmarkModel.Cut``1(System.Collections.Generic.List{``0},System.Func{``0,System.Double},System.Func{``0,``0,System.Double,``0})">
             <summary>What of a convex piece is where <paramref name="side"/> is not negative.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Landmarks.LandmarkModel.RoofsSeenFrom">
+            <summary>How many metres away it is still drawn.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.LandmarkModel.AddRoofs(System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Landmarks.Block},System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Landmarks.Block},System.Int64,System.Boolean)">
+            <param name="blocks">The landmark's.</param>
+            <param name="all">Those and its neighbours'.</param>
+            <param name="key">The landmark's, which chooses.</param>
+            <param name="isEquipped">Whether housings and vents may stand there: not on palaces, nor where helicopters land.</param>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.LandmarkModel.AddParapet(OrthoLifeXP.Landmarks.Block,System.Collections.Generic.IReadOnlyList{OrthoLifeXP.Landmarks.Flat})">
+            <summary>The walls carried on over the roof, where neither a higher part nor the roof beside goes on from them.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.LandmarkModel.AddEquipment(OrthoLifeXP.Landmarks.Block,OrthoLifeXP.Landmarks.Block[],System.Double,System.Int32)">
+            <summary>A lift's housing near the middle and some vents, along the longest wall, where nothing else stands.</summary>
         </member>
         <member name="T:OrthoLifeXP.Landmarks.Wanted">
             <summary>A landmark that gets a model, its blocks around its middle, the square whose landmarks are one model, and the height of the ground there if it may be joined with them.</summary>
@@ -2055,38 +2092,55 @@
         <member name="T:OrthoLifeXP.Landmarks.Openings">
             <summary>What openings a wall has.</summary>
         </member>
+        <member name="T:OrthoLifeXP.Landmarks.Mood">
+            <summary>How a building is at night: how many of its windows are lit, and how dark its walls are.</summary>
+        </member>
         <member name="T:OrthoLifeXP.Landmarks.Band">
             <summary>One strip of the texture.</summary>
+            <param name="Look">Others of the same stuff, colour and mood have other things in their windows; the first is 0.</param>
+            <param name="Mood">What it is like at night.</param>
         </member>
-        <member name="M:OrthoLifeXP.Landmarks.Band.#ctor(System.Int32,OrthoLifeXP.Landmarks.Stuff,OrthoLifeXP.Landmarks.Openings,OrthoLifeXP.Models.Colour)">
+        <member name="M:OrthoLifeXP.Landmarks.Band.#ctor(System.Int32,OrthoLifeXP.Landmarks.Stuff,OrthoLifeXP.Landmarks.Openings,OrthoLifeXP.Models.Colour,System.Int32,OrthoLifeXP.Landmarks.Mood)">
             <summary>One strip of the texture.</summary>
+            <param name="Look">Others of the same stuff, colour and mood have other things in their windows; the first is 0.</param>
+            <param name="Mood">What it is like at night.</param>
+        </member>
+        <member name="P:OrthoLifeXP.Landmarks.Band.Look">
+            <summary>Others of the same stuff, colour and mood have other things in their windows; the first is 0.</summary>
+        </member>
+        <member name="P:OrthoLifeXP.Landmarks.Band.Mood">
+            <summary>What it is like at night.</summary>
         </member>
         <member name="T:OrthoLifeXP.Landmarks.LandmarkPaint">
             <summary>
-            The one texture of all landmarks: strips of 8 m in height that repeat every 128 m along. A surface gets the strip of
-            its kind nearest in colour to what the map says.
+            The one texture of all landmarks: strips of 8 m in height and 56 m along, in two columns, as X-Plane loads no texture higher
+            than 8192 pixels. A surface gets the strip of its kind nearest in colour to what the map says, and is cut where the strip
+            ends. Each strip goes on for half a metre over its lower and upper edges and for 4 m over its ends, or the next one
+            shows in it from afar, where a pixel is that large. Never change the order: tiles built before name these places. Another
+            layout needs other file names. There were two before that X-Plane could load: strips 128 m long (<see cref="T:OrthoLifeXP.Landmarks.OldLandmarkPaint"/>),
+            and the first <see cref="F:OrthoLifeXP.Landmarks.LandmarkPaint.EarlierStrips"/> of these in one column, repeated every 64 m, before there were moods.
             </summary>
+        </member>
+        <member name="F:OrthoLifeXP.Landmarks.LandmarkPaint.Columns">
+            <summary>Whole bays, also those of 8 m, fit into a strip's length, and what is left of a column is half at each end.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Landmarks.LandmarkPaint.ColumnPixels">
+            <summary>Whole bays, also those of 8 m, fit into a strip's length, and what is left of a column is half at each end.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Landmarks.LandmarkPaint.AcrossPixels">
+            <summary>Whole bays, also those of 8 m, fit into a strip's length, and what is left of a column is half at each end.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Landmarks.LandmarkPaint.SideGutter">
+            <summary>Whole bays, also those of 8 m, fit into a strip's length, and what is left of a column is half at each end.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Landmarks.LandmarkPaint.StripsPerColumn">
+            <summary>Whole bays, also those of 8 m, fit into a strip's length, and what is left of a column is half at each end.</summary>
         </member>
         <member name="F:OrthoLifeXP.Landmarks.LandmarkPaint.GlassPane">
             <summary>A pane of a glass wall: 2 m, so that strips moved along by whole bays keep their mullions in line.</summary>
         </member>
         <member name="F:OrthoLifeXP.Landmarks.LandmarkPaint.Spandrel">
             <summary>A pane of a glass wall: 2 m, so that strips moved along by whole bays keep their mullions in line.</summary>
-        </member>
-        <member name="F:OrthoLifeXP.Landmarks.LandmarkPaint.WindowLeft">
-            <summary>A window of 1.5 m by 2 m in a bay of 4 m, its transom at 1.4 m.</summary>
-        </member>
-        <member name="F:OrthoLifeXP.Landmarks.LandmarkPaint.WindowRight">
-            <summary>A window of 1.5 m by 2 m in a bay of 4 m, its transom at 1.4 m.</summary>
-        </member>
-        <member name="F:OrthoLifeXP.Landmarks.LandmarkPaint.Sill">
-            <summary>A window of 1.5 m by 2 m in a bay of 4 m, its transom at 1.4 m.</summary>
-        </member>
-        <member name="F:OrthoLifeXP.Landmarks.LandmarkPaint.Head">
-            <summary>A window of 1.5 m by 2 m in a bay of 4 m, its transom at 1.4 m.</summary>
-        </member>
-        <member name="F:OrthoLifeXP.Landmarks.LandmarkPaint.Transom">
-            <summary>A window of 1.5 m by 2 m in a bay of 4 m, its transom at 1.4 m.</summary>
         </member>
         <member name="F:OrthoLifeXP.Landmarks.LandmarkPaint.HomeLights">
             <summary>Bulbs, warm and neutral LEDs, a television (one in eight); offices mostly neutral and cool.</summary>
@@ -2100,23 +2154,80 @@
         <member name="F:OrthoLifeXP.Landmarks.LandmarkPaint.Usual">
             <summary>What tall buildings are painted of which the map does not say it. All of them were white.</summary>
         </member>
-        <member name="F:OrthoLifeXP.Landmarks.LandmarkPaint.Alike">
-            <summary>Buildings whose ids follow each other were mostly drawn as one estate: so many look the same.</summary>
+        <member name="M:OrthoLifeXP.Landmarks.LandmarkPaint.LooksOf(OrthoLifeXP.Landmarks.Band)">
+            <summary>
+            The strips alike but for what is in their windows: the floors of a building take them by turns. Busy buildings have
+            floors as usual between the busy ones: of a single strip the same group of lights is seen again and again.
+            </summary>
         </member>
-        <member name="M:OrthoLifeXP.Landmarks.LandmarkPaint.UsualOf(System.Int64)">
-            <summary>The walls of a building of which the map says nothing, always the same for the same building.</summary>
+        <member name="M:OrthoLifeXP.Landmarks.LandmarkPaint.InMoodOf(OrthoLifeXP.Landmarks.Band,System.Int64)">
+            <summary>The same wall in the mood of a building, always the same for the same one.</summary>
+            <param name="band">A wall with windows on every floor.</param>
+            <param name="building">The building's id.</param>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.LandmarkPaint.LitShare(OrthoLifeXP.Landmarks.Band)">
+            <summary>The share of rooms (of offices, in glass) with light.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.LandmarkPaint.Glow(OrthoLifeXP.Landmarks.Band)">
+            <summary>
+            How bright walls are at night beside the brightest. One number for all of a building's strips, or its floors would come out
+            in stripes; what has no windows is of all buildings and lies in the middle.
+            </summary>
         </member>
         <member name="M:OrthoLifeXP.Landmarks.LandmarkPaint.At(OrthoLifeXP.Landmarks.Band,System.Double,System.Double)">
-            <summary>The place in the texture of so many metres along and, in the strip, up.</summary>
+            <summary>The place in the texture of so many metres along the strip and up it.</summary>
+            <param name="band">The strip.</param>
+            <param name="along">From 0 to <see cref="F:OrthoLifeXP.Landmarks.LandmarkPaint.AcrossMetres"/>; a little beyond is still the same strip.</param>
+            <param name="up">From 0 to <see cref="F:OrthoLifeXP.Landmarks.LandmarkPaint.BandMetres"/>.</param>
         </member>
         <member name="M:OrthoLifeXP.Landmarks.LandmarkPaint.Nearest(OrthoLifeXP.Landmarks.Openings,System.Nullable{OrthoLifeXP.Landmarks.Stuff},System.Nullable{OrthoLifeXP.Models.Colour})">
             <summary>The strip nearest to a colour among those with such openings, and of such stuff if there is one.</summary>
         </member>
-        <member name="M:OrthoLifeXP.Landmarks.LandmarkPaint.Covered(System.Int32,System.Int32,System.Int32)">
+        <member name="M:OrthoLifeXP.Landmarks.LandmarkPaint.PaintEarlier">
+            <summary>The texture of tiles built before there were moods.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.LandmarkPaint.InStrip(System.Int32)">
+            <summary>The row of a strip that is painted so many rows above where its lower gutter begins: it goes on as if there were another over and under it.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.LandmarkPaint.SpotOf(OrthoLifeXP.Landmarks.Band,System.Int32,System.Int32,System.Int32)">
+            <param name="band">The strip.</param>
+            <param name="x">Pixels along it, less than <paramref name="around"/>.</param>
+            <param name="y">Pixels up it.</param>
+            <param name="around">After how many pixels it begins anew.</param>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.LandmarkPaint.Rough(System.Int32,System.Int32,System.Single,System.Int32,System.Int32)">
+            <summary>Noise that meets itself where a strip begins anew, 8 m further up: without it a line shows there.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.LandmarkPaint.Painted(OrthoLifeXP.Landmarks.Band)">
+            <summary>What a strip is painted in: <see cref="P:OrthoLifeXP.Landmarks.Band.Colour"/>, which the map's is compared with, as sun and rain leave it.</summary>
+        </member>
+        <member name="T:OrthoLifeXP.Landmarks.LandmarkPaint.Opening">
+            <summary>The windows of a kind of wall, in pixels of a bay and a floor. All windows of a strip have one place and size, or those of the floors above would not stand over them.</summary>
+            <param name="Parts">Casements side by side.</param>
+            <param name="Transom">Where a bar runs across; 0 is none.</param>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.LandmarkPaint.Opening.#ctor(System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32)">
+            <summary>The windows of a kind of wall, in pixels of a bay and a floor. All windows of a strip have one place and size, or those of the floors above would not stand over them.</summary>
+            <param name="Parts">Casements side by side.</param>
+            <param name="Transom">Where a bar runs across; 0 is none.</param>
+        </member>
+        <member name="P:OrthoLifeXP.Landmarks.LandmarkPaint.Opening.Parts">
+            <summary>Casements side by side.</summary>
+        </member>
+        <member name="P:OrthoLifeXP.Landmarks.LandmarkPaint.Opening.Transom">
+            <summary>Where a bar runs across; 0 is none.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.LandmarkPaint.Covered(OrthoLifeXP.Landmarks.Band,System.Int32,System.Int32)">
             <summary>How much of a window's glass is behind curtains, blinds or a net curtain, 0 to 1.</summary>
         </member>
-        <member name="M:OrthoLifeXP.Landmarks.LandmarkPaint.Arch(OrthoLifeXP.Models.Spot,System.Int32,System.Int32)">
-            <summary>A tall pointed window in a bay of 8 m.</summary>
+        <member name="M:OrthoLifeXP.Landmarks.LandmarkPaint.Curtain(OrthoLifeXP.Landmarks.Band,System.Int32,System.Int32)">
+            <summary>
+            A wall of glass: dark, as its brightness is the sky X-Plane reflects in it, with opaque panes before the floors. The
+            panes hardly differ in colour, but lean each its own way, and behind some a blind is down.
+            </summary>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.LandmarkPaint.Arch(OrthoLifeXP.Landmarks.Band,OrthoLifeXP.Models.Spot,System.Int32,System.Int32,System.Int32)">
+            <summary>A tall pointed window in a bay of 8 m, in a frame of stone with a sloping sill.</summary>
         </member>
         <member name="T:OrthoLifeXP.Landmarks.LandmarksGenerator">
             <summary>
@@ -2127,6 +2238,15 @@
         </member>
         <member name="F:OrthoLifeXP.Landmarks.LandmarksGenerator.TexturesFromModels">
             <summary>From <see cref="M:OrthoLifeXP.Overlay.PackageFiles.ModelFolder(OrthoLifeXP.Geo.TileCoordinate)"/>.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.LandmarksGenerator.RefreshTexturesAsync(System.String,System.Threading.CancellationToken)">
+            <summary>
+            Brings the textures that a package of landmarks has up to date without making its tiles anew: today's, and those of tiles
+            built before it. A texture that is not there is of no use to the package and not added.
+            </summary>
+            <param name="folder">Where the packages are.</param>
+            <param name="cancellationToken">Stops it.</param>
+            <returns>How many files were written.</returns>
         </member>
         <member name="M:OrthoLifeXP.Landmarks.LandmarksGenerator.Generate(OrthoLifeXP.Geo.TileCoordinate,OrthoLifeXP.Osm.OsmTile,OrthoLifeXP.Landmarks.ReadyLandmarks,OrthoLifeXP.Islands.MeshGround,OrthoLifeXP.Islands.IslandGround)">
             <param name="tile">The tile to make.</param>
@@ -2146,6 +2266,9 @@
         </member>
         <member name="M:OrthoLifeXP.Landmarks.LandmarksGenerator.Middlemost(System.Collections.Generic.List{OrthoLifeXP.Landmarks.LandmarksGenerator.Standing})">
             <summary>The one nearest to the middle of them all. The model's origin is there: under a building, not on what an airport may have cleared.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.LandmarksGenerator.HelipadsOf(OrthoLifeXP.Osm.OsmTile)">
+            <summary>The places helicopters land, mapped as points or as areas.</summary>
         </member>
         <member name="T:OrthoLifeXP.Landmarks.LandmarkTags">
             <summary>What the map's tags for buildings in 3D say (the "Simple 3D buildings" of OpenStreetMap).</summary>
@@ -2168,6 +2291,24 @@
         <member name="M:OrthoLifeXP.Landmarks.LandmarkTags.ColourOf(System.Collections.Generic.IReadOnlyDictionary{System.String,System.String},System.String)">
             <summary>A colour by its name or as #rgb or #rrggbb; also by the American spelling of the key.</summary>
         </member>
+        <member name="T:OrthoLifeXP.Landmarks.LandmarkWalls">
+            <summary>
+            The walls of buildings of which the map says nothing, by the country: Manhattan's are of brick, limestone and glass, Rio's
+            white. The shares are estimates.
+            </summary>
+        </member>
+        <member name="F:OrthoLifeXP.Landmarks.LandmarkWalls.Alike">
+            <summary>Buildings whose ids follow each other were mostly drawn as one estate: so many look the same.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Landmarks.LandmarkWalls.Tower">
+            <summary>Metres from which a building may be all of glass or sheet metal.</summary>
+        </member>
+        <member name="P:OrthoLifeXP.Landmarks.LandmarkWalls.Countries">
+            <summary>The countries with walls of their own.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.LandmarkWalls.UsualOf(OrthoLifeXP.Landmarks.Landmark)">
+            <summary>The walls of a building of which the map says nothing, always the same for the same building.</summary>
+        </member>
         <member name="T:OrthoLifeXP.Landmarks.ObstacleLights">
             <summary>Which red lights a high building has.</summary>
         </member>
@@ -2188,6 +2329,48 @@
         </member>
         <member name="F:OrthoLifeXP.Landmarks.ObstacleLighting.Near">
             <summary>Metres around a building that count as its surroundings, and how many others as high as an obstacle make a crowd there.</summary>
+        </member>
+        <member name="T:OrthoLifeXP.Landmarks.OldLandmarkPaint">
+            <summary>
+            The landmarks' texture before <see cref="T:OrthoLifeXP.Landmarks.LandmarkPaint"/>'s, for the models of tiles built until 30 December 2026: 32 strips of
+            8 m in height that repeat every 128 m along, without gaps. No new model uses it, so its layout must stay as it is.
+            </summary>
+        </member>
+        <member name="F:OrthoLifeXP.Landmarks.OldLandmarkPaint.GlassPane">
+            <summary>A pane of a glass wall: 2 m, so that strips moved along by whole bays keep their mullions in line.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Landmarks.OldLandmarkPaint.Spandrel">
+            <summary>A pane of a glass wall: 2 m, so that strips moved along by whole bays keep their mullions in line.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Landmarks.OldLandmarkPaint.WindowLeft">
+            <summary>A window of 1.5 m by 2 m in a bay of 4 m, its transom at 1.4 m.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Landmarks.OldLandmarkPaint.WindowRight">
+            <summary>A window of 1.5 m by 2 m in a bay of 4 m, its transom at 1.4 m.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Landmarks.OldLandmarkPaint.Sill">
+            <summary>A window of 1.5 m by 2 m in a bay of 4 m, its transom at 1.4 m.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Landmarks.OldLandmarkPaint.Head">
+            <summary>A window of 1.5 m by 2 m in a bay of 4 m, its transom at 1.4 m.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Landmarks.OldLandmarkPaint.Transom">
+            <summary>A window of 1.5 m by 2 m in a bay of 4 m, its transom at 1.4 m.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Landmarks.OldLandmarkPaint.HomeLights">
+            <summary>Bulbs, warm and neutral LEDs, a television (one in eight); offices mostly neutral and cool.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Landmarks.OldLandmarkPaint.PaleTone">
+            <summary>
+            White walls are painted darker than the colour the map is compared with, as <see cref="T:OrthoLifeXP.Models.BuildingPaint"/>'s are: in
+            X-Plane's sun Rio's towers were brighter than the beach.
+            </summary>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.OldLandmarkPaint.Covered(System.Int32,System.Int32,System.Int32)">
+            <summary>How much of a window's glass is behind curtains, blinds or a net curtain, 0 to 1.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.OldLandmarkPaint.Arch(OrthoLifeXP.Models.Spot,System.Int32,System.Int32)">
+            <summary>A tall pointed window in a bay of 8 m.</summary>
         </member>
         <member name="T:OrthoLifeXP.Landmarks.ExclusionZone">
             <summary>A rectangle in degrees in which a package lets X-Plane draw no objects of the packages below it.</summary>
@@ -2350,6 +2533,12 @@
             <param name="a">Where it begins; its block is on the left.</param>
             <param name="b">Where it ends.</param>
             <param name="foot">The height it begins at.</param>
+        </member>
+        <member name="M:OrthoLifeXP.Landmarks.WallCover.OpenAbove(OrthoLifeXP.Landmarks.Block,OrthoLifeXP.Landmarks.Flat,OrthoLifeXP.Landmarks.Flat)">
+            <summary>
+            The parts of a wall's length over which nothing goes on above its block's flat roof: no higher block, and beside it no
+            roof as high, of which this one is a part.
+            </summary>
         </member>
         <member name="M:OrthoLifeXP.Landmarks.WallCover.SameRoofBefore(OrthoLifeXP.Landmarks.Block)">
             <summary>The blocks before this one in the list with a flat roof at the same height that may lie on some of the same ground.</summary>
@@ -4056,6 +4245,9 @@
         <member name="M:OrthoLifeXP.Models.BuildingPaint.Paint">
             <summary>The colours of each style, the reliefs and the lights, by their files' names.</summary>
         </member>
+        <member name="M:OrthoLifeXP.Models.BuildingPaint.AddAfterglow(OrthoLifeXP.Models.Surface,OrthoLifeXP.Models.Picture,System.Int32)">
+            <summary>The walls by night, some kinds down to half as bright as others. Roofs are left black.</summary>
+        </member>
         <member name="M:OrthoLifeXP.Models.BuildingPaint.PaintFlatRoof(OrthoLifeXP.Models.Roof)">
             <summary>A roof for facades, which take a whole picture for it.</summary>
         </member>
@@ -4135,6 +4327,33 @@
         </member>
         <member name="M:OrthoLifeXP.Models.BuildingPaint.Galvanised(System.Int32,System.Int32)">
             <summary>Zinc-coated sheet in panels, dull and spotted with age.</summary>
+        </member>
+        <member name="T:OrthoLifeXP.Models.CarFiles">
+            <summary>
+            X-Plane's parked cars for the car parks, from the user's own X-Plane: <c>ortholife/cars/parked.obj</c> is one of the cars of its
+            <c>lib/cars/car_static.obj</c>, by region and as often as there. Two things differ. Half of X-Plane's are objects with nothing in them, so
+            that rows have gaps: a city's car parks had thousands of these placed for nothing, and the rules leave stalls empty already. And
+            X-Plane draws them up to 3 or 4 km, where a car is some pixels long. They go only into the user's library, beside the textures
+            <see cref="T:OrthoLifeXP.Models.RoadFiles"/> copies there.
+            </summary>
+        </member>
+        <member name="F:OrthoLifeXP.Models.CarFiles.SeenFrom">
+            <summary>Metres up to which they are drawn: a car is some 10 pixels long there on a screen of 3840.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Models.CarFiles.AreThereAsync(System.String,System.Threading.CancellationToken)">
+            <summary>Whether the X-Plane has cars to take.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Models.CarFiles.MakeAsync(System.String,System.Threading.CancellationToken)">
+            <summary>The package's files by their paths in it, and the lines for the end of its <c>library.txt</c>: they leave it in a region.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Models.CarFiles.Exports(System.Collections.Generic.IEnumerable{System.String})">
+            <summary>
+            The words of the lines that say which car is where: the regions and X-Plane's parked cars, without the empty ones. An empty one that shuts
+            out the cars of the regions below it (EXPORT_EXCLUDE) becomes the first car of its own region.
+            </summary>
+        </member>
+        <member name="M:OrthoLifeXP.Models.CarFiles.FromNear(System.String)">
+            <summary>A model drawn up to <see cref="F:OrthoLifeXP.Models.CarFiles.SeenFrom"/> only.</summary>
         </member>
         <member name="T:OrthoLifeXP.Models.ChurchModels">
             <summary>
@@ -4227,6 +4446,18 @@
         </member>
         <member name="M:OrthoLifeXP.Models.Dds.WriteOpacity(System.Span{System.Byte},System.ReadOnlySpan{OrthoLifeXP.Models.Colour})">
             <summary>The most and the least opacity of the block, and for each pixel which of eight steps between them it has.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Models.Dds.WriteGlow(System.Span{System.Byte},System.ReadOnlySpan{OrthoLifeXP.Models.Colour},System.Int32,System.Int32)">
+            <summary>
+            A block of a wall at night (<see cref="M:OrthoLifeXP.Models.Surface.Afterglow(OrthoLifeXP.Models.Picture,System.Int32,System.Int32,System.Int32,System.Double,System.Int32,System.Nullable{System.Int32})"/>), if it is one. Its least grey is 8 of 255, much too bright, but a third of the
+            way from black to it is 2.7: the pixels are strewn over the steps so that they are right together, in every size of the picture.
+            </summary>
+        </member>
+        <member name="P:OrthoLifeXP.Models.Dds.Strewn">
+            <summary>The order in which a block's pixels get the next step, each as far as can be from those before it.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Models.Dds.LeastGrey">
+            <summary>The darkest grey a block's ends can have.</summary>
         </member>
         <member name="M:OrthoLifeXP.Models.Dds.WriteBlock(System.Span{System.Byte},System.ReadOnlySpan{OrthoLifeXP.Models.Colour})">
             <summary>Two colours at the ends of the line along which the block's colours differ most, and for each pixel its place between them.</summary>
@@ -4359,8 +4590,8 @@
         <member name="M:OrthoLifeXP.Models.FacadeFiles.OfSports(System.Int32)">
             <summary>A sports hall: the warehouses' sheeting with strips of windows and doors, no docks.</summary>
         </member>
-        <member name="M:OrthoLifeXP.Models.FacadeFiles.OfHall(System.String,System.String,System.String,System.Int32,System.Int32,System.Boolean,System.Int32[])">
-            <summary>A hall laid out as <see cref="T:OrthoLifeXP.Models.HallPaint"/>'s: bands of a colour, pieces strung along each wall in the order given.</summary>
+        <member name="M:OrthoLifeXP.Models.FacadeFiles.OfHall(System.String,System.String,System.String,System.Int32,System.Int32,System.Boolean,System.Int32)">
+            <summary>A hall laid out as <see cref="T:OrthoLifeXP.Models.HallPaint"/>'s: bands of a colour, the picture's pieces from a first one on along each wall.</summary>
         </member>
         <member name="F:OrthoLifeXP.Models.FacadeFiles.RoofLines">
             <summary>The grit of a flat roof seen from near, and the puddles on it.</summary>
@@ -4459,9 +4690,8 @@
             them at night. The roofs are a pale PVC membrane or dark bitumen, with seams, standing water's stains and drains.
             </summary>
             <remarks>
-            The wall picture is 24 m square: four bands of 6 m from the bottom, one for each colour, and in each four pieces of
-            6 m across (<see cref="F:OrthoLifeXP.Models.HallPaint.Entrance"/>, <see cref="F:OrthoLifeXP.Models.HallPaint.Windows"/>, <see cref="F:OrthoLifeXP.Models.HallPaint.Plain"/>, <see cref="F:OrthoLifeXP.Models.HallPaint.ServiceDoor"/>), which
-            X-Plane strings along a wall.
+            The wall picture is 48 m by 24: four bands of 6 m from the bottom, one for each colour, and in each eight pieces of
+            6 m across in the order they stand along a wall (<see cref="F:OrthoLifeXP.Models.HallPaint.Pieces"/>).
             </remarks>
         </member>
         <member name="F:OrthoLifeXP.Models.HallPaint.Below">
@@ -4470,10 +4700,24 @@
         <member name="F:OrthoLifeXP.Models.HallPaint.BottomTop">
             <summary>Pixels of the wall below the ground; the bottom piece goes up to <see cref="F:OrthoLifeXP.Models.HallPaint.BottomTop"/>, then a metre that repeats.</summary>
         </member>
+        <member name="F:OrthoLifeXP.Models.HallPaint.Pieces">
+            <summary>
+            What the picture has from left to right, and so a wall: X-Plane lays a run of a facade's pieces as one stretch of the picture, from the
+            left edge of the first to the right edge of the last. Pieces named in another order than the picture's come out squeezed or,
+            where a run ends where it began, as one column with speckles for a relief.
+            </summary>
+        </member>
         <member name="F:OrthoLifeXP.Models.HallPaint.Metres">
-            <summary>Metres the wall picture covers each way.</summary>
+            <summary>Metres the wall picture covers from the bottom up.</summary>
         </member>
         <member name="F:OrthoLifeXP.Models.HallPaint.WallMetres">
+            <summary>
+            Metres the facade lays the wall picture over: a little more than it is painted for, so that the repeating row is
+            1 m and the bottom piece 5 m above the ground. X-Plane builds such a wall of whole rows, not stretched: 6, 7, 8 m...
+            come out as given, and the roof where what stands on it is put.
+            </summary>
+        </member>
+        <member name="F:OrthoLifeXP.Models.HallPaint.WallMetresAcross">
             <summary>
             Metres the facade lays the wall picture over: a little more than it is painted for, so that the repeating row is
             1 m and the bottom piece 5 m above the ground. X-Plane builds such a wall of whole rows, not stretched: 6, 7, 8 m...
@@ -4706,25 +4950,58 @@
             </summary>
         </member>
         <member name="F:OrthoLifeXP.Models.Materials.BuildingGrain">
-            <summary>Of <see cref="T:OrthoLifeXP.Models.BuildingPaint"/>'s pictures (48 m by 96), the landmarks' (128 m by 256), and those that are 24 m square.</summary>
+            <summary>
+            Of <see cref="T:OrthoLifeXP.Models.BuildingPaint"/>'s pictures (48 m by 96), the landmarks' (128 m by 512; 64 by 512 and 128 by 256 in tiles
+            built before, which still name theirs), the halls' walls (48 m by 24), and roofs, 24 m square.
+            </summary>
         </member>
         <member name="F:OrthoLifeXP.Models.Materials.LandmarkGrain">
-            <summary>Of <see cref="T:OrthoLifeXP.Models.BuildingPaint"/>'s pictures (48 m by 96), the landmarks' (128 m by 256), and those that are 24 m square.</summary>
+            <summary>
+            Of <see cref="T:OrthoLifeXP.Models.BuildingPaint"/>'s pictures (48 m by 96), the landmarks' (128 m by 512; 64 by 512 and 128 by 256 in tiles
+            built before, which still name theirs), the halls' walls (48 m by 24), and roofs, 24 m square.
+            </summary>
+        </member>
+        <member name="F:OrthoLifeXP.Models.Materials.StripGrain">
+            <summary>
+            Of <see cref="T:OrthoLifeXP.Models.BuildingPaint"/>'s pictures (48 m by 96), the landmarks' (128 m by 512; 64 by 512 and 128 by 256 in tiles
+            built before, which still name theirs), the halls' walls (48 m by 24), and roofs, 24 m square.
+            </summary>
+        </member>
+        <member name="F:OrthoLifeXP.Models.Materials.MoodGrain">
+            <summary>
+            Of <see cref="T:OrthoLifeXP.Models.BuildingPaint"/>'s pictures (48 m by 96), the landmarks' (128 m by 512; 64 by 512 and 128 by 256 in tiles
+            built before, which still name theirs), the halls' walls (48 m by 24), and roofs, 24 m square.
+            </summary>
         </member>
         <member name="F:OrthoLifeXP.Models.Materials.HallGrain">
-            <summary>Of <see cref="T:OrthoLifeXP.Models.BuildingPaint"/>'s pictures (48 m by 96), the landmarks' (128 m by 256), and those that are 24 m square.</summary>
+            <summary>
+            Of <see cref="T:OrthoLifeXP.Models.BuildingPaint"/>'s pictures (48 m by 96), the landmarks' (128 m by 512; 64 by 512 and 128 by 256 in tiles
+            built before, which still name theirs), the halls' walls (48 m by 24), and roofs, 24 m square.
+            </summary>
         </member>
         <member name="F:OrthoLifeXP.Models.Materials.RoofGrain">
-            <summary>Of <see cref="T:OrthoLifeXP.Models.BuildingPaint"/>'s pictures (48 m by 96), the landmarks' (128 m by 256), and those that are 24 m square.</summary>
+            <summary>
+            Of <see cref="T:OrthoLifeXP.Models.BuildingPaint"/>'s pictures (48 m by 96), the landmarks' (128 m by 512; 64 by 512 and 128 by 256 in tiles
+            built before, which still name theirs), the halls' walls (48 m by 24), and roofs, 24 m square.
+            </summary>
         </member>
         <member name="F:OrthoLifeXP.Models.Materials.TallGrain">
-            <summary>The grain: for pictures twice as high as wide, and for square ones. The weather's picture is laid over a roof's.</summary>
+            <summary>The grain: for pictures twice as high as wide, for the landmarks' four and eight times as high (their pixels are four times as large, or it would take 8 MB), for the halls' walls, twice as wide as high (pixels twice as large), and for square ones. The weather's picture is laid over a roof's.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Models.Materials.LongGrain">
+            <summary>The grain: for pictures twice as high as wide, for the landmarks' four and eight times as high (their pixels are four times as large, or it would take 8 MB), for the halls' walls, twice as wide as high (pixels twice as large), and for square ones. The weather's picture is laid over a roof's.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Models.Materials.MoodsGrain">
+            <summary>The grain: for pictures twice as high as wide, for the landmarks' four and eight times as high (their pixels are four times as large, or it would take 8 MB), for the halls' walls, twice as wide as high (pixels twice as large), and for square ones. The weather's picture is laid over a roof's.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Models.Materials.WideGrain">
+            <summary>The grain: for pictures twice as high as wide, for the landmarks' four and eight times as high (their pixels are four times as large, or it would take 8 MB), for the halls' walls, twice as wide as high (pixels twice as large), and for square ones. The weather's picture is laid over a roof's.</summary>
         </member>
         <member name="F:OrthoLifeXP.Models.Materials.SquareGrain">
-            <summary>The grain: for pictures twice as high as wide, and for square ones. The weather's picture is laid over a roof's.</summary>
+            <summary>The grain: for pictures twice as high as wide, for the landmarks' four and eight times as high (their pixels are four times as large, or it would take 8 MB), for the halls' walls, twice as wide as high (pixels twice as large), and for square ones. The weather's picture is laid over a roof's.</summary>
         </member>
         <member name="F:OrthoLifeXP.Models.Materials.RoofWeather">
-            <summary>The grain: for pictures twice as high as wide, and for square ones. The weather's picture is laid over a roof's.</summary>
+            <summary>The grain: for pictures twice as high as wide, for the landmarks' four and eight times as high (their pixels are four times as large, or it would take 8 MB), for the halls' walls, twice as wide as high (pixels twice as large), and for square ones. The weather's picture is laid over a roof's.</summary>
         </member>
         <member name="F:OrthoLifeXP.Models.Materials.Size">
             <summary>Pixels of the grain: 2.4 m, or 2 to 3 mm each.</summary>
@@ -4741,7 +5018,7 @@
         <member name="M:OrthoLifeXP.Models.Materials.GrainLines(System.String,System.String)">
             <summary>The lines that give a picture its grain: the same in objects and in the shaders of facades.</summary>
         </member>
-        <member name="M:OrthoLifeXP.Models.Materials.Grain(System.Int32)">
+        <member name="M:OrthoLifeXP.Models.Materials.Grain(System.Int32,System.Int32,System.Nullable{System.Single})">
             <summary>
             Middle grey is what changes nothing. The colours are plaster, brick and concrete from near: rough at every size up to a
             finger's, with pores and pale grains of sand. The opacity is painted metal and the like: dust, and fine streaks down it.
@@ -4836,6 +5113,12 @@
         <member name="P:OrthoLifeXP.Models.Mesh.Triangles">
             <summary>The triangles that stand up, each with its normal, for checks.</summary>
         </member>
+        <member name="P:OrthoLifeXP.Models.Mesh.Places">
+            <summary>The places in the texture of the corners of each of <see cref="P:OrthoLifeXP.Models.Mesh.Triangles"/>.</summary>
+        </member>
+        <member name="P:OrthoLifeXP.Models.Mesh.Body">
+            <summary>Those of them that are drawn from afar too.</summary>
+        </member>
         <member name="M:OrthoLifeXP.Models.Mesh.Add(OrthoLifeXP.Models.Mesh,OrthoLifeXP.Models.Point3)">
             <summary>Adds all of another model, moved: several that stand together are drawn in one go.</summary>
         </member>
@@ -4870,11 +5153,20 @@
             <param name="smoke">The particle file <see cref="P:OrthoLifeXP.Models.Mesh.Smoke"/> is in.</param>
             <param name="grain">The lines of its fine grain, from <see cref="M:OrthoLifeXP.Models.Materials.GrainLines(System.String,System.String)"/>.</param>
         </member>
+        <member name="M:OrthoLifeXP.Models.Mesh.Welded">
+            <summary>
+            The lines of the corners, those alike once, and for each vertex which of them it is: a face cut into triangles gives
+            each of them corners of its own, nearly half of all in landmarks.
+            </summary>
+        </member>
         <member name="T:OrthoLifeXP.Models.NetworkFiles">
             <summary>
-            The networks X-Plane has none of: small power lines, cable cars and lifts, ships on their routes, and people on paths. Each is lines of
+            The networks X-Plane has none of: small power lines, cable cars and lifts, and ships on their routes. Each is lines of
             the map with wires and pylons, or with traffic, and no surface.
             </summary>
+        </member>
+        <member name="F:OrthoLifeXP.Models.NetworkFiles.OldPathSubtypes">
+            <summary>The subtypes tiles with people have: 1 to this.</summary>
         </member>
         <member name="F:OrthoLifeXP.Models.NetworkFiles.PylonArms">
             <summary>How high the wires of a pylon are, and how far from its middle: the highest first.</summary>
@@ -4897,11 +5189,10 @@
         <member name="M:OrthoLifeXP.Models.NetworkFiles.MakeShips">
             <summary>1 car ferry, 2 small ferry, 3 river with freight, 4 river or canal with boats.</summary>
         </member>
-        <member name="M:OrthoLifeXP.Models.NetworkFiles.MakePaths">
+        <member name="M:OrthoLifeXP.Models.NetworkFiles.MakeOldPaths">
             <summary>
-            People on ways the photo shows, so without a surface. 1 footpath in a town, 2 elsewhere, 3 cycleway in a town, 4
-            elsewhere, 5 pedestrian street, 6 the pavements of a road of 15 m, 7 of one of 18.5 m;
-            8 and 9 those of America's wider streets and main roads (subtypes 54 and 34 there).
+            Nothing at all, for tiles built when there were people on foot and on bicycles: these name this network, and X-Plane would miss it.
+            X-Plane moved everybody on a city's thousands of kilometres of paths, some 4 ms a frame over Wrocław's middle.
             </summary>
         </member>
         <member name="M:OrthoLifeXP.Models.NetworkFiles.AddAerial(System.Text.StringBuilder,System.Int32,System.String,System.ValueTuple{System.Double,System.Double}[],System.Double,System.Double)">
@@ -4914,9 +5205,6 @@
         </member>
         <member name="M:OrthoLifeXP.Models.NetworkFiles.AddShip(System.Text.StringBuilder,System.Int32,System.Double,System.ReadOnlySpan{System.ValueTuple{System.Int32,System.Double,System.Double}})">
             <summary>Ships both ways, each kind with its place in <see cref="F:OrthoLifeXP.Models.NetworkFiles.ShipModels"/>, metres a second and number on a metre.</summary>
-        </member>
-        <member name="M:OrthoLifeXP.Models.NetworkFiles.AddPath(System.Text.StringBuilder,System.Int32,System.Double,System.Double[],System.Double,System.Double)">
-            <summary>People both ways, at some distances from the middle.</summary>
         </member>
         <member name="T:OrthoLifeXP.Models.Noise">
             <summary>Unevenness for textures, the same each time: what plaster, dirt and moss have and plain colours do not.</summary>
@@ -4982,9 +5270,9 @@
             <summary>The models by the files they are in, for checks.</summary>
         </member>
         <member name="M:OrthoLifeXP.Models.OwnLibrary.WriteAsync(System.String,System.String,System.Threading.CancellationToken)">
-            <summary>Writes the package into a folder, but only the files that are not there as they should be.</summary>
+            <summary>Writes the package into a folder, but only the files that are not there as they should be, and brings the textures of the landmarks beside it up to date.</summary>
             <param name="folder">Where the package is, or will be.</param>
-            <param name="xplaneFolder">The X-Plane whose roads and single trees are taken, with other traffic; without it there are none in the package.</param>
+            <param name="xplaneFolder">The X-Plane whose roads, single trees and parked cars are taken, with other traffic; without it there are none in the package.</param>
             <param name="cancellationToken">Stops it.</param>
             <returns>How many were written.</returns>
         </member>
@@ -5051,30 +5339,6 @@
         </member>
         <member name="T:OrthoLifeXP.Models.Paint">
             <summary>The materials small things are made of, all in one small texture.</summary>
-        </member>
-        <member name="T:OrthoLifeXP.Models.PeopleModels">
-            <summary>People on foot and on bicycles, who move along the paths as cars do along roads. They go north.
-            They are caught in the middle of a step: X-Plane draws thousands of one thing at once, but not if a part of it moves.</summary>
-        </member>
-        <member name="F:OrthoLifeXP.Models.PeopleModels.Walkers">
-            <summary>In the order the network counts them: first those on foot, then those on bicycles.</summary>
-        </member>
-        <member name="F:OrthoLifeXP.Models.PeopleModels.Cyclists">
-            <summary>In the order the network counts them: first those on foot, then those on bicycles.</summary>
-        </member>
-        <member name="F:OrthoLifeXP.Models.PeopleModels.SeenFrom">
-            <summary>Farther away a person is a few pixels.</summary>
-        </member>
-        <member name="M:OrthoLifeXP.Models.PeopleModels.Trunk(OrthoLifeXP.Models.Mesh,OrthoLifeXP.Models.PeopleModels.Look,System.Double,System.Double,System.Double)">
-            <summary>From the hips to the hair.</summary>
-            <param name="mesh">Where it is added.</param>
-            <param name="look">Who it is.</param>
-            <param name="k">The size beside a person of 1.75 m.</param>
-            <param name="raise">How much higher than standing.</param>
-            <param name="back">How far back the hips are; the head stays a little behind the middle.</param>
-        </member>
-        <member name="M:OrthoLifeXP.Models.PeopleModels.Body(OrthoLifeXP.Models.Mesh,System.Double,System.Double,System.Double,System.Double,System.Double,System.Double,System.Double,System.Double,OrthoLifeXP.Models.Patch,System.Double)">
-            <summary>Four sides from one rectangle to another above it.</summary>
         </member>
         <member name="M:OrthoLifeXP.Models.Colour.Mixed(OrthoLifeXP.Models.Colour,System.Double)">
             <summary>This colour with a part of another in it.</summary>
@@ -5495,21 +5759,50 @@
             <paramref name="y"/>, gone <paramref name="depth"/> rows below, softer towards its ends.
             </summary>
         </member>
-        <member name="M:OrthoLifeXP.Models.Surface.Occlude(System.Single,System.Int32,System.Single,System.Single)">
+        <member name="M:OrthoLifeXP.Models.Surface.Occlude(System.Single,System.Int32,System.Single,System.Single,System.Int32)">
             <summary>
             Darkens what lies low beside what stands out, as the sky lights less of it: frames round glass, the valleys of
             ribs, the wall round a door's shelter. Each place looks out in eight directions to <paramref name="reach"/> pixels
-            for how high the relief rises around it; more from above, where the light comes from, than from below.
+            for how high the relief rises around it; more from above, where the light comes from, than from below. What stands out
+            also throws the hard shadow of a high sun, a little from the left, and its edges catch that light above and lose it below.
+            All of it is stronger than in nature: from an aircraft walls looked flat with less.
             </summary>
-            <param name="strength">How dark the deepest corner gets: 0.5 halves it.</param>
+            <param name="strength">How dark the deepest corner gets: 0.25 halves it.</param>
             <param name="depth">Pixels across a pixel of relief stands for: the relief is shallower than what it shows.</param>
             <param name="least">Rises of less relief than this are texture, not depth, and left out: fine ribs, grit.</param>
+            <param name="strip">Rows of a strip that repeats by itself: what is over its upper edge is its own lower one, not the next strip. 0: there are none.</param>
         </member>
-        <member name="M:OrthoLifeXP.Models.Surface.Relief">
+        <member name="M:OrthoLifeXP.Models.Surface.RowBeside(System.Int32,System.Int32,System.Int32)">
+            <summary>The row so many above another, in the same strip if there are strips.</summary>
+        </member>
+        <member name="M:OrthoLifeXP.Models.Surface.Afterglow(OrthoLifeXP.Models.Picture,System.Int32,System.Int32,System.Int32,System.Double,System.Int32,System.Nullable{System.Int32})">
+            <summary>
+            Puts into the picture of the night what a town's sky leaves of the walls: very dark, but not the black in which lit windows
+            hung in nothing. Only where nothing shines, so to be called after the lights are painted. X-Plane's lamps light walls themselves.
+            </summary>
+            <param name="night">The lights, as large as this. The glow is what its opacity lacks (<see cref="F:OrthoLifeXP.Models.Surface.GlowStep"/>): <see cref="T:OrthoLifeXP.Models.Dds"/> puts it into the file.</param>
+            <param name="y">The lowest row.</param>
+            <param name="h">How many rows.</param>
+            <param name="luminance">What white in the picture means, in candela a square metre.</param>
+            <param name="strength">Less than 1 for walls darker than others.</param>
+            <param name="x">The first column.</param>
+            <param name="w">How many columns; all that follow if not given.</param>
+        </member>
+        <member name="F:OrthoLifeXP.Models.Surface.GlowStep">
+            <summary>How many steps of opacity in a picture of the night are one step (of 255) of a wall's brightness.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Models.Surface.NightWall">
+            <summary>
+            How bright (of 255) a white wall is in the picture of the night. X-Plane's exposure at night makes some 5 candela a square metre
+            white: 16 here (0.45 candela) came out as 100 on the screen, as bright as a street under lamps; 2 came out as some 30, still too bright over New York.
+            </summary>
+        </member>
+        <member name="M:OrthoLifeXP.Models.Surface.Relief(System.Int32)">
             <summary>
             The relief at half the size, as X-Plane 12 wants it with NORMAL_METALNESS: red to the right and green up for the
-            slope, blue for metal, opacity for gloss.
+            slope, blue for metal, opacity for gloss. The slopes are up to four times those painted, or walls look flat from the air.
             </summary>
+            <param name="strip">As in <see cref="M:OrthoLifeXP.Models.Surface.Occlude(System.Single,System.Int32,System.Single,System.Single,System.Int32)"/>.</param>
         </member>
         <member name="M:OrthoLifeXP.Models.Surface.GrainMask">
             <summary>
@@ -5752,9 +6045,15 @@
             </summary>
             <remarks>
             Laid out as <see cref="T:OrthoLifeXP.Models.HallPaint"/>'s walls, so that the same facade rows fit: four bands, one for each colour, of a
-            bottom piece of 5 m above the ground and a metre that repeats, each with four pieces of some 6 m across
-            (<see cref="F:OrthoLifeXP.Models.WarehousePaint.Dock"/>, <see cref="F:OrthoLifeXP.Models.WarehousePaint.Gate"/>, <see cref="F:OrthoLifeXP.Models.WarehousePaint.Windows"/>, <see cref="F:OrthoLifeXP.Models.WarehousePaint.Plain"/>). The roofs are the shop halls'.
+            bottom piece of 5 m above the ground and a metre that repeats, each with eight pieces of some 6 m across
+            in the order they stand along a wall (<see cref="F:OrthoLifeXP.Models.WarehousePaint.Pieces"/>). The roofs are the shop halls'.
             </remarks>
+        </member>
+        <member name="F:OrthoLifeXP.Models.WarehousePaint.Pieces">
+            <summary>What the picture has from left to right (<see cref="F:OrthoLifeXP.Models.HallPaint.Pieces"/>): from <see cref="F:OrthoLifeXP.Models.WarehousePaint.SportsFrom"/> on what sports halls have too.</summary>
+        </member>
+        <member name="F:OrthoLifeXP.Models.WarehousePaint.SportsFrom">
+            <summary>The first piece after the docks and the gate.</summary>
         </member>
         <member name="F:OrthoLifeXP.Models.WarehousePaint.Metre">
             <summary>Pixels a metre is as the facade lays the picture (<see cref="F:OrthoLifeXP.Models.HallPaint.WallMetres"/>).</summary>
@@ -5822,6 +6121,9 @@
         <member name="T:OrthoLifeXP.Networks.NetworkRules">
             <summary>The rules for roads, railways, power lines and ships.</summary>
         </member>
+        <member name="F:OrthoLifeXP.Networks.NetworkRules.Paths">
+            <summary>People on foot and on bicycles, a layer no longer made: they cost too many frames. The name is for packages built before.</summary>
+        </member>
         <member name="F:OrthoLifeXP.Networks.NetworkRules.Nothing">
             <summary>Stands for a "-": no such road or line there.</summary>
         </member>
@@ -5841,7 +6143,7 @@
             <param name="tile">The tile to make.</param>
             <param name="map">Its map.</param>
             <param name="rules">What the map's tags become.</param>
-            <param name="layer"><see cref="F:OrthoLifeXP.Networks.NetworkRules.Roads"/>, <see cref="F:OrthoLifeXP.Networks.NetworkRules.Aerials"/>, <see cref="F:OrthoLifeXP.Networks.NetworkRules.Ships"/> or <see cref="F:OrthoLifeXP.Networks.NetworkRules.Paths"/>.</param>
+            <param name="layer"><see cref="F:OrthoLifeXP.Networks.NetworkRules.Roads"/>, <see cref="F:OrthoLifeXP.Networks.NetworkRules.Aerials"/> or <see cref="F:OrthoLifeXP.Networks.NetworkRules.Ships"/>.</param>
         </member>
         <member name="M:OrthoLifeXP.Networks.NetworksGenerator.OutsideSubstations(OrthoLifeXP.Osm.LonLat[])">
             <summary>

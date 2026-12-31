@@ -561,10 +561,27 @@
                     </StackPanel>
                 </TabItem>
                 <TabItem Header="Other">
-                    <StackPanel Margin="0,4,0,0" IsEnabled="{Binding CanEdit}">
+                    <StackPanel Margin="0,4,0,0">
+                        <!-- Not in orthostreamxp.ini and not used while streaming, so it can be changed at any time -->
+                        <Border Style="{StaticResource RowCard}" Visibility="{Binding FlightRoute, Converter={StaticResource Visible}}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                                    <TextBlock Text="SimBrief username or Pilot ID" TextWrapping="Wrap" />
+                                    <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,0"
+                                               Text="For &quot;Get SimBrief route&quot; on the Build own packages tab, which picks the tiles along your latest flight plan. Kept on this PC and sent to SimBrief only." />
+                                </StackPanel>
+                                <TextBox Grid.Column="1" Width="260" VerticalAlignment="Center"
+                                         Text="{Binding FlightRoute.User, UpdateSourceTrigger=PropertyChanged}"
+                                         AutomationProperties.Name="SimBrief username or Pilot ID" />
+                            </Grid>
+                        </Border>
                         <!-- The little the presets do not decide -->
-                        <ItemsControl ItemsSource="{Binding Other}" ItemTemplate="{StaticResource FieldTemplate}" Focusable="False" />
-
+                        <ItemsControl ItemsSource="{Binding Other}" ItemTemplate="{StaticResource FieldTemplate}" Focusable="False"
+                                      IsEnabled="{Binding CanEdit}" />
                     </StackPanel>
                 </TabItem>
             </TabControl>

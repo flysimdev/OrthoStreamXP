@@ -69,8 +69,13 @@ internal sealed class OverlayPackage(string packagesFolder)
         return placed;
     }
 
-    /// <summary>Deletes the files a region placed; the package goes with its last region.</summary>
-    public void Remove(string regionId)
+    /// <summary>How many files a region placed.</summary>
+    public int FileCount(string regionId) => Load().GetValueOrDefault(regionId)?.Count ?? 0;
+
+    /// <summary>
+    /// Deletes the files a region placed, calling <paramref name="deleted"/> after each; the package goes with its last region.
+    /// </summary>
+    public void Remove(string regionId, Action? deleted = null)
     {
         Dictionary<string, List<string>> record = Load();
         if (!record.Remove(regionId, out List<string>? owned)) return;
@@ -78,6 +83,7 @@ internal sealed class OverlayPackage(string packagesFolder)
         {
             string path = Path.Join(Folder, file);
             if (File.Exists(path)) File.Delete(path);
+            deleted?.Invoke();
         }
         if (record.Count == 0)
         {

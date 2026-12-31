@@ -194,7 +194,8 @@ internal sealed class PackagesViewModel : ObservableObject, IPage
         row.Error = null;
         try
         {
-            await Task.Run(() => Installer(folder).Delete(row.Region.Id)).ConfigureAwait(true);
+            var progress = new Progress<DeleteProgress>(row.Report);
+            await Task.Run(() => Installer(folder).Delete(row.Region.Id, progress)).ConfigureAwait(true);
         }
         catch (InstallException ex)
         {

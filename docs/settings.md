@@ -189,6 +189,7 @@ After flights of 10 minutes or more, Home may suggest settings for your preset (
 
 ![Settings: Other](images/settings-other.png)
 
+- **SimBrief username or Pilot ID:** for **Get SimBrief route** on the **Build own packages** tab, which picks the tiles along your latest flight plan ([Packages](packages.md)). It is kept on this PC and sent to SimBrief only.
 - **Keep the photo scenery below airports and overlays:** at every start, moves the packages to the end of X-Plane's `scenery_packs.ini`, so airports and overlays draw on top of the photos. Leave it on unless you order that list yourself. To see and change the list, use the [X-Plane Custom Scenery](custom-scenery.md) page.
 - **X-Plane address:** needed only when X-Plane runs on another PC.
 - **X-Plane start options:** command-line options added when **Start and fly** starts X-Plane, for example `--allow_reshade`. They take effect the next time X-Plane starts.

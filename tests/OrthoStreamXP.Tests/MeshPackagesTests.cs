@@ -601,7 +601,46 @@ public sealed class MeshPackagesTests : IDisposable
         Assert.False(row.OnlyTilesLacking);
     }
 
+    [Fact]
+    public async Task Deleting_a_region_says_how_many_files_are_gone()
+    {
+        await Installer().InstallAsync(Region("eur", "1",
+            [Zip(("z_eur_00/Earth nav data/+30+000/+35+005.dsf", "eur"), ("z_eur_00/terrain/a.ter", "a"), ("z_eur_00/terrain/b.ter", "b"))],
+            Zip(("y/Earth nav data/+30+000/+35+005.dsf", "overlay"))), true, NoProgress, CancellationToken.None);
+        var reports = new List<DeleteProgress>();
+
+        Installer().Delete("eur", new Reports(reports));
+
+        Assert.Equal(new DeleteProgress(0, 0), reports[0]); // while they are counted
+        Assert.True(reports[1].Total >= 4); // the package's three and the overlay
+        Assert.Equal(new DeleteProgress(reports[1].Total, reports[1].Total), reports[^1]);
+        Assert.False(Directory.Exists(Path.Join(Packages, "OrthoStream_Eur")));
+        Assert.False(Directory.Exists(Path.Join(Packages, "OrthoStream_Overlays")));
+    }
+
+    [Fact]
+    public void A_region_being_deleted_shows_its_progress()
+    {
+        var page = new OrthoStreamXP.Gui.PackagesViewModel(new OrthoStreamXP.Gui.MountController(), new OrthoStreamXP.Gui.WindowPreferences(),
+            _http, new OrthoStreamXP.Gui.InstallSlot(), () => Packages);
+        var row = new OrthoStreamXP.Gui.RegionRow(page, Region("eur", "1", [Zip(("z/a", "a"))])) { Deleting = true };
+
+        Assert.True(row.CountingFiles);
+
+        row.Report(new DeleteProgress(1500, 2000));
+
+        Assert.False(row.CountingFiles);
+        Assert.Equal(75, row.DeletingPercent);
+        Assert.Equal($"Deleting: {1500:N0} of {2000:N0} files", row.DeletingText);
+    }
+
     // ---------------------------------------------------------------- helpers
+
+    /// <summary>Keeps every report, on the thread that made it.</summary>
+    private sealed class Reports(List<DeleteProgress> into) : IProgress<DeleteProgress>
+    {
+        public void Report(DeleteProgress value) => into.Add(value);
+    }
 
     /// <summary>The tiles AutoOrtho lacks for a region, served by the fake server (the zips' names as the scenery repository publishes them).</summary>
     private RegionSupplement Supplement(string id, int version, byte[] meshZip, byte[]? overlaysZip = null)
