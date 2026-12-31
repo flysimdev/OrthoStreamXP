@@ -92,7 +92,12 @@ internal sealed class MainViewModel : ObservableObject
         Packages = new PackagesViewModel(Mount, Preferences, MeshHttp, MeshInstalls, PackagesFolder);
         // The Build tab sets the packages folder through the Settings page, so that page shows it and checks it as its own box does.
         BuildScenery = new BuildSceneryViewModel(Mount, () => SettingsDocument.Load(SettingsDocument.DefaultPath).Get("xplane"), PackagesFolder,
-            folder => Settings.PackagesFolder = folder, new SceneryBuildPreferencesStore(SceneryBuildPreferencesStore.DefaultPath), WorldObjectsTools.Default);
+            folder => Settings.PackagesFolder = folder, new SceneryBuildPreferencesStore(SceneryBuildPreferencesStore.DefaultPath), WorldObjectsTools.Default, MeshHttp,
+            () =>
+            {
+                Settings.Tab = SettingsViewModel.OtherTab;
+                Show(Settings);
+            });
         PackagesPage = new PackagesPageViewModel(Packages, BuildScenery);
         Scenery = new SceneryViewModel(Mount, () => SettingsDocument.Load(SettingsDocument.DefaultPath).Get("xplane"));
         Airports = new AirportsViewModel(Mount, () => SettingsDocument.Load(SettingsDocument.DefaultPath).Get("xplane"));

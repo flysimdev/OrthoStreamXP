@@ -121,6 +121,46 @@ public sealed class ViewsTests
                     }
                 }
 
+                // Where SimBrief can be asked: the row to pick a flight's tiles, and its route drawn on the map.
+                using (var tree = new TempTree())
+                using (var http = new HttpClient(new PlayedSimBrief()))
+                {
+                    var model = new OrthoStreamXP.Gui.BuildSceneryViewModel(new OrthoStreamXP.Gui.MountController(), () => null, () => tree.Root, _ => { },
+                        new OrthoStreamXP.Setup.SceneryBuildPreferencesStore(tree.PathOf("scenery-build.json")), http: http);
+                    model.Map.SetAvailable(from lat in Enumerable.Range(25, 35) from lon in Enumerable.Range(-5, 45) select new OrthoGlobalXP.Geo.TileCoordinate(lat, lon));
+                    var page = new OrthoStreamXP.Gui.BuildSceneryView { DataContext = model, Background = System.Windows.Media.Brushes.Black };
+                    page.Measure(new Size(1000, 900));
+                    page.Arrange(new Rect(0, 0, 1000, 900));
+                    page.UpdateLayout();
+                    // Without a username the page leads to the setting for it.
+                    bool LeadsToSettings() => Descendants<System.Windows.Controls.Button>(page).Any(b => b.Command == model.FlightRoute!.OpenSettings && Shown(b));
+                    Assert.True(LeadsToSettings());
+                    model.FlightRoute!.User = "pilot";
+                    page.UpdateLayout();
+                    Assert.False(LeadsToSettings());
+                    var settings = new OrthoStreamXP.Gui.SettingsView();
+                    settings.Measure(new Size(1000, 900));
+                    settings.Arrange(new Rect(0, 0, 1000, 900));
+                    settings.UpdateLayout();
+                    var tabs = Descendants<System.Windows.Controls.TabControl>(settings).First();
+                    Assert.Equal("Other", ((System.Windows.Controls.TabItem)tabs.Items[OrthoStreamXP.Gui.SettingsViewModel.OtherTab]!).Header);
+                    Assert.Contains(Descendants<System.Windows.Controls.Button>(page), b => b.Content is "Get SimBrief route" && Shown(b));
+                    model.FlightRoute.PickAsync().GetAwaiter().GetResult();
+                    var map = (OrthoStreamXP.Gui.TileMapView)page.FindName("MapView");
+                    Assert.Same(model.FlightRoute.Way, map.Route);
+                    map.Frame(5, 28, 40, 56);
+                    page.UpdateLayout();
+                    var picture = new System.Windows.Media.Imaging.RenderTargetBitmap(1000, 900, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                    picture.Render(page);
+                    if (Environment.GetEnvironmentVariable("OSXP_VIEW_PNG") is { Length: > 0 } png)
+                    {
+                        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(picture));
+                        using FileStream file = File.Create(png);
+                        encoder.Save(file);
+                    }
+                }
+
                 // With the world objects offered too: a checkbox for each kind, the settings of those checked under Options, closed at first.
                 using (var tree = new TempTree())
                 {
@@ -257,5 +297,18 @@ public sealed class ViewsTests
             if (child is T found) yield return found;
             foreach (T below in Descendants<T>(child)) yield return below;
         }
+    }
+
+    /// <summary>SimBrief with a plan from Hamburg to Tel Aviv, answered at once.</summary>
+    private sealed class PlayedSimBrief : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent("""
+                    {"fetch":{"status":"Success"},"origin":{"icao_code":"EDDH","pos_lat":"53.63","pos_long":"9.99"},
+                     "destination":{"icao_code":"LLBG","pos_lat":"32.01","pos_long":"34.89"},"navlog":{"fix":[{"pos_lat":"47.5","pos_long":"19.2"},{"pos_lat":"38.0","pos_long":"27.0"}]}}
+                    """),
+            });
     }
 }
