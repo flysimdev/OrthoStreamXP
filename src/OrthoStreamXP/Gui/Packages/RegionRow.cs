@@ -12,6 +12,7 @@ internal sealed class RegionRow : ObservableObject
     private long _partial;
     private bool _busy, _confirming, _deleting;
     private InstallProgress? _progress;
+    private DeleteProgress? _deleted;
     private string? _error;
     private (long At, long Bytes)? _rateFrom;
     private double _bytesPerSecond;
@@ -94,9 +95,21 @@ internal sealed class RegionRow : ObservableObject
         get => _deleting;
         set
         {
-            if (Set(ref _deleting, value)) Confirming = false;
+            if (!Set(ref _deleting, value)) return;
+            Confirming = false;
+            _deleted = null;
+            RaiseDeletion();
         }
     }
+
+    /// <summary>How far the deletion is, in files.</summary>
+    public string DeletingText => _deleted is { Total: > 0 } d ? $"Deleting: {d.Done:N0} of {d.Total:N0} files" : "Counting the files to delete…";
+
+    /// <summary>While the files are counted, the bar shows no part of a whole.</summary>
+    public bool CountingFiles => _deleted is not { Total: > 0 };
+
+    /// <summary>0 to 100.</summary>
+    public double DeletingPercent => _deleted is { Total: > 0 } d ? 100.0 * d.Done / d.Total : 0;
 
     public string? Error
     {
@@ -153,6 +166,20 @@ internal sealed class RegionRow : ObservableObject
         }
         Raise(nameof(Status));
         Raise(nameof(Percent));
+    }
+
+    public void Report(DeleteProgress progress)
+    {
+        if (!Deleting) return; // one that arrives after the end
+        _deleted = progress;
+        RaiseDeletion();
+    }
+
+    private void RaiseDeletion()
+    {
+        Raise(nameof(DeletingText));
+        Raise(nameof(CountingFiles));
+        Raise(nameof(DeletingPercent));
     }
 
     private void RaiseState()

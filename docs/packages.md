@@ -175,7 +175,8 @@ A square of a downloaded mesh no longer shows X-Plane's own roads, forests and b
 - **Stop** stops it. What was downloaded is kept: **Resume** continues from there, even after OrthoStreamXP was closed.
 - A region is used from OrthoStreamXP's next start, and never half-installed: it appears in your packages folder only when all of it is there.
 - When a newer release comes out, the region says **Update available**. Updating downloads it again in full. (An update that only adds the [tiles AutoOrtho lacks](#tiles-autoortho-lacks) downloads just those.)
-- **Delete** removes the region and its roads, forests and buildings. Another region's stay.
+- **Delete** removes the region and its roads, forests and buildings. Another region's stay. A region is up to two million
+  small files, so this takes minutes: the row says how many are deleted so far.
 - To fly without a region for a while, without deleting it, switch it off under **Scenery packages** on the Home page (see [Flying › Leaving a package out](flying.md#leaving-a-package-out)).
 
 You can install a new region while OrthoStreamXP runs. Updating or deleting a region needs OrthoStreamXP stopped, because X-Plane has its files open while it runs. Adding the tiles AutoOrtho lacks is the exception: it only adds files, so it works while OrthoStreamXP runs.
